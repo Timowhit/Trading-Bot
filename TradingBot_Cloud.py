@@ -155,12 +155,19 @@ def save_rh_token_to_settings():
 
 def restore_rh_token_from_settings():
     """
-    Restore Robinhood session token from settings file.
-    Call this on startup before logging in.
+    Restore Robinhood session token from environment variable or settings file.
+    Priority: ROBINHOOD_TOKEN env var > settings file
     """
     try:
-        settings = _load_settings_simple()
-        token_b64 = settings.get('rh_token')
+        # First, check for token in environment variable (preferred for cloud)
+        token_b64 = os.getenv('ROBINHOOD_TOKEN')
+        source = 'environment variable'
+        
+        # Fall back to settings file
+        if not token_b64:
+            settings = _load_settings_simple()
+            token_b64 = settings.get('rh_token')
+            source = 'settings file'
         
         if token_b64:
             # Decode from base64
@@ -174,9 +181,11 @@ def restore_rh_token_from_settings():
             with open(RH_TOKEN_PATH, 'wb') as f:
                 f.write(token_data)
             
-            saved_at = settings.get('rh_token_saved_at', 'unknown')
-            print(f"✅ Robinhood session token restored (saved: {saved_at})")
+            print(f"✅ Robinhood session token restored from {source}")
             return True
+        else:
+            print("ℹ️ No saved Robinhood token found")
+            
     except Exception as e:
         print(f"⚠️ Failed to restore RH token: {e}")
     return False
@@ -199,6 +208,43 @@ def is_rh_logged_in():
         pass
     
     return False
+
+
+def _mfa_input_handler(prompt):
+    """
+    Custom input handler for 2FA that reads from environment variable.
+    This replaces the built-in input() during login to work in cloud environments.
+    """
+    print(f"📱 MFA Prompt: {prompt}")
+    
+    # Check if there's a code-based MFA code provided
+    mfa_code = os.getenv('ROBINHOOD_MFA_CODE', '').strip()
+    
+    if mfa_code:
+        print(f"   Using MFA code from ROBINHOOD_MFA_CODE environment variable")
+        return mfa_code
+    
+    print("=" * 60)
+    print("🔐 ROBINHOOD 2FA REQUIRED")
+    print("=" * 60)
+    print()
+    print("Robinhood requires authentication approval on your phone,")
+    print("which can't be done in the cloud.")
+    print()
+    print("TO FIX THIS:")
+    print("1. Run 'python generate_token.py' on your LOCAL computer")
+    print("2. Approve the login on your phone when prompted")
+    print("3. Copy the generated token")
+    print("4. Add to Railway Variables:")
+    print("   ROBINHOOD_TOKEN = <paste the token>")
+    print("5. Redeploy")
+    print()
+    print("Download generate_token.py from the same place you got")
+    print("Trading_Bot_Dashboard.py")
+    print("=" * 60)
+    
+    # Raise error to stop the hanging input()
+    raise Exception("2FA requires phone approval - run generate_token.py locally first")
 
 
 def login_robinhood_with_persistence():
@@ -232,29 +278,20 @@ def login_robinhood_with_persistence():
         except Exception as e:
             print(f"⚠️ Restored token check failed: {e}")
         
-        # Login fresh (will prompt for 2FA if needed)
+        # Patch the input function to handle MFA in cloud
+        import builtins
+        original_input = builtins.input
+        builtins.input = _mfa_input_handler
+        
         try:
             print("🔐 Logging into Robinhood...")
             
-            # Check if MFA code was provided via environment variable
-            mfa_code = os.getenv('ROBINHOOD_MFA_CODE')
-            
-            if mfa_code:
-                print(f"   Using MFA code from environment: {mfa_code[:2]}****")
-                login_result = rh.authentication.login(
-                    username, 
-                    password, 
-                    store_session=True,
-                    expiresIn=86400*7,
-                    mfa_code=mfa_code
-                )
-            else:
-                login_result = rh.authentication.login(
-                    username, 
-                    password, 
-                    store_session=True,
-                    expiresIn=86400*7
-                )
+            login_result = rh.authentication.login(
+                username, 
+                password, 
+                store_session=True,
+                expiresIn=86400*7  # Request 7-day token
+            )
             
             if login_result:
                 _rh_logged_in = True
@@ -263,27 +300,21 @@ def login_robinhood_with_persistence():
                 save_rh_token_to_settings()
                 print("✅ Login successful! Token saved for future restarts.")
                 
-                # Clear the MFA code env var after use (if set)
-                if mfa_code:
-                    print("   (Clear ROBINHOOD_MFA_CODE env var now - it's no longer needed)")
+                # Clear MFA code hint
+                if os.getenv('ROBINHOOD_MFA_CODE'):
+                    print("   ℹ️  You can now remove ROBINHOOD_MFA_CODE from environment variables")
                 
                 return True
             else:
                 raise Exception("Login returned None")
                 
         except Exception as e:
-            error_str = str(e).lower()
-            if 'mfa' in error_str or 'two-factor' in error_str or 'verification' in error_str:
-                print("=" * 50)
-                print("🔐 2FA CODE REQUIRED")
-                print("=" * 50)
-                print("Add this environment variable in Railway:")
-                print("  ROBINHOOD_MFA_CODE = <your 6-digit code>")
-                print("Then redeploy. The code will be used once.")
-                print("=" * 50)
-            else:
-                print(f"❌ Login failed: {e}")
+            print(f"❌ Login failed: {e}")
             raise
+            
+        finally:
+            # Restore original input function
+            builtins.input = original_input
 
 
 def ensure_logged_in():
@@ -700,6 +731,213 @@ PASSWORD_SETUP_HTML = '''
                     .then(() => window.location.href = '/');
             }
         }
+    </script>
+</body>
+</html>
+'''
+
+
+# Authentication page HTML - for connecting to Robinhood via phone approval
+AUTH_ROBINHOOD_HTML = '''
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Connect Robinhood - Trading Bot</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            color: #e0e0e0;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .container { max-width: 500px; width: 100%; }
+        .card {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 16px;
+            padding: 40px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            text-align: center;
+        }
+        h1 {
+            font-size: 1.8rem;
+            margin-bottom: 10px;
+            background: linear-gradient(90deg, #00d4ff, #00ff88);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .subtitle { color: #888; margin-bottom: 30px; }
+        .phone-icon { font-size: 4rem; margin-bottom: 20px; }
+        .status {
+            padding: 20px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+        }
+        .status-waiting {
+            background: rgba(255, 193, 7, 0.1);
+            border: 1px solid rgba(255, 193, 7, 0.3);
+            color: #ffc107;
+        }
+        .status-success {
+            background: rgba(0, 200, 83, 0.1);
+            border: 1px solid rgba(0, 200, 83, 0.3);
+            color: #00c853;
+        }
+        .status-error {
+            background: rgba(255, 82, 82, 0.1);
+            border: 1px solid rgba(255, 82, 82, 0.3);
+            color: #ff5252;
+        }
+        .btn {
+            padding: 14px 30px;
+            border: none;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            margin: 5px;
+        }
+        .btn-primary {
+            background: linear-gradient(90deg, #00d4ff, #00ff88);
+            color: #000;
+        }
+        .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 5px 20px rgba(0, 212, 255, 0.3); }
+        .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+        .btn-secondary {
+            background: rgba(255, 255, 255, 0.1);
+            color: #fff;
+            text-decoration: none;
+            display: inline-block;
+        }
+        .spinner {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 2px solid rgba(0,0,0,0.3);
+            border-radius: 50%;
+            border-top-color: #000;
+            animation: spin 1s linear infinite;
+            margin-right: 10px;
+            vertical-align: middle;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .steps {
+            text-align: left;
+            background: rgba(0, 0, 0, 0.2);
+            padding: 20px;
+            border-radius: 8px;
+            margin: 20px 0;
+        }
+        .steps li { margin: 10px 0; padding-left: 10px; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="card">
+            <div class="phone-icon">📱</div>
+            <h1>Connect Robinhood</h1>
+            <p class="subtitle">Authenticate to start trading</p>
+            
+            <div id="statusBox" class="status hidden"></div>
+            
+            <div id="instructions">
+                <div class="steps">
+                    <p><strong>When you click Connect:</strong></p>
+                    <ol>
+                        <li>Robinhood will send a notification to your phone</li>
+                        <li>Open Robinhood app and tap <strong>"Yes, that was me"</strong></li>
+                        <li>Return here - you'll be redirected to the dashboard</li>
+                    </ol>
+                </div>
+            </div>
+            
+            <div id="buttons">
+                <button id="connectBtn" class="btn btn-primary" onclick="startAuth()">
+                    🔐 Connect to Robinhood
+                </button>
+                <br><br>
+                <a href="/" class="btn btn-secondary">← Back to Dashboard</a>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        async function startAuth() {
+            const btn = document.getElementById('connectBtn');
+            const statusBox = document.getElementById('statusBox');
+            const instructions = document.getElementById('instructions');
+            
+            // Show waiting state
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner"></span> Waiting for phone approval...';
+            
+            statusBox.className = 'status status-waiting';
+            statusBox.innerHTML = '📱 <strong>Check your phone!</strong><br>Open Robinhood and tap "Yes, that was me"';
+            statusBox.classList.remove('hidden');
+            
+            instructions.classList.add('hidden');
+            
+            try {
+                const response = await fetch('/api/auth-robinhood', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    statusBox.className = 'status status-success';
+                    statusBox.innerHTML = '✅ <strong>Connected!</strong><br>' + data.message + '<br><br>Redirecting to dashboard...';
+                    
+                    btn.innerHTML = '✅ Connected!';
+                    
+                    // Redirect to dashboard after 2 seconds
+                    setTimeout(() => {
+                        window.location.href = '/?skip_strategy=1';
+                    }, 2000);
+                } else {
+                    throw new Error(data.error || 'Authentication failed');
+                }
+                
+            } catch (error) {
+                statusBox.className = 'status status-error';
+                statusBox.innerHTML = '❌ <strong>Failed:</strong> ' + error.message + '<br><br>Make sure you approved on your phone.';
+                
+                btn.disabled = false;
+                btn.innerHTML = '🔄 Try Again';
+                instructions.classList.remove('hidden');
+            }
+        }
+        
+        // Check if already authenticated
+        async function checkStatus() {
+            try {
+                const response = await fetch('/api/auth-status');
+                const data = await response.json();
+                
+                if (data.logged_in) {
+                    document.getElementById('statusBox').className = 'status status-success';
+                    document.getElementById('statusBox').innerHTML = '✅ Already connected to Robinhood!';
+                    document.getElementById('statusBox').classList.remove('hidden');
+                    document.getElementById('connectBtn').innerHTML = '✅ Already Connected';
+                    document.getElementById('connectBtn').disabled = true;
+                    document.getElementById('instructions').classList.add('hidden');
+                }
+            } catch (e) {
+                console.error('Status check failed:', e);
+            }
+        }
+        
+        checkStatus();
     </script>
 </body>
 </html>
@@ -3200,14 +3438,56 @@ DASHBOARD_HTML = '''
             btn.disabled = true;
             
             try {
-                await fetch('/api/refresh');  // Fetch fresh data from Robinhood
-                await fetchStatus();           // Update dashboard
+                const response = await fetch('/api/refresh');
+                const data = await response.json();
+                
+                if (response.status === 401 && data.needs_mfa) {
+                    // Show MFA required message
+                    showMfaError(data.error);
+                } else if (data.success === false) {
+                    console.error('Refresh failed:', data.error);
+                } else {
+                    // Success - update dashboard
+                    await fetchStatus();
+                    hideMfaError();
+                }
             } catch (e) {
                 console.error('Error refreshing:', e);
             } finally {
                 btn.textContent = '↻ Refresh';
                 btn.disabled = false;
             }
+        }
+        
+        /**
+         * Show MFA required error banner
+         */
+        function showMfaError(message) {
+            let banner = document.getElementById('mfaBanner');
+            if (!banner) {
+                banner = document.createElement('div');
+                banner.id = 'mfaBanner';
+                banner.style.cssText = 'background: linear-gradient(90deg, #ff6b35, #f7c59f); color: #000; padding: 20px; border-radius: 12px; margin-bottom: 20px; text-align: center;';
+                banner.innerHTML = `
+                    <h3 style="margin: 0 0 10px 0;">🔐 Robinhood Connection Required</h3>
+                    <p style="margin: 0 0 15px 0;">You need to authenticate with Robinhood to view your portfolio.</p>
+                    <a href="/auth-robinhood" style="display: inline-block; background: #000; color: #fff; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: 600;">
+                        📱 Connect Robinhood
+                    </a>
+                    <p style="margin: 15px 0 0 0; font-size: 0.85em; opacity: 0.8;">
+                        You'll approve the login on your phone - no codes needed!
+                    </p>
+                `;
+                document.querySelector('.container').insertBefore(banner, document.querySelector('.grid'));
+            }
+        }
+        
+        /**
+         * Hide MFA error banner
+         */
+        function hideMfaError() {
+            const banner = document.getElementById('mfaBanner');
+            if (banner) banner.remove();
         }
         
         /**
@@ -4519,6 +4799,101 @@ def api_skip_password():
     return jsonify({'success': True})
 
 
+@app.route('/auth-robinhood')
+@require_auth
+def auth_robinhood_page():
+    """Page to authenticate with Robinhood (approve on phone)."""
+    return render_template_string(AUTH_ROBINHOOD_HTML)
+
+
+@app.route('/api/auth-robinhood', methods=['POST'])
+@require_auth
+def api_auth_robinhood():
+    """
+    API endpoint to trigger Robinhood authentication.
+    User must approve on their phone when prompted.
+    """
+    global _rh_logged_in
+    
+    username = os.getenv('ROBINHOOD_USERNAME')
+    password = os.getenv('ROBINHOOD_PASSWORD')
+    
+    if not username or not password:
+        return jsonify({
+            'success': False,
+            'error': 'ROBINHOOD_USERNAME and ROBINHOOD_PASSWORD environment variables are required'
+        }), 400
+    
+    # Check if already logged in
+    if is_rh_logged_in():
+        return jsonify({
+            'success': True,
+            'message': 'Already logged in to Robinhood'
+        })
+    
+    try:
+        print("=" * 60)
+        print("🔐 ROBINHOOD AUTHENTICATION STARTED")
+        print("   Waiting for user to approve on phone...")
+        print("=" * 60)
+        
+        # Attempt login - this will trigger phone approval
+        login_result = rh.authentication.login(
+            username,
+            password,
+            store_session=True,
+            expiresIn=86400*30  # 30 day token
+        )
+        
+        if login_result:
+            _rh_logged_in = True
+            
+            # Save the token
+            time.sleep(0.5)
+            if save_rh_token_to_settings():
+                print("✅ Login successful! Token saved.")
+                return jsonify({
+                    'success': True,
+                    'message': 'Successfully authenticated with Robinhood! Token saved.'
+                })
+            else:
+                return jsonify({
+                    'success': True,
+                    'message': 'Logged in but failed to save token. May need to re-auth after restart.'
+                })
+        else:
+            return jsonify({
+                'success': False,
+                'error': 'Login returned empty result'
+            }), 500
+            
+    except Exception as e:
+        error_msg = str(e)
+        print(f"❌ Auth failed: {error_msg}")
+        return jsonify({
+            'success': False,
+            'error': error_msg
+        }), 500
+
+
+@app.route('/api/auth-status')
+@require_auth  
+def api_auth_status():
+    """Check if we're authenticated with Robinhood."""
+    logged_in = is_rh_logged_in()
+    
+    # Also check if token exists
+    has_token = os.getenv('ROBINHOOD_TOKEN') is not None
+    settings = _load_settings_simple()
+    has_saved_token = settings.get('rh_token') is not None
+    
+    return jsonify({
+        'logged_in': logged_in,
+        'has_env_token': has_token,
+        'has_saved_token': has_saved_token
+    })
+
+
 @app.route('/select-strategy')
 @require_auth
 def strategy_select_page():
@@ -4741,7 +5116,8 @@ def refresh_data():
         if not ensure_logged_in():
             return jsonify({
                 'success': False,
-                'error': 'Not logged into Robinhood. Check logs for 2FA instructions.'
+                'error': 'Not logged into Robinhood. Add ROBINHOOD_MFA_CODE to Railway environment variables with your 2FA code, then redeploy.',
+                'needs_mfa': True
             }), 401
         
         # Get account profile (cash, equity)
