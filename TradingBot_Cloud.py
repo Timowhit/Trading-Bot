@@ -1,409 +1,338 @@
-#!/usr/bin/env python3
 """
-Trading Bot Dashboard - Cloud Edition
-======================================
-A simplified, cloud-ready trading bot with built-in authentication.
+Robinhood Trading Bot with Web Dashboard
+=========================================
+A combined trading bot with a real-time web dashboard.
+The dashboard opens automatically in your browser when you run this file.
 
-Deploy to: Railway, Render, DigitalOcean, AWS, etc.
+Features:
+    - Real-time portfolio monitoring
+    - Options positions display
+    - Start/Stop bot from web interface
+    - Configurable settings
+    - Trade logging
+    - Automatic .env setup if missing credentials
 
-Environment Variables Required:
-    ROBINHOOD_USERNAME  - Your Robinhood email
-    ROBINHOOD_PASSWORD  - Your Robinhood password  
-    DASHBOARD_PASSWORD  - Password to access the web dashboard
-    
-Optional:
-    PORT                - Server port (default: 5000)
-    FLASK_SECRET_KEY    - Session secret (auto-generated if not set)
+================================================================================
+EXTERNAL FILES AND DEPENDENCIES
+================================================================================
+
+REQUIRED EXTERNAL FILES:
+------------------------
+1. .env (auto-generated via setup page if missing)
+   - Location: Same directory as this script
+   - Purpose: Stores Robinhood login credentials securely
+   - Required contents:
+       ROBINHOOD_USERNAME=your_username
+       ROBINHOOD_PASSWORD=your_password
+
+2. bot_settings.json (auto-generated)
+   - Location: Same directory as this script
+   - Purpose: Stores user-configured settings (stocks, trading parameters)
+   - Created automatically when you save settings from the web interface
+   - Can be manually edited if needed
+
+BUILT-IN CONFIGURATION (no external file needed):
+-------------------------------------------------
+3. Config class (built into this file)
+   - Located in the DEFAULT CONFIGURATION section below
+   - Contains default stocks, trading parameters, market hours, etc.
+   - Edit the Config class directly to change defaults
+   - Or use the web Settings page to override without editing code
+   
+   Default stocks: QQQ, SPY, VOO, V, HOOD
+   Default trading buffer: 2% (0.02)
+   Default SMA window: 12 periods
+   Default max cash per stock: 25%
+   Default check interval: 30 seconds
+
+REQUIRED PYTHON PACKAGES (install via pip):
+-------------------------------------------
+- flask          : Web framework for the dashboard
+- robin-stocks   : Robinhood API wrapper
+- python-dotenv  : Loads credentials from .env file
+- pandas         : Data manipulation (used by robin-stocks)
+
+Install all with:
+    pip install flask robin-stocks python-dotenv pandas
+
+================================================================================
 """
 
-import os
-import json
-import time
-import threading
-import datetime as dt
-import hashlib
-import secrets
-from functools import wraps
+# ============================================================================
+# IMPORTS
+# ============================================================================
 
-from flask import Flask, render_template_string, jsonify, request, redirect, session
-import robin_stocks.robinhood as rh
-from dotenv import load_dotenv
+import os                      # For accessing environment variables and file paths
+import threading               # For running bot and browser opener in background threads
+import datetime as dt          # For timestamps and market hours checking
+import json                    # For saving/loading settings to JSON file
+import time                    # For sleep delays between checks
+import webbrowser              # For auto-opening dashboard in browser
 
-# Load .env file if it exists (for local development)
+from flask import Flask, render_template_string, jsonify, request, redirect, session  # Web framework
+import robin_stocks.robinhood as rh   # Robinhood API wrapper
+from dotenv import load_dotenv        # Loads .env file into environment variables
+import hashlib                        # For password hashing
+import secrets                        # For generating secure tokens
+
+# Load environment variables from .env file
+# This reads ROBINHOOD_USERNAME and ROBINHOOD_PASSWORD from .env
 load_dotenv()
 
-# ============================================================================
-# CONFIGURATION
-# ============================================================================
-
+# Initialize Flask web application
+# Flask handles all the web routes and serves the dashboard
 app = Flask(__name__)
+
+# Secret key for session management (auto-generated if not in .env)
 app.secret_key = os.getenv('FLASK_SECRET_KEY', secrets.token_hex(32))
-app.config['SESSION_COOKIE_SECURE'] = False  # Set True if using HTTPS
+
+# Session configuration
+app.config['SESSION_COOKIE_SECURE'] = False  # Set to True if using HTTPS
 app.config['SESSION_COOKIE_HTTPONLY'] = True
+app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 app.config['PERMANENT_SESSION_LIFETIME'] = 86400  # 24 hours
 
-# Server port (Railway/Render use PORT env variable)
-PORT = int(os.getenv('PORT', 5000))
+# Path to the .env file (same directory as this script)
+ENV_FILE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), '.env')
 
-# Settings file path
-SETTINGS_FILE = 'bot_settings.json'
-
-# Thread lock for bot state
-state_lock = threading.Lock()
-
-# Global bot state
-bot_state = {
-    'running': False,
-    'equity': 0,
-    'cash': 0,
-    'holdings': [],
-    'signals': [],
-    'last_update': None,
-    'error': None
-}
-
-# Price history for SMA calculation
-price_history = {}
 
 # ============================================================================
-# AUTHENTICATION
+# AUTHENTICATION SYSTEM - Protects the dashboard for cloud deployment
 # ============================================================================
 
-def get_password():
-    """Get dashboard password from environment."""
-    return os.getenv('DASHBOARD_PASSWORD', '')
+def get_dashboard_password():
+    """
+    Get the dashboard access password from environment or settings.
+    
+    Returns:
+        str or None: The hashed password, or None if not set
+    """
+    # Check environment variable first
+    password = os.getenv('DASHBOARD_PASSWORD')
+    if password:
+        return password
+    
+    # Check settings file
+    try:
+        settings = load_settings()
+        return settings.get('dashboard_password_hash')
+    except:
+        return None
+
+
+def set_dashboard_password(password):
+    """
+    Set a new dashboard password.
+    
+    Args:
+        password: Plain text password to hash and store
+    """
+    # Hash the password
+    password_hash = hashlib.sha256(password.encode()).hexdigest()
+    
+    # Save to settings
+    settings = load_settings()
+    settings['dashboard_password_hash'] = password_hash
+    save_settings(settings)
+    
+    return password_hash
+
 
 def verify_password(password):
-    """Verify password against stored value."""
-    correct = get_password()
-    if not correct:
-        return True  # No password set = allow access
-    return password == correct
+    """
+    Verify a password against the stored hash.
+    
+    Args:
+        password: Plain text password to verify
+        
+    Returns:
+        bool: True if password matches
+    """
+    stored_hash = get_dashboard_password()
+    if not stored_hash:
+        return False
+    
+    # Check if it's a plain text password from env (for convenience)
+    if len(stored_hash) != 64:  # Not a SHA-256 hash
+        return password == stored_hash
+    
+    # Compare hashes
+    password_hash = hashlib.sha256(password.encode()).hexdigest()
+    return password_hash == stored_hash
+
 
 def is_authenticated():
-    """Check if current session is authenticated."""
-    if not get_password():
-        return True  # No password = always authenticated
+    """Check if the current session is authenticated."""
     return session.get('authenticated', False)
 
+
 def require_auth(f):
-    """Decorator to require authentication."""
+    """Decorator to require authentication for a route."""
+    from functools import wraps
     @wraps(f)
-    def decorated(*args, **kwargs):
+    def decorated_function(*args, **kwargs):
+        # Check if auth is enabled
+        if not is_auth_enabled():
+            return f(*args, **kwargs)
+        
+        # Check if authenticated
         if not is_authenticated():
-            if request.path.startswith('/api/'):
-                return jsonify({'error': 'Not authenticated'}), 401
+            if request.is_json or request.path.startswith('/api/'):
+                return jsonify({'error': 'Authentication required', 'authenticated': False}), 401
             return redirect('/login')
+        
         return f(*args, **kwargs)
-    return decorated
+    return decorated_function
 
-# ============================================================================
-# SETTINGS
-# ============================================================================
 
-DEFAULT_SETTINGS = {
-    'stocks': ['SPY', 'QQQ', 'VTI'],
-    'trading_buffer': 0.02,
-    'sma_window': 12,
-    'max_cash_per_stock': 0.25,
-    'min_shares_to_buy': 1,
-    'check_interval': 30
-}
+def is_auth_enabled():
+    """Check if authentication is enabled (password is set)."""
+    # Check for DASHBOARD_PASSWORD in env or settings
+    password = get_dashboard_password()
+    return password is not None and password != ''
 
-def load_settings():
-    """Load settings from file or return defaults."""
-    try:
-        with open(SETTINGS_FILE, 'r') as f:
-            settings = json.load(f)
-            return {**DEFAULT_SETTINGS, **settings}
-    except:
-        return DEFAULT_SETTINGS.copy()
 
-def save_settings(settings):
-    """Save settings to file."""
-    with open(SETTINGS_FILE, 'w') as f:
-        json.dump(settings, f, indent=2)
-
-# ============================================================================
-# ROBINHOOD TRADING LOGIC
-# ============================================================================
-
-def login_robinhood():
-    """Login to Robinhood."""
-    username = os.getenv('ROBINHOOD_USERNAME')
-    password = os.getenv('ROBINHOOD_PASSWORD')
-    
-    if not username or not password:
-        raise Exception("ROBINHOOD_USERNAME and ROBINHOOD_PASSWORD required")
-    
-    rh.authentication.login(username, password, store_session=True)
-
-def get_portfolio_data():
-    """Fetch portfolio data from Robinhood."""
-    try:
-        login_robinhood()
-        
-        profile = rh.profiles.load_portfolio_profile()
-        equity = float(profile.get('equity', 0))
-        
-        account = rh.profiles.load_account_profile()
-        cash = float(account.get('buying_power', 0))
-        
-        positions = rh.account.get_open_stock_positions()
-        holdings = []
-        
-        for pos in positions:
-            if float(pos.get('quantity', 0)) > 0:
-                symbol = rh.stocks.get_symbol_by_url(pos.get('instrument'))
-                quote = rh.stocks.get_latest_price(symbol)[0]
-                holdings.append({
-                    'symbol': symbol,
-                    'quantity': float(pos.get('quantity', 0)),
-                    'avg_cost': float(pos.get('average_buy_price', 0)),
-                    'current_price': float(quote) if quote else 0
-                })
-        
-        return {
-            'equity': round(equity, 2),
-            'cash': round(cash, 2),
-            'holdings': holdings
-        }
-    except Exception as e:
-        raise Exception(f"Failed to fetch portfolio: {str(e)}")
-
-def calculate_sma(symbol, window):
-    """Calculate Simple Moving Average for a symbol."""
-    if symbol not in price_history:
-        return None
-    
-    prices = price_history[symbol]
-    if len(prices) < window:
-        return None
-    
-    return sum(prices[-window:]) / window
-
-def check_signals(settings):
-    """Check for buy/sell signals based on SMA strategy."""
-    signals = []
-    
-    try:
-        login_robinhood()
-        
-        for symbol in settings['stocks']:
-            quote = rh.stocks.get_latest_price(symbol)[0]
-            if not quote:
-                continue
-            
-            price = float(quote)
-            
-            # Update price history
-            if symbol not in price_history:
-                price_history[symbol] = []
-            price_history[symbol].append(price)
-            
-            # Keep only needed history
-            max_history = settings['sma_window'] + 10
-            if len(price_history[symbol]) > max_history:
-                price_history[symbol] = price_history[symbol][-max_history:]
-            
-            # Calculate SMA
-            sma = calculate_sma(symbol, settings['sma_window'])
-            if sma is None:
-                signals.append({
-                    'symbol': symbol,
-                    'price': round(price, 2),
-                    'signal': 'WAIT',
-                    'reason': f'Building SMA ({len(price_history[symbol])}/{settings["sma_window"]})'
-                })
-                continue
-            
-            buffer = settings['trading_buffer']
-            
-            # Check for signals
-            if price < sma * (1 - buffer):
-                signal = 'BUY'
-                reason = f'Price ${price:.2f} < SMA ${sma:.2f} (buffer: {buffer*100:.1f}%)'
-            elif price > sma * (1 + buffer):
-                signal = 'SELL'
-                reason = f'Price ${price:.2f} > SMA ${sma:.2f} (buffer: {buffer*100:.1f}%)'
-            else:
-                signal = 'HOLD'
-                reason = f'Price ${price:.2f} near SMA ${sma:.2f}'
-            
-            signals.append({
-                'symbol': symbol,
-                'price': round(price, 2),
-                'sma': round(sma, 2),
-                'signal': signal,
-                'reason': reason
-            })
-    
-    except Exception as e:
-        print(f"Error checking signals: {e}")
-    
-    return signals
-
-def execute_trade(symbol, signal, settings):
-    """Execute a buy or sell trade."""
-    try:
-        login_robinhood()
-        
-        if signal == 'BUY':
-            account = rh.profiles.load_account_profile()
-            cash = float(account.get('buying_power', 0))
-            max_spend = cash * settings['max_cash_per_stock']
-            
-            quote = rh.stocks.get_latest_price(symbol)[0]
-            price = float(quote)
-            
-            shares = int(max_spend / price)
-            if shares >= settings['min_shares_to_buy']:
-                result = rh.orders.order_buy_market(symbol, shares)
-                return {'success': True, 'action': 'BUY', 'shares': shares, 'symbol': symbol}
-        
-        elif signal == 'SELL':
-            positions = rh.account.get_open_stock_positions()
-            for pos in positions:
-                pos_symbol = rh.stocks.get_symbol_by_url(pos.get('instrument'))
-                if pos_symbol == symbol:
-                    shares = float(pos.get('quantity', 0))
-                    if shares > 0:
-                        result = rh.orders.order_sell_market(symbol, int(shares))
-                        return {'success': True, 'action': 'SELL', 'shares': int(shares), 'symbol': symbol}
-        
-        return {'success': False, 'reason': 'No action taken'}
-    
-    except Exception as e:
-        return {'success': False, 'error': str(e)}
-
-def bot_loop():
-    """Main trading bot loop."""
-    global bot_state
-    
-    settings = load_settings()
-    
-    while True:
-        with state_lock:
-            if not bot_state['running']:
-                break
-        
-        try:
-            # Check if market is open (simplified check)
-            now = dt.datetime.now()
-            if now.weekday() >= 5:  # Weekend
-                time.sleep(60)
-                continue
-            
-            hour = now.hour
-            if hour < 9 or hour >= 16:  # Outside market hours (EST approximation)
-                time.sleep(60)
-                continue
-            
-            # Get portfolio data
-            portfolio = get_portfolio_data()
-            
-            # Check signals
-            signals = check_signals(settings)
-            
-            # Execute trades for BUY/SELL signals
-            for sig in signals:
-                if sig['signal'] in ['BUY', 'SELL']:
-                    result = execute_trade(sig['symbol'], sig['signal'], settings)
-                    sig['trade_result'] = result
-            
-            # Update state
-            with state_lock:
-                bot_state['equity'] = portfolio['equity']
-                bot_state['cash'] = portfolio['cash']
-                bot_state['holdings'] = portfolio['holdings']
-                bot_state['signals'] = signals
-                bot_state['last_update'] = dt.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-                bot_state['error'] = None
-        
-        except Exception as e:
-            with state_lock:
-                bot_state['error'] = str(e)
-            print(f"Bot error: {e}")
-        
-        time.sleep(settings.get('check_interval', 30))
-
-# ============================================================================
-# HTML TEMPLATES
-# ============================================================================
-
+# Login page HTML
 LOGIN_HTML = '''
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Login - Trading Bot</title>
+    <meta name="theme-color" content="#00d4ff">
+    <link rel="manifest" href="/manifest.json">
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body {
-            font-family: -apple-system, system-ui, sans-serif;
-            background: linear-gradient(135deg, #1a1a2e, #16213e);
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            color: #e0e0e0;
             min-height: 100vh;
             display: flex;
             align-items: center;
             justify-content: center;
             padding: 20px;
         }
+        .login-container {
+            max-width: 400px;
+            width: 100%;
+        }
         .card {
-            background: rgba(255,255,255,0.05);
-            padding: 40px;
+            background: rgba(255, 255, 255, 0.05);
             border-radius: 16px;
-            width: 100%;
-            max-width: 380px;
-            border: 1px solid rgba(255,255,255,0.1);
+            padding: 40px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
         }
-        h1 { color: #00d4ff; text-align: center; margin-bottom: 30px; }
-        input {
-            width: 100%;
-            padding: 14px;
-            margin-bottom: 15px;
-            border: 1px solid rgba(255,255,255,0.2);
-            border-radius: 8px;
-            background: rgba(0,0,0,0.3);
-            color: #fff;
-            font-size: 16px;
-        }
-        button {
-            width: 100%;
-            padding: 14px;
+        h1 {
+            font-size: 1.8rem;
+            text-align: center;
+            margin-bottom: 10px;
             background: linear-gradient(90deg, #00d4ff, #00ff88);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .subtitle {
+            text-align: center;
+            color: #888;
+            margin-bottom: 30px;
+            font-size: 0.9rem;
+        }
+        .form-group {
+            margin-bottom: 20px;
+        }
+        label {
+            display: block;
+            margin-bottom: 8px;
+            color: #888;
+            font-size: 0.9rem;
+        }
+        input[type="password"] {
+            width: 100%;
+            padding: 14px 16px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 8px;
+            background: rgba(0, 0, 0, 0.3);
+            color: #fff;
+            font-size: 1rem;
+        }
+        input:focus {
+            outline: none;
+            border-color: #00d4ff;
+        }
+        .btn {
+            width: 100%;
+            padding: 14px;
             border: none;
             border-radius: 8px;
-            color: #000;
+            font-size: 1rem;
             font-weight: 600;
             cursor: pointer;
-            font-size: 16px;
+            background: linear-gradient(90deg, #00d4ff, #00ff88);
+            color: #000;
+            transition: all 0.3s;
         }
-        .error { color: #ff5252; text-align: center; margin-bottom: 15px; }
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(0, 212, 255, 0.3);
+        }
+        .error-msg {
+            background: rgba(255, 82, 82, 0.1);
+            border: 1px solid rgba(255, 82, 82, 0.3);
+            color: #ff5252;
+            padding: 12px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            display: none;
+            text-align: center;
+        }
+        .error-msg.show { display: block; }
     </style>
 </head>
 <body>
-    <div class="card">
-        <h1>🔐 Trading Bot</h1>
-        <div id="error" class="error"></div>
-        <form onsubmit="login(event)">
-            <input type="password" id="password" placeholder="Enter password" required>
-            <button type="submit">Login</button>
-        </form>
+    <div class="login-container">
+        <div class="card">
+            <h1>🔐 Trading Bot</h1>
+            <p class="subtitle">Enter your dashboard password</p>
+            
+            <div id="errorMsg" class="error-msg">Invalid password</div>
+            
+            <form onsubmit="login(event)">
+                <div class="form-group">
+                    <label>Password</label>
+                    <input type="password" id="password" placeholder="Enter password" required autofocus>
+                </div>
+                <button type="submit" class="btn">🚀 Login</button>
+            </form>
+        </div>
     </div>
+    
     <script>
         async function login(e) {
             e.preventDefault();
-            const res = await fetch('/api/login', {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({password: document.getElementById('password').value})
-            });
-            const data = await res.json();
-            if (data.success) {
-                window.location.href = '/';
-            } else {
-                document.getElementById('error').textContent = 'Invalid password';
+            const password = document.getElementById('password').value;
+            const errorMsg = document.getElementById('errorMsg');
+            
+            try {
+                const response = await fetch('/api/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ password })
+                });
+                
+                const result = await response.json();
+                
+                if (result.success) {
+                    window.location.href = '/';
+                } else {
+                    errorMsg.textContent = result.message || 'Invalid password';
+                    errorMsg.classList.add('show');
+                    document.getElementById('password').value = '';
+                }
+            } catch (err) {
+                errorMsg.textContent = 'Connection error';
+                errorMsg.classList.add('show');
             }
         }
     </script>
@@ -411,27 +340,2745 @@ LOGIN_HTML = '''
 </html>
 '''
 
-DASHBOARD_HTML = '''
+# Password setup page HTML (shown when no password is set for cloud deployment)
+PASSWORD_SETUP_HTML = '''
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#1a1a2e">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <link rel="manifest" href="/manifest.json">
-    <title>Trading Bot</title>
+    <title>Setup Password - Trading Bot</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body {
-            font-family: -apple-system, system-ui, sans-serif;
-            background: linear-gradient(135deg, #1a1a2e, #16213e);
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
             color: #e0e0e0;
             min-height: 100vh;
-            padding: 15px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
         }
-        .container { max-width: 800px; margin: 0 auto; }
+        .container { max-width: 450px; width: 100%; }
+        .card {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 16px;
+            padding: 40px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        h1 {
+            font-size: 1.8rem;
+            text-align: center;
+            margin-bottom: 10px;
+            background: linear-gradient(90deg, #00d4ff, #00ff88);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .subtitle { text-align: center; color: #888; margin-bottom: 25px; }
+        .warning {
+            background: rgba(255, 152, 0, 0.1);
+            border: 1px solid rgba(255, 152, 0, 0.3);
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 25px;
+            color: #ffb74d;
+            font-size: 0.9rem;
+        }
+        .form-group { margin-bottom: 20px; }
+        label { display: block; margin-bottom: 8px; color: #888; }
+        input {
+            width: 100%;
+            padding: 14px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 8px;
+            background: rgba(0, 0, 0, 0.3);
+            color: #fff;
+            font-size: 1rem;
+        }
+        input:focus { outline: none; border-color: #00d4ff; }
+        .btn {
+            width: 100%;
+            padding: 14px;
+            border: none;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            background: linear-gradient(90deg, #00d4ff, #00ff88);
+            color: #000;
+        }
+        .btn-skip {
+            background: rgba(255,255,255,0.1);
+            color: #888;
+            margin-top: 10px;
+        }
+        .error-msg {
+            background: rgba(255, 82, 82, 0.1);
+            color: #ff5252;
+            padding: 12px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="card">
+            <h1>🔐 Secure Your Dashboard</h1>
+            <p class="subtitle">Set a password to protect your trading bot</p>
+            
+            <div class="warning">
+                <strong>⚠️ Cloud Deployment Detected</strong><br>
+                Your bot appears to be accessible from the internet. 
+                Setting a password is strongly recommended to prevent unauthorized access.
+            </div>
+            
+            <div id="errorMsg" class="error-msg"></div>
+            
+            <form onsubmit="setupPassword(event)">
+                <div class="form-group">
+                    <label>Create Password</label>
+                    <input type="password" id="password" placeholder="Enter a strong password" required>
+                </div>
+                <div class="form-group">
+                    <label>Confirm Password</label>
+                    <input type="password" id="confirmPassword" placeholder="Confirm password" required>
+                </div>
+                <button type="submit" class="btn">🔒 Set Password & Continue</button>
+                <button type="button" class="btn btn-skip" onclick="skipPassword()">
+                    Skip (Local Network Only)
+                </button>
+            </form>
+        </div>
+    </div>
+    
+    <script>
+        async function setupPassword(e) {
+            e.preventDefault();
+            const password = document.getElementById('password').value;
+            const confirm = document.getElementById('confirmPassword').value;
+            const errorMsg = document.getElementById('errorMsg');
+            
+            if (password.length < 6) {
+                errorMsg.textContent = 'Password must be at least 6 characters';
+                errorMsg.style.display = 'block';
+                return;
+            }
+            
+            if (password !== confirm) {
+                errorMsg.textContent = 'Passwords do not match';
+                errorMsg.style.display = 'block';
+                return;
+            }
+            
+            try {
+                const response = await fetch('/api/setup-password', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ password })
+                });
+                
+                const result = await response.json();
+                if (result.success) {
+                    window.location.href = '/';
+                }
+            } catch (err) {
+                errorMsg.textContent = 'Error setting password';
+                errorMsg.style.display = 'block';
+            }
+        }
         
+        function skipPassword() {
+            if (confirm('Are you sure? Without a password, anyone on your network can access the trading bot.')) {
+                fetch('/api/skip-password', { method: 'POST' })
+                    .then(() => window.location.href = '/');
+            }
+        }
+    </script>
+</body>
+</html>
+'''
+
+
+# ============================================================================
+# PWA (Progressive Web App) SUPPORT - Makes the app installable on mobile
+# ============================================================================
+
+# Web App Manifest - tells the browser how to install the app
+PWA_MANIFEST = '''{
+    "name": "Robinhood Trading Bot",
+    "short_name": "TradingBot",
+    "description": "Real-time portfolio monitoring and automated trading",
+    "start_url": "/",
+    "display": "standalone",
+    "background_color": "#1a1a2e",
+    "theme_color": "#00d4ff",
+    "orientation": "any",
+    "icons": [
+        {
+            "src": "/icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "any maskable"
+        },
+        {
+            "src": "/icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any maskable"
+        }
+    ]
+}'''
+
+# Service Worker for offline support and caching
+SERVICE_WORKER_JS = '''
+const CACHE_NAME = 'trading-bot-v1';
+const urlsToCache = [
+    '/',
+    '/settings',
+    '/select-strategy'
+];
+
+// Install event - cache essential files
+self.addEventListener('install', event => {
+    event.waitUntil(
+        caches.open(CACHE_NAME)
+            .then(cache => cache.addAll(urlsToCache))
+    );
+    self.skipWaiting();
+});
+
+// Activate event - clean up old caches
+self.addEventListener('activate', event => {
+    event.waitUntil(
+        caches.keys().then(cacheNames => {
+            return Promise.all(
+                cacheNames.map(cacheName => {
+                    if (cacheName !== CACHE_NAME) {
+                        return caches.delete(cacheName);
+                    }
+                })
+            );
+        })
+    );
+    self.clients.claim();
+});
+
+// Fetch event - network first, then cache
+self.addEventListener('fetch', event => {
+    // Skip non-GET requests and API calls
+    if (event.request.method !== 'GET' || event.request.url.includes('/api/')) {
+        return;
+    }
+    
+    event.respondWith(
+        fetch(event.request)
+            .then(response => {
+                // Clone and cache successful responses
+                if (response.status === 200) {
+                    const responseClone = response.clone();
+                    caches.open(CACHE_NAME).then(cache => {
+                        cache.put(event.request, responseClone);
+                    });
+                }
+                return response;
+            })
+            .catch(() => {
+                // If network fails, try cache
+                return caches.match(event.request);
+            })
+    );
+});
+'''
+
+# Generate a simple SVG icon (robot emoji style)
+def generate_icon_svg(size):
+    """Generate a simple trading bot icon as SVG."""
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" viewBox="0 0 100 100">
+    <defs>
+        <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" style="stop-color:#1a1a2e"/>
+            <stop offset="100%" style="stop-color:#16213e"/>
+        </linearGradient>
+        <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" style="stop-color:#00d4ff"/>
+            <stop offset="100%" style="stop-color:#00ff88"/>
+        </linearGradient>
+    </defs>
+    <rect width="100" height="100" rx="20" fill="url(#bg)"/>
+    <rect x="25" y="20" width="50" height="40" rx="8" fill="url(#accent)"/>
+    <rect x="30" y="25" width="15" height="10" rx="2" fill="#1a1a2e"/>
+    <rect x="55" y="25" width="15" height="10" rx="2" fill="#1a1a2e"/>
+    <rect x="35" y="45" width="30" height="5" rx="2" fill="#1a1a2e"/>
+    <rect x="20" y="65" width="60" height="20" rx="5" fill="url(#accent)"/>
+    <rect x="30" y="70" width="10" height="10" rx="2" fill="#1a1a2e"/>
+    <rect x="45" y="70" width="10" height="10" rx="2" fill="#1a1a2e"/>
+    <rect x="60" y="70" width="10" height="10" rx="2" fill="#1a1a2e"/>
+</svg>'''
+
+
+# ============================================================================
+# CREDENTIALS MANAGEMENT - Functions for checking and saving .env credentials
+# ============================================================================
+
+def check_credentials_exist():
+    """
+    Check if .env file exists and contains required credentials.
+    
+    Returns:
+        bool: True if credentials are configured, False otherwise
+    """
+    if not os.path.exists(ENV_FILE_PATH):
+        return False
+    
+    # Reload environment variables to get fresh values
+    load_dotenv(override=True)
+    
+    username = os.getenv('ROBINHOOD_USERNAME')
+    password = os.getenv('ROBINHOOD_PASSWORD')
+    
+    return bool(username and password)
+
+
+def save_credentials(username, password):
+    """
+    Save Robinhood credentials to .env file.
+    
+    Args:
+        username: Robinhood username/email
+        password: Robinhood password
+    """
+    with open(ENV_FILE_PATH, 'w') as f:
+        f.write(f"ROBINHOOD_USERNAME={username}\n")
+        f.write(f"ROBINHOOD_PASSWORD={password}\n")
+    
+    # Reload environment variables
+    load_dotenv(override=True)
+
+
+# ============================================================================
+# SETUP PAGE HTML - Shown when .env file is missing
+# ============================================================================
+
+SETUP_HTML = '''
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Setup - Trading Bot</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            color: #e0e0e0;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .setup-container {
+            max-width: 500px;
+            width: 100%;
+        }
+        .card {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 16px;
+            padding: 40px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        h1 {
+            font-size: 2rem;
+            text-align: center;
+            margin-bottom: 10px;
+            background: linear-gradient(90deg, #00d4ff, #00ff88);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .subtitle {
+            text-align: center;
+            color: #888;
+            margin-bottom: 30px;
+            font-size: 0.95rem;
+        }
+        .warning-box {
+            background: rgba(255, 152, 0, 0.1);
+            border: 1px solid rgba(255, 152, 0, 0.3);
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 25px;
+        }
+        .warning-box h3 {
+            color: #ffb74d;
+            font-size: 0.9rem;
+            margin-bottom: 8px;
+        }
+        .warning-box p {
+            color: #888;
+            font-size: 0.85rem;
+            line-height: 1.5;
+        }
+        .form-group {
+            margin-bottom: 20px;
+        }
+        label {
+            display: block;
+            margin-bottom: 8px;
+            color: #888;
+            font-size: 0.9rem;
+        }
+        input[type="text"], input[type="password"] {
+            width: 100%;
+            padding: 14px 16px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 8px;
+            background: rgba(0, 0, 0, 0.3);
+            color: #fff;
+            font-size: 1rem;
+            transition: border-color 0.3s;
+        }
+        input:focus {
+            outline: none;
+            border-color: #00d4ff;
+        }
+        input::placeholder {
+            color: #555;
+        }
+        .btn {
+            width: 100%;
+            padding: 14px 25px;
+            border: none;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            margin-top: 10px;
+        }
+        .btn-primary {
+            background: linear-gradient(90deg, #00d4ff, #00ff88);
+            color: #000;
+        }
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(0, 212, 255, 0.3);
+        }
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+        .error-msg {
+            background: rgba(255, 82, 82, 0.1);
+            border: 1px solid rgba(255, 82, 82, 0.3);
+            color: #ff5252;
+            padding: 12px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            display: none;
+            font-size: 0.9rem;
+        }
+        .success-msg {
+            background: rgba(0, 200, 83, 0.1);
+            border: 1px solid rgba(0, 200, 83, 0.3);
+            color: #00c853;
+            padding: 12px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            display: none;
+            font-size: 0.9rem;
+        }
+        .footer-note {
+            text-align: center;
+            margin-top: 20px;
+            font-size: 0.8rem;
+            color: #555;
+        }
+        .show-password {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 8px;
+            font-size: 0.85rem;
+            color: #666;
+            cursor: pointer;
+        }
+        .show-password input[type="checkbox"] {
+            width: auto;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <div class="setup-container">
+        <div class="card">
+            <h1>🤖 Trading Bot Setup</h1>
+            <p class="subtitle">Enter your Robinhood credentials to get started</p>
+            
+            <div class="warning-box">
+                <h3>🔒 Security Notice</h3>
+                <p>Your credentials will be stored locally in a .env file on your computer. 
+                   They are never sent to any external servers. This bot runs entirely on your machine.</p>
+            </div>
+            
+            <div id="errorMsg" class="error-msg"></div>
+            <div id="successMsg" class="success-msg"></div>
+            
+            <form id="setupForm" onsubmit="saveCredentials(event)">
+                <div class="form-group">
+                    <label for="username">Robinhood Email/Username</label>
+                    <input type="text" id="username" name="username" 
+                           placeholder="your@email.com" required autocomplete="username">
+                </div>
+                
+                <div class="form-group">
+                    <label for="password">Robinhood Password</label>
+                    <input type="password" id="password" name="password" 
+                           placeholder="••••••••••••" required autocomplete="current-password">
+                    <label class="show-password">
+                        <input type="checkbox" onclick="togglePassword()"> Show password
+                    </label>
+                </div>
+                
+                <button type="submit" id="submitBtn" class="btn btn-primary">
+                    🚀 Save & Continue to Dashboard
+                </button>
+            </form>
+            
+            <p class="footer-note">
+                Credentials are stored in: .env (same folder as this script)
+            </p>
+        </div>
+    </div>
+    
+    <script>
+        function togglePassword() {
+            const pwd = document.getElementById('password');
+            pwd.type = pwd.type === 'password' ? 'text' : 'password';
+        }
+        
+        async function saveCredentials(event) {
+            event.preventDefault();
+            
+            const username = document.getElementById('username').value.trim();
+            const password = document.getElementById('password').value;
+            const submitBtn = document.getElementById('submitBtn');
+            const errorMsg = document.getElementById('errorMsg');
+            const successMsg = document.getElementById('successMsg');
+            
+            // Hide previous messages
+            errorMsg.style.display = 'none';
+            successMsg.style.display = 'none';
+            
+            // Validate
+            if (!username || !password) {
+                errorMsg.textContent = 'Please enter both username and password.';
+                errorMsg.style.display = 'block';
+                return;
+            }
+            
+            // Disable button while saving
+            submitBtn.disabled = true;
+            submitBtn.textContent = '⏳ Saving...';
+            
+            try {
+                const response = await fetch('/api/setup/credentials', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username, password })
+                });
+                
+                const result = await response.json();
+                
+                if (result.success) {
+                    successMsg.textContent = '✓ Credentials saved! Redirecting to dashboard...';
+                    successMsg.style.display = 'block';
+                    
+                    // Redirect to dashboard after short delay
+                    setTimeout(() => {
+                        window.location.href = '/';
+                    }, 1500);
+                } else {
+                    errorMsg.textContent = result.message || 'Failed to save credentials.';
+                    errorMsg.style.display = 'block';
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = '🚀 Save & Continue to Dashboard';
+                }
+            } catch (e) {
+                console.error('Error saving credentials:', e);
+                errorMsg.textContent = 'Error saving credentials. Please try again.';
+                errorMsg.style.display = 'block';
+                submitBtn.disabled = false;
+                submitBtn.textContent = '🚀 Save & Continue to Dashboard';
+            }
+        }
+    </script>
+</body>
+</html>
+'''
+
+
+# ============================================================================
+# MARKET CONDITION PRESETS - Strategies for different market conditions
+# ============================================================================
+
+MARKET_PRESETS = {
+    'bullish': {
+        'name': 'Bullish Growth',
+        'description': 'Aggressive growth strategy for rising markets',
+        'icon': '🚀',
+        'color': '#00c853',
+        'stocks': ['QQQ', 'VGT', 'SMH', 'XLK', 'SOXX'],
+        'trading_buffer': 0.025,      # 2.5% - Less sensitive, ride the trend
+        'sma_window': 15,             # Longer window for trend following
+        'max_cash_per_stock': 0.30,   # Larger positions in bull market
+        'min_shares_to_buy': 1,
+        'check_interval': 45,         # Less frequent checks
+        'rationale': 'Focus on high-growth tech ETFs with larger positions to maximize gains in uptrending markets.'
+    },
+    'bearish': {
+        'name': 'Bearish Defense',
+        'description': 'Defensive strategy for declining markets',
+        'icon': '🛡️',
+        'color': '#ff5252',
+        'stocks': ['SH', 'GLD', 'TLT', 'XLU', 'VPU'],
+        'trading_buffer': 0.015,      # 1.5% - More responsive to catch reversals
+        'sma_window': 8,              # Shorter window for quicker signals
+        'max_cash_per_stock': 0.15,   # Smaller positions, preserve capital
+        'min_shares_to_buy': 1,
+        'check_interval': 20,         # More frequent monitoring
+        'rationale': 'Inverse and defensive ETFs (gold, bonds, utilities) with smaller positions to preserve capital.'
+    },
+    'volatile': {
+        'name': 'High Volatility',
+        'description': 'Cautious strategy for turbulent markets',
+        'icon': '⚡',
+        'color': '#ff9800',
+        'stocks': ['SPLV', 'USMV', 'VYM', 'SCHD', 'XLP'],
+        'trading_buffer': 0.035,      # 3.5% - Avoid whipsaws
+        'sma_window': 10,
+        'max_cash_per_stock': 0.12,   # Very small positions
+        'min_shares_to_buy': 1,
+        'check_interval': 25,
+        'rationale': 'Low-volatility and dividend ETFs with tight position sizing to reduce risk in choppy markets.'
+    },
+    'stagnant': {
+        'name': 'Sideways Income',
+        'description': 'Income-focused strategy for flat markets',
+        'icon': '📊',
+        'color': '#9c27b0',
+        'stocks': ['VYM', 'SCHD', 'HDV', 'DVY', 'JEPI'],
+        'trading_buffer': 0.02,       # 2% - Standard buffer
+        'sma_window': 12,
+        'max_cash_per_stock': 0.25,
+        'min_shares_to_buy': 1,
+        'check_interval': 60,         # Less frequent in sideways market
+        'rationale': 'High-dividend ETFs for income generation when capital appreciation is limited.'
+    },
+    'recovery': {
+        'name': 'Market Recovery',
+        'description': 'Balanced strategy for recovering markets',
+        'icon': '📈',
+        'color': '#2196f3',
+        'stocks': ['VTI', 'SPY', 'IWM', 'XLF', 'VB'],
+        'trading_buffer': 0.02,
+        'sma_window': 12,
+        'max_cash_per_stock': 0.22,
+        'min_shares_to_buy': 1,
+        'check_interval': 30,
+        'rationale': 'Broad market and small-cap ETFs to capture recovery gains across all sectors.'
+    },
+    'correction': {
+        'name': 'Correction Mode',
+        'description': 'Opportunistic buying during pullbacks',
+        'icon': '🎯',
+        'color': '#00bcd4',
+        'stocks': ['VOO', 'QQQ', 'VTI', 'SCHG', 'VUG'],
+        'trading_buffer': 0.018,      # Slightly more sensitive for dip buying
+        'sma_window': 10,
+        'max_cash_per_stock': 0.20,
+        'min_shares_to_buy': 1,
+        'check_interval': 25,
+        'rationale': 'Quality broad-market ETFs positioned for dip-buying opportunities during market corrections.'
+    }
+}
+
+# Global variable to store the detected/selected market condition
+current_market_condition = {
+    'condition': 'stagnant',
+    'confidence': 0,
+    'spy_change': 0,
+    'vix_level': 0,
+    'detected_at': None
+}
+
+# Cache duration for market condition (in seconds)
+MARKET_CONDITION_CACHE_DURATION = 300  # 5 minutes
+
+
+def detect_market_condition(use_cache=True):
+    """
+    Detect current market condition based on SPY performance and VIX levels.
+    
+    Args:
+        use_cache: If True, return cached result if available and fresh
+    
+    Returns:
+        dict: Market condition info including type, confidence, and metrics
+    """
+    global current_market_condition
+    
+    # Check if we have a fresh cached result
+    if use_cache and current_market_condition.get('detected_at'):
+        try:
+            cached_time = dt.datetime.strptime(current_market_condition['detected_at'], '%Y-%m-%d %H:%M:%S')
+            age_seconds = (dt.datetime.now() - cached_time).total_seconds()
+            if age_seconds < MARKET_CONDITION_CACHE_DURATION:
+                print(f"Using cached market condition (age: {int(age_seconds)}s)")
+                return current_market_condition
+        except:
+            pass  # If parsing fails, fetch fresh data
+    
+    try:
+        # Get credentials
+        username = os.getenv('ROBINHOOD_USERNAME')
+        password = os.getenv('ROBINHOOD_PASSWORD')
+        
+        if not username or not password:
+            return {
+                'condition': 'stagnant',
+                'confidence': 50,
+                'spy_change': 0,
+                'weekly_change': 0,
+                'vix_level': 20,
+                'spy_price': 0,
+                'error': 'No credentials',
+                'detected_at': dt.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+            }
+        
+        print("Fetching market data from Robinhood...")
+        
+        # Login to Robinhood
+        rh.authentication.login(username, password, store_session=True)
+        
+        # Get SPY data for market direction
+        spy_quote = rh.stocks.get_stock_quote_by_symbol('SPY')
+        spy_price = float(spy_quote.get('last_trade_price', 0))
+        spy_prev_close = float(spy_quote.get('previous_close', spy_price))
+        spy_change_pct = ((spy_price - spy_prev_close) / spy_prev_close * 100) if spy_prev_close > 0 else 0
+        
+        # Get historical data for trend analysis (5-day performance)
+        spy_historical = rh.stocks.get_stock_historicals('SPY', interval='day', span='week')
+        if spy_historical and len(spy_historical) >= 5:
+            week_ago_price = float(spy_historical[0].get('close_price', spy_price))
+            weekly_change = ((spy_price - week_ago_price) / week_ago_price * 100) if week_ago_price > 0 else 0
+        else:
+            weekly_change = spy_change_pct
+        
+        # Try to get VIX (volatility index) - use VIXY as proxy if direct VIX unavailable
+        vix_level = 20  # Default moderate volatility
+        try:
+            vixy_quote = rh.stocks.get_stock_quote_by_symbol('VIXY')
+            if vixy_quote:
+                # VIXY price roughly correlates with VIX behavior
+                vixy_price = float(vixy_quote.get('last_trade_price', 0))
+                vixy_prev = float(vixy_quote.get('previous_close', vixy_price))
+                vixy_change = ((vixy_price - vixy_prev) / vixy_prev * 100) if vixy_prev > 0 else 0
+                
+                # Estimate VIX level based on VIXY behavior
+                if vixy_change > 10:
+                    vix_level = 35  # High volatility spike
+                elif vixy_change > 5:
+                    vix_level = 28
+                elif vixy_change < -5:
+                    vix_level = 15  # Low volatility
+                else:
+                    vix_level = 20
+        except:
+            pass
+        
+        # Determine market condition based on metrics
+        condition = 'stagnant'
+        confidence = 50
+        
+        # High volatility check (VIX > 25 or big daily swings)
+        if vix_level > 28 or abs(spy_change_pct) > 2.5:
+            condition = 'volatile'
+            confidence = min(90, 60 + vix_level)
+        
+        # Bullish: Strong positive momentum
+        elif weekly_change > 2 and spy_change_pct > 0:
+            condition = 'bullish'
+            confidence = min(90, 50 + weekly_change * 10)
+        
+        # Bearish: Strong negative momentum
+        elif weekly_change < -2 and spy_change_pct < 0:
+            condition = 'bearish'
+            confidence = min(90, 50 + abs(weekly_change) * 10)
+        
+        # Correction: Market down 5-10% but showing signs of stabilization
+        elif weekly_change < -3 and spy_change_pct > 0:
+            condition = 'correction'
+            confidence = 65
+        
+        # Recovery: Coming off lows with positive momentum
+        elif weekly_change > 0 and weekly_change < 2 and spy_change_pct > 0.5:
+            condition = 'recovery'
+            confidence = 60
+        
+        # Stagnant: Low movement
+        elif abs(weekly_change) < 1 and abs(spy_change_pct) < 0.5:
+            condition = 'stagnant'
+            confidence = 70
+        
+        # Default to stagnant if unclear
+        else:
+            condition = 'stagnant'
+            confidence = 50
+        
+        result = {
+            'condition': condition,
+            'confidence': confidence,
+            'spy_change': round(spy_change_pct, 2),
+            'weekly_change': round(weekly_change, 2),
+            'vix_level': vix_level,
+            'spy_price': round(spy_price, 2),
+            'detected_at': dt.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+        }
+        
+        current_market_condition = result
+        print(f"Market condition detected: {condition} (confidence: {confidence}%)")
+        return result
+        
+    except Exception as e:
+        print(f"Error detecting market condition: {e}")
+        return {
+            'condition': 'stagnant',
+            'confidence': 50,
+            'spy_change': 0,
+            'weekly_change': 0,
+            'vix_level': 20,
+            'spy_price': 0,
+            'error': str(e),
+            'detected_at': dt.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+        }
+
+
+def apply_preset(preset_name):
+    """
+    Apply a market preset to the current settings.
+    
+    Args:
+        preset_name: Key from MARKET_PRESETS dict
+        
+    Returns:
+        dict: The applied settings
+    """
+    if preset_name not in MARKET_PRESETS:
+        preset_name = 'stagnant'
+    
+    preset = MARKET_PRESETS[preset_name]
+    
+    settings = {
+        'stocks': preset['stocks'].copy(),
+        'trading_buffer': preset['trading_buffer'],
+        'sma_window': preset['sma_window'],
+        'max_cash_per_stock': preset['max_cash_per_stock'],
+        'min_shares_to_buy': preset['min_shares_to_buy'],
+        'check_interval': preset['check_interval'],
+        'preset_applied': preset_name,
+        'preset_applied_at': dt.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    }
+    
+    save_settings(settings)
+    return settings
+
+
+# Strategy selection page HTML - shown on startup
+STRATEGY_SELECT_HTML = '''
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Select Strategy - Trading Bot</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            color: #e0e0e0;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container { max-width: 1200px; margin: 0 auto; }
+        
+        header {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        h1 {
+            font-size: 2.2rem;
+            background: linear-gradient(90deg, #00d4ff, #00ff88);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 10px;
+        }
+        .subtitle { color: #888; font-size: 1.1rem; }
+        
+        /* Quick actions bar */
+        .quick-actions {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+        .btn-quick {
+            padding: 12px 30px;
+            border: none;
+            border-radius: 10px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-decoration: none;
+        }
+        .btn-skip {
+            background: rgba(255, 255, 255, 0.1);
+            color: #fff;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        .btn-skip:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+        .btn-saved {
+            background: linear-gradient(90deg, #9c27b0, #e91e63);
+            color: #fff;
+        }
+        .btn-saved:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(156, 39, 176, 0.3);
+        }
+        
+        /* Countdown timer */
+        .countdown-container {
+            text-align: center;
+            margin: 15px 0;
+            padding: 12px;
+            background: rgba(255, 152, 0, 0.1);
+            border: 1px solid rgba(255, 152, 0, 0.3);
+            border-radius: 12px;
+        }
+        .countdown-text { color: #ffb74d; font-size: 0.9rem; }
+        .countdown-timer {
+            font-size: 2rem;
+            font-weight: 700;
+            color: #ff9800;
+            margin: 5px 0;
+        }
+        .countdown-action { color: #888; font-size: 0.85rem; }
+        
+        /* Market condition banner */
+        .market-banner {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 16px;
+            padding: 20px;
+            margin-bottom: 20px;
+            text-align: center;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .market-condition {
+            font-size: 1.6rem;
+            font-weight: 700;
+            margin-bottom: 10px;
+        }
+        .market-metrics {
+            display: flex;
+            justify-content: center;
+            gap: 25px;
+            flex-wrap: wrap;
+            margin-top: 12px;
+        }
+        .metric {
+            text-align: center;
+        }
+        .metric-value {
+            font-size: 1.3rem;
+            font-weight: 600;
+        }
+        .metric-label { color: #888; font-size: 0.8rem; }
+        .positive { color: #00c853; }
+        .negative { color: #ff5252; }
+        
+        /* Strategy cards grid */
+        .strategy-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+            gap: 15px;
+            margin-bottom: 25px;
+        }
+        
+        .strategy-card {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 12px;
+            padding: 20px;
+            border: 2px solid transparent;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            position: relative;
+        }
+        .strategy-card:hover {
+            transform: translateY(-3px);
+            border-color: rgba(255, 255, 255, 0.2);
+        }
+        .strategy-card.recommended {
+            border-color: #00d4ff;
+            box-shadow: 0 0 15px rgba(0, 212, 255, 0.2);
+        }
+        .strategy-card.selected {
+            border-color: #00ff88;
+            box-shadow: 0 0 15px rgba(0, 255, 136, 0.3);
+        }
+        
+        .recommended-badge {
+            position: absolute;
+            top: -8px;
+            right: 15px;
+            background: linear-gradient(90deg, #00d4ff, #00ff88);
+            color: #000;
+            padding: 4px 12px;
+            border-radius: 15px;
+            font-size: 0.75rem;
+            font-weight: 600;
+        }
+        
+        .strategy-header {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 10px;
+        }
+        .strategy-icon { font-size: 2rem; }
+        .strategy-title { font-size: 1.1rem; font-weight: 600; }
+        .strategy-desc { color: #888; font-size: 0.85rem; margin-bottom: 12px; }
+        
+        .strategy-details {
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 6px;
+            padding: 10px 12px;
+            margin-bottom: 10px;
+            font-size: 0.85rem;
+        }
+        .detail-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 3px 0;
+        }
+        .detail-label { color: #888; }
+        .detail-value { color: #00d4ff; font-weight: 500; }
+        
+        .etf-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+            margin-top: 8px;
+        }
+        .etf-tag {
+            background: rgba(0, 212, 255, 0.2);
+            color: #00d4ff;
+            padding: 3px 8px;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            font-weight: 500;
+        }
+        
+        /* Saved strategy card */
+        .saved-strategy-card {
+            background: rgba(156, 39, 176, 0.1);
+            border-color: rgba(156, 39, 176, 0.3);
+        }
+        .saved-strategy-card:hover {
+            border-color: #9c27b0;
+        }
+        
+        /* Action buttons */
+        .actions {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            flex-wrap: wrap;
+        }
+        .btn {
+            padding: 14px 35px;
+            border: none;
+            border-radius: 10px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        .btn-primary {
+            background: linear-gradient(90deg, #00d4ff, #00ff88);
+            color: #000;
+        }
+        .btn-primary:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 10px 30px rgba(0, 212, 255, 0.3);
+        }
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+        
+        /* Loading state */
+        .loading-text {
+            color: #888;
+            font-size: 0.9rem;
+        }
+        .spinner-small {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            border: 2px solid rgba(255, 255, 255, 0.1);
+            border-top-color: #00d4ff;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-right: 8px;
+            vertical-align: middle;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🤖 Trading Bot Strategy Selection</h1>
+            <p class="subtitle">Choose your trading strategy based on current market conditions</p>
+        </header>
+        
+        <!-- Quick action buttons -->
+        <div class="quick-actions">
+            <button class="btn-quick btn-saved" onclick="useSavedStrategy()" id="savedBtn" style="display: none;">
+                💾 Use My Saved Strategy
+            </button>
+            <a href="/?skip_strategy=1" class="btn-quick btn-skip">
+                ⏭️ Skip to Dashboard
+            </a>
+        </div>
+        
+        <!-- Countdown timer -->
+        <div class="countdown-container" id="countdownContainer">
+            <div class="countdown-text">Auto-selecting recommended strategy in:</div>
+            <div class="countdown-timer" id="countdownTimer">30</div>
+            <div class="countdown-action">
+                <span id="loadingStatus"><span class="spinner-small"></span>Analyzing market...</span>
+                <span id="recommendedName" style="display: none;">Recommended: <strong></strong></span>
+            </div>
+        </div>
+        
+        <!-- Market condition banner -->
+        <div class="market-banner" id="marketBanner">
+            <div id="marketInfo">
+                <div class="market-condition" id="marketCondition">
+                    <span class="spinner-small"></span> Detecting Market Condition...
+                </div>
+                <div class="market-metrics" id="marketMetrics" style="display: none;">
+                    <div class="metric">
+                        <div class="metric-value" id="spyChange">-</div>
+                        <div class="metric-label">SPY Today</div>
+                    </div>
+                    <div class="metric">
+                        <div class="metric-value" id="weeklyChange">-</div>
+                        <div class="metric-label">SPY Weekly</div>
+                    </div>
+                    <div class="metric">
+                        <div class="metric-value" id="vixLevel">-</div>
+                        <div class="metric-label">Volatility</div>
+                    </div>
+                    <div class="metric">
+                        <div class="metric-value" id="confidence">-</div>
+                        <div class="metric-label">Confidence</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Strategy cards -->
+        <div class="strategy-grid" id="strategyGrid">
+            <!-- Cards are rendered immediately with JavaScript -->
+        </div>
+        
+        <!-- Action buttons -->
+        <div class="actions">
+            <button class="btn btn-primary" id="applyBtn" onclick="applySelectedStrategy()" disabled>
+                🚀 Apply Selected Strategy
+            </button>
+        </div>
+    </div>
+    
+    <script>
+        let countdown = 30;
+        let countdownInterval;
+        let selectedStrategy = null;
+        let recommendedStrategy = 'stagnant';
+        let marketData = null;
+        let savedSettings = null;
+        let marketDataLoaded = false;
+        
+        const presets = {
+            bullish: {
+                name: 'Bullish Growth',
+                description: 'Aggressive growth strategy for rising markets',
+                icon: '🚀',
+                color: '#00c853',
+                stocks: ['QQQ', 'VGT', 'SMH', 'XLK', 'SOXX'],
+                trading_buffer: 0.025,
+                sma_window: 15,
+                max_cash_per_stock: 0.30,
+                check_interval: 45
+            },
+            bearish: {
+                name: 'Bearish Defense',
+                description: 'Defensive strategy for declining markets',
+                icon: '🛡️',
+                color: '#ff5252',
+                stocks: ['SH', 'GLD', 'TLT', 'XLU', 'VPU'],
+                trading_buffer: 0.015,
+                sma_window: 8,
+                max_cash_per_stock: 0.15,
+                check_interval: 20
+            },
+            volatile: {
+                name: 'High Volatility',
+                description: 'Cautious strategy for turbulent markets',
+                icon: '⚡',
+                color: '#ff9800',
+                stocks: ['SPLV', 'USMV', 'VYM', 'SCHD', 'XLP'],
+                trading_buffer: 0.035,
+                sma_window: 10,
+                max_cash_per_stock: 0.12,
+                check_interval: 25
+            },
+            stagnant: {
+                name: 'Sideways Income',
+                description: 'Income-focused strategy for flat markets',
+                icon: '📊',
+                color: '#9c27b0',
+                stocks: ['VYM', 'SCHD', 'HDV', 'DVY', 'JEPI'],
+                trading_buffer: 0.02,
+                sma_window: 12,
+                max_cash_per_stock: 0.25,
+                check_interval: 60
+            },
+            recovery: {
+                name: 'Market Recovery',
+                description: 'Balanced strategy for recovering markets',
+                icon: '📈',
+                color: '#2196f3',
+                stocks: ['VTI', 'SPY', 'IWM', 'XLF', 'VB'],
+                trading_buffer: 0.02,
+                sma_window: 12,
+                max_cash_per_stock: 0.22,
+                check_interval: 30
+            },
+            correction: {
+                name: 'Correction Mode',
+                description: 'Opportunistic buying during pullbacks',
+                icon: '🎯',
+                color: '#00bcd4',
+                stocks: ['VOO', 'QQQ', 'VTI', 'SCHG', 'VUG'],
+                trading_buffer: 0.018,
+                sma_window: 10,
+                max_cash_per_stock: 0.20,
+                check_interval: 25
+            }
+        };
+        
+        // Render strategy cards IMMEDIATELY (before any API calls)
+        function renderStrategyCards() {
+            const grid = document.getElementById('strategyGrid');
+            let html = '';
+            
+            // Add saved strategy card if exists
+            if (savedSettings && savedSettings.stocks && savedSettings.stocks.length > 0) {
+                html += `
+                    <div class="strategy-card saved-strategy-card" onclick="selectStrategy('saved')" id="card-saved">
+                        <div class="strategy-header">
+                            <div class="strategy-icon">💾</div>
+                            <div class="strategy-title">Your Saved Strategy</div>
+                        </div>
+                        <div class="strategy-desc">Continue with your previously configured settings</div>
+                        <div class="strategy-details">
+                            <div class="detail-row">
+                                <span class="detail-label">Buffer</span>
+                                <span class="detail-value">${(savedSettings.trading_buffer * 100).toFixed(1)}%</span>
+                            </div>
+                            <div class="detail-row">
+                                <span class="detail-label">SMA Window</span>
+                                <span class="detail-value">${savedSettings.sma_window} periods</span>
+                            </div>
+                        </div>
+                        <div class="etf-list">
+                            ${savedSettings.stocks.slice(0, 5).map(s => `<span class="etf-tag">${s}</span>`).join('')}
+                            ${savedSettings.stocks.length > 5 ? `<span class="etf-tag">+${savedSettings.stocks.length - 5}</span>` : ''}
+                        </div>
+                    </div>
+                `;
+            }
+            
+            // Add preset cards
+            for (const [key, preset] of Object.entries(presets)) {
+                const isRecommended = marketDataLoaded && key === recommendedStrategy;
+                html += `
+                    <div class="strategy-card ${isRecommended ? 'recommended' : ''}" 
+                         onclick="selectStrategy('${key}')" id="card-${key}">
+                        ${isRecommended ? '<div class="recommended-badge">✨ RECOMMENDED</div>' : ''}
+                        <div class="strategy-header">
+                            <div class="strategy-icon">${preset.icon}</div>
+                            <div class="strategy-title" style="color: ${preset.color}">${preset.name}</div>
+                        </div>
+                        <div class="strategy-desc">${preset.description}</div>
+                        <div class="strategy-details">
+                            <div class="detail-row">
+                                <span class="detail-label">Buffer</span>
+                                <span class="detail-value">${(preset.trading_buffer * 100).toFixed(1)}%</span>
+                            </div>
+                            <div class="detail-row">
+                                <span class="detail-label">SMA</span>
+                                <span class="detail-value">${preset.sma_window} periods</span>
+                            </div>
+                            <div class="detail-row">
+                                <span class="detail-label">Max Position</span>
+                                <span class="detail-value">${(preset.max_cash_per_stock * 100).toFixed(0)}%</span>
+                            </div>
+                        </div>
+                        <div class="etf-list">
+                            ${preset.stocks.map(s => `<span class="etf-tag">${s}</span>`).join('')}
+                        </div>
+                    </div>
+                `;
+            }
+            
+            grid.innerHTML = html;
+        }
+        
+        // Start countdown timer
+        function startCountdown() {
+            countdownInterval = setInterval(() => {
+                countdown--;
+                document.getElementById('countdownTimer').textContent = countdown;
+                
+                if (countdown <= 0) {
+                    clearInterval(countdownInterval);
+                    autoSelectRecommended();
+                }
+            }, 1000);
+        }
+        
+        // Stop countdown
+        function stopCountdown() {
+            clearInterval(countdownInterval);
+            document.getElementById('countdownContainer').style.display = 'none';
+        }
+        
+        // Auto-select recommended strategy
+        function autoSelectRecommended() {
+            selectedStrategy = recommendedStrategy;
+            applySelectedStrategy();
+        }
+        
+        // Fetch saved settings (fast - just reads JSON)
+        async function fetchSavedSettings() {
+            try {
+                const response = await fetch('/api/settings');
+                savedSettings = await response.json();
+                
+                // Show saved strategy button if exists
+                if (savedSettings && savedSettings.stocks && savedSettings.stocks.length > 0) {
+                    document.getElementById('savedBtn').style.display = 'inline-block';
+                }
+                
+                // Re-render cards with saved strategy
+                renderStrategyCards();
+            } catch (e) {
+                console.error('Error fetching settings:', e);
+            }
+        }
+        
+        // Fetch market condition (slow - makes API calls to Robinhood)
+        async function fetchMarketCondition() {
+            try {
+                const response = await fetch('/api/market-condition');
+                marketData = await response.json();
+                marketDataLoaded = true;
+                
+                recommendedStrategy = marketData.condition || 'stagnant';
+                
+                // Update UI with market data
+                const preset = presets[recommendedStrategy];
+                document.getElementById('marketCondition').innerHTML = 
+                    `${preset.icon} ${preset.name} Market Detected`;
+                document.getElementById('marketCondition').style.color = preset.color;
+                
+                document.getElementById('marketMetrics').style.display = 'flex';
+                
+                const spyChange = marketData.spy_change || 0;
+                const spyEl = document.getElementById('spyChange');
+                spyEl.textContent = (spyChange >= 0 ? '+' : '') + spyChange.toFixed(2) + '%';
+                spyEl.className = 'metric-value ' + (spyChange >= 0 ? 'positive' : 'negative');
+                
+                const weeklyChange = marketData.weekly_change || 0;
+                const weeklyEl = document.getElementById('weeklyChange');
+                weeklyEl.textContent = (weeklyChange >= 0 ? '+' : '') + weeklyChange.toFixed(2) + '%';
+                weeklyEl.className = 'metric-value ' + (weeklyChange >= 0 ? 'positive' : 'negative');
+                
+                document.getElementById('vixLevel').textContent = 
+                    marketData.vix_level > 25 ? 'High' : marketData.vix_level < 15 ? 'Low' : 'Normal';
+                document.getElementById('confidence').textContent = marketData.confidence + '%';
+                
+                // Update countdown text
+                document.getElementById('loadingStatus').style.display = 'none';
+                const recName = document.getElementById('recommendedName');
+                recName.style.display = 'inline';
+                recName.querySelector('strong').textContent = preset.name;
+                
+                // Re-render cards with recommended badge
+                renderStrategyCards();
+                
+            } catch (e) {
+                console.error('Error fetching market condition:', e);
+                document.getElementById('marketCondition').innerHTML = 
+                    '📊 Using Default Strategy (Sideways Income)';
+                document.getElementById('loadingStatus').textContent = 'Could not detect market conditions';
+            }
+        }
+        
+        // Select a strategy
+        function selectStrategy(key) {
+            stopCountdown();
+            
+            // Remove selected class from all cards
+            document.querySelectorAll('.strategy-card').forEach(card => {
+                card.classList.remove('selected');
+            });
+            
+            // Add selected class to clicked card
+            const card = document.getElementById('card-' + key);
+            if (card) card.classList.add('selected');
+            
+            selectedStrategy = key;
+            document.getElementById('applyBtn').disabled = false;
+        }
+        
+        // Use saved strategy
+        function useSavedStrategy() {
+            selectStrategy('saved');
+            applySelectedStrategy();
+        }
+        
+        // Apply selected strategy
+        async function applySelectedStrategy() {
+            if (!selectedStrategy) {
+                selectedStrategy = recommendedStrategy;
+            }
+            
+            const btn = document.getElementById('applyBtn');
+            btn.disabled = true;
+            btn.textContent = '⏳ Applying...';
+            
+            try {
+                const response = await fetch('/api/apply-strategy', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ strategy: selectedStrategy })
+                });
+                
+                const result = await response.json();
+                
+                if (result.success) {
+                    window.location.href = '/?skip_strategy=1';
+                } else {
+                    alert('Error applying strategy: ' + result.message);
+                    btn.disabled = false;
+                    btn.textContent = '🚀 Apply Selected Strategy';
+                }
+            } catch (e) {
+                console.error('Error:', e);
+                alert('Error applying strategy');
+                btn.disabled = false;
+                btn.textContent = '🚀 Apply Selected Strategy';
+            }
+        }
+        
+        // Initialize - render immediately, fetch data in background
+        async function init() {
+            // 1. Render cards immediately with default state
+            renderStrategyCards();
+            
+            // 2. Start countdown immediately
+            startCountdown();
+            
+            // 3. Fetch saved settings (fast)
+            await fetchSavedSettings();
+            
+            // 4. Fetch market condition (slow - runs in background)
+            fetchMarketCondition();
+        }
+        
+        init();
+    </script>
+</body>
+</html>
+'''
+
+
+# ============================================================================
+# DEFAULT CONFIGURATION - Built-in settings (replaces external config.py)
+# ============================================================================
+# These defaults are used if no bot_settings.json exists
+# Users can override these via the Settings page in the web interface
+
+class Config:
+    """
+    Default configuration for the trading bot.
+    
+    All settings can be overridden via the web interface's Settings page,
+    which saves to bot_settings.json.
+    """
+    
+    # ========================================================================
+    # STOCKS TO TRADE
+    # ========================================================================
+    # Add or remove stock tickers you want to trade
+    # These are just examples - customize via Settings page or edit here
+    STOCKS = [
+        "QQQ",   # Invesco QQQ Trust (Nasdaq-100 ETF)
+        "SPY",   # SPDR S&P 500 ETF Trust
+        "VOO",   # Vanguard S&P 500 ETF
+        "V",     # Visa Inc.
+        "HOOD",  # Robinhood Markets Inc.
+    ]
+    
+    # ========================================================================
+    # TRADING PARAMETERS
+    # ========================================================================
+    
+    # Buffer for buy/sell decisions (0.02 = 2%)
+    # Lower = more sensitive (more trades)
+    # Higher = less sensitive (fewer trades)
+    # Example: 0.02 means buy when price is 2% below SMA, sell when 2% above
+    TRADING_BUFFER = 0.02
+    
+    # SMA window size (number of price points to average)
+    # Default: 12 periods
+    # With 30-second intervals: 12 * 30s = 6 minutes of price history
+    # With 5-minute intervals: 12 * 5min = 1 hour of price history
+    SMA_WINDOW = 12
+    
+    # Maximum percentage of cash to invest in a single stock
+    # 0.25 = 25% of available cash per stock
+    # Lower = more diversified, Higher = more concentrated
+    MAX_CASH_PER_STOCK = 0.25
+    
+    # Minimum shares to buy (prevents buying too few shares)
+    # Skip buy signal if we can't afford at least this many shares
+    MIN_SHARES_TO_BUY = 1
+    
+    # ========================================================================
+    # MARKET HOURS (Eastern Time)
+    # ========================================================================
+    # Regular market hours: 9:30 AM - 4:00 PM ET
+    # Bot will only trade during these hours
+    MARKET_OPEN_HOUR = 9
+    MARKET_OPEN_MINUTE = 30
+    MARKET_CLOSE_HOUR = 15      # 3 PM (bot stops before 4 PM close)
+    MARKET_CLOSE_MINUTE = 59    # 3:59 PM
+    
+    # How often to check prices (in seconds)
+    # 30 seconds is a good balance between responsiveness and API limits
+    # Lower = more responsive but more API calls
+    # Higher = fewer API calls but slower reaction
+    CHECK_INTERVAL = 30
+    
+    # ========================================================================
+    # DISPLAY SETTINGS
+    # ========================================================================
+    
+    # Save trading graphs (True/False)
+    # If True, creates price/trade visualizations
+    SAVE_GRAPHS = True
+    
+    # Show detailed logging in console (True/False)
+    # If True, prints extra debug information
+    VERBOSE_LOGGING = True
+
+
+# Create a global config instance for easy access
+config = Config()
+
+
+# ============================================================================
+# BOT STATE - Global dictionary storing all current bot/portfolio information
+# ============================================================================
+
+# This dictionary is shared between the web dashboard and the trading bot
+# It gets updated in real-time and the dashboard reads from it
+bot_state = {
+    'running': False,          # Whether the trading bot is currently active
+    'last_update': None,       # Timestamp of last data refresh
+    'holdings': {},            # Simple dict of {stock: quantity}
+    'holdings_info': {},       # Detailed holdings info (avg price, equity, P/L, etc.)
+    'options': [],             # List of options positions
+    'prices': {},              # Current prices for each stock {stock: price}
+    'signals': {},             # Trading signals for each stock {stock: 'BUY'/'SELL'/'HOLD'/'WAIT'}
+    'sma_values': {},          # Simple Moving Average values {stock: sma}
+    'ratios': {},              # Price-to-SMA ratios {stock: ratio}
+    'cash': 0,                 # Available cash in account
+    'equity': 0,               # Total portfolio equity
+    'trade_log': [],           # List of recent trades (for display in dashboard)
+    'configured_stocks': [],   # List of stocks user has configured to monitor
+    'strategy_shown_this_session': False,  # Track if strategy selection was shown
+    'active_preset': None      # Currently active market preset
+}
+
+# Thread lock to prevent race conditions when multiple threads access bot_state
+# This ensures data integrity when the bot thread and web thread access the same data
+state_lock = threading.Lock()
+
+# File where user settings are saved (stocks to watch, trading parameters, etc.)
+SETTINGS_FILE = 'bot_settings.json'
+
+# Thread reference for the trading bot (so we can check if it's running)
+bot_thread = None
+
+# Event flag to signal the bot to stop gracefully
+# When set, the bot will finish its current iteration and exit
+stop_bot_event = threading.Event()
+
+
+# ============================================================================
+# SETTINGS MANAGEMENT - Functions for loading and saving user configuration
+# ============================================================================
+
+def load_settings():
+    """
+    Load bot settings from file or use defaults.
+    
+    Settings priority:
+    1. bot_settings.json (if exists) - User's saved settings from web interface
+    2. Built-in Config class defaults - Hard-coded in this file
+    
+    Returns:
+        dict: Settings dictionary with all configuration values
+    """
+    # Default settings from the built-in Config class
+    default_settings = {
+        'stocks': Config.STOCKS.copy(),                    # List of stock symbols to monitor
+        'trading_buffer': Config.TRADING_BUFFER,           # Deviation from SMA to trigger trade
+        'sma_window': Config.SMA_WINDOW,                   # Number of data points for SMA
+        'max_cash_per_stock': Config.MAX_CASH_PER_STOCK,   # Max % of cash per single trade
+        'min_shares_to_buy': Config.MIN_SHARES_TO_BUY,     # Min shares to make a buy worthwhile
+        'check_interval': Config.CHECK_INTERVAL,           # Seconds between price checks
+        'auto_refresh': True,                              # Auto-refresh dashboard
+        'refresh_interval': 30,                            # Dashboard refresh interval (seconds)
+        'market_open_hour': Config.MARKET_OPEN_HOUR,       # Market opens at 9:30 AM
+        'market_open_minute': Config.MARKET_OPEN_MINUTE,
+        'market_close_hour': Config.MARKET_CLOSE_HOUR,     # Market closes at 4:00 PM
+        'market_close_minute': Config.MARKET_CLOSE_MINUTE,
+        'save_graphs': Config.SAVE_GRAPHS,                 # Save trading graphs
+        'verbose_logging': Config.VERBOSE_LOGGING          # Show detailed logging
+    }
+    
+    # Try to load saved settings from JSON file (overrides defaults)
+    try:
+        with open(SETTINGS_FILE, 'r') as f:
+            saved = json.load(f)
+            # Merge saved settings with defaults (saved values override defaults)
+            default_settings.update(saved)
+    except FileNotFoundError:
+        # No saved settings file - use the built-in defaults
+        # Settings will be saved when user clicks "Save" on Settings page
+        pass
+    
+    return default_settings
+
+
+def save_settings(settings):
+    """
+    Save settings to JSON file.
+    
+    This is called when user clicks "Save" on the settings page.
+    Settings persist across restarts.
+    
+    Args:
+        settings (dict): Settings dictionary to save
+    """
+    with open(SETTINGS_FILE, 'w') as f:
+        json.dump(settings, f, indent=2)  # indent=2 makes file human-readable
+
+
+def get_configured_stocks():
+    """
+    Get the list of stocks the user wants to monitor.
+    
+    Returns:
+        list: List of stock symbols (e.g., ['AAPL', 'MSFT', 'GOOGL'])
+    """
+    settings = load_settings()
+    if settings['stocks']:
+        return settings['stocks']
+    # Fallback to built-in Config defaults if no stocks configured
+    return Config.STOCKS.copy()
+
+
+# ============================================================================
+# STATE MANAGEMENT - Functions for updating the global bot_state
+# ============================================================================
+
+def update_bot_state(holdings=None, prices=None, signals=None, 
+                     sma_values=None, ratios=None, cash=None, equity=None, options=None):
+    """
+    Update the global bot_state with new data.
+    
+    Uses a thread lock to prevent race conditions when both the trading bot
+    and web dashboard try to access the state simultaneously.
+    
+    All parameters are optional - only provided values are updated.
+    
+    Args:
+        holdings: Dict of {stock: quantity}
+        prices: Dict of {stock: current_price}
+        signals: Dict of {stock: 'BUY'/'SELL'/'HOLD'/'WAIT'}
+        sma_values: Dict of {stock: sma_value}
+        ratios: Dict of {stock: price_to_sma_ratio}
+        cash: Available cash amount
+        equity: Total portfolio value
+        options: List of options positions
+    """
+    with state_lock:  # Acquire lock before modifying shared state
+        if holdings is not None:
+            bot_state['holdings'] = holdings
+        if prices is not None:
+            bot_state['prices'] = prices
+        if signals is not None:
+            bot_state['signals'] = signals
+        if sma_values is not None:
+            bot_state['sma_values'] = sma_values
+        if ratios is not None:
+            bot_state['ratios'] = ratios
+        if cash is not None:
+            bot_state['cash'] = cash
+        if equity is not None:
+            bot_state['equity'] = equity
+        if options is not None:
+            bot_state['options'] = options
+        # Always update the timestamp when state changes
+        bot_state['last_update'] = dt.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+
+
+def add_trade_log(stock, action, shares, price):
+    """
+    Add a trade entry to the trade log.
+    
+    The trade log is displayed in the dashboard to show recent trading activity.
+    Keeps only the 50 most recent trades to prevent memory bloat.
+    
+    Args:
+        stock: Stock symbol (e.g., 'AAPL')
+        action: 'BUY' or 'SELL'
+        shares: Number of shares traded
+        price: Price per share
+    """
+    with state_lock:
+        # Insert new trade at the beginning of the list (most recent first)
+        bot_state['trade_log'].insert(0, {
+            'time': dt.datetime.now().strftime('%H:%M:%S'),
+            'stock': stock,
+            'action': action,
+            'shares': shares,
+            'price': price
+        })
+        # Keep only the 50 most recent trades
+        bot_state['trade_log'] = bot_state['trade_log'][:50]
+
+
+# ============================================================================
+# TRADING STRATEGY - Simple Moving Average (SMA) based strategy
+# ============================================================================
+
+class TradingStrategy:
+    """
+    Simple SMA-based trading strategy.
+    
+    This strategy:
+    1. Tracks price history for each stock
+    2. Calculates a Simple Moving Average (SMA)
+    3. Generates signals based on price deviation from SMA:
+       - BUY when price drops below SMA by more than the buffer
+       - SELL when price rises above SMA by more than the buffer
+       - HOLD otherwise
+    
+    The idea is to buy when stocks dip below their average (potentially undervalued)
+    and sell when they rise above their average (potentially overvalued).
+    """
+    
+    def __init__(self, stocks, sma_window=12, trading_buffer=0.002):
+        """
+        Initialize the trading strategy.
+        
+        Args:
+            stocks: List of stock symbols to track
+            sma_window: Number of data points for SMA (default 12)
+            trading_buffer: Percentage deviation to trigger trades (default 0.2%)
+        """
+        self.stocks = stocks
+        self.sma_window = sma_window           # How many prices to average
+        self.trading_buffer = trading_buffer   # How far from SMA to trigger trade
+        # Dictionary to store price history for each stock
+        self.price_history = {stock: [] for stock in stocks}
+        self.runtime = 0  # Tracks how many iterations the bot has run
+    
+    def get_trade_signal(self, stock, current_price):
+        """
+        Get trading signal for a stock based on current price.
+        
+        This is the core trading logic:
+        1. Add current price to history
+        2. Calculate SMA if we have enough data
+        3. Compare current price to SMA
+        4. Return appropriate signal
+        
+        Args:
+            stock: Stock symbol
+            current_price: Current price of the stock
+            
+        Returns:
+            str: 'BUY', 'SELL', 'HOLD', or 'WAIT'
+        """
+        # Add new price to history
+        self.price_history[stock].append(current_price)
+        
+        # Trim history to prevent memory growth (keep 2x window size)
+        if len(self.price_history[stock]) > self.sma_window * 2:
+            self.price_history[stock] = self.price_history[stock][-self.sma_window * 2:]
+        
+        # Need enough data points before we can calculate a meaningful SMA
+        if len(self.price_history[stock]) < self.sma_window:
+            return 'WAIT'  # Not enough data yet
+        
+        # Calculate Simple Moving Average (average of last N prices)
+        prices = self.price_history[stock][-self.sma_window:]
+        sma = sum(prices) / len(prices)
+        
+        # Calculate how far current price is from SMA (as a ratio)
+        # ratio > 1 means price is above SMA
+        # ratio < 1 means price is below SMA
+        ratio = current_price / sma if sma > 0 else 1.0
+        
+        # Generate signal based on ratio vs buffer
+        if ratio < (1 - self.trading_buffer):
+            # Price is below SMA by more than buffer - potential buying opportunity
+            return 'BUY'
+        elif ratio > (1 + self.trading_buffer):
+            # Price is above SMA by more than buffer - potential selling opportunity
+            return 'SELL'
+        else:
+            # Price is near SMA - hold current position
+            return 'HOLD'
+    
+    def get_status(self, stock):
+        """
+        Get current status/metrics for a stock.
+        
+        Used by the dashboard to display SMA and ratio values.
+        
+        Args:
+            stock: Stock symbol
+            
+        Returns:
+            dict: Contains 'sma', 'price_sma_ratio', and 'prices_collected'
+        """
+        prices = self.price_history[stock]
+        
+        if len(prices) >= self.sma_window:
+            # Calculate SMA from the most recent window of prices
+            sma = sum(prices[-self.sma_window:]) / self.sma_window
+            current = prices[-1] if prices else 0
+            ratio = current / sma if sma > 0 else 1.0
+        else:
+            # Not enough data - use average of what we have
+            sma = sum(prices) / len(prices) if prices else 0
+            current = prices[-1] if prices else 0
+            ratio = 1.0  # Neutral ratio until we have enough data
+        
+        return {
+            'sma': sma,
+            'price_sma_ratio': ratio,
+            'prices_collected': len(prices)
+        }
+    
+    def increment_runtime(self):
+        """Increment the runtime counter (called after each iteration)."""
+        self.runtime += 1
+
+
+# ============================================================================
+# TRADING BOT LOOP - Main bot logic that runs in a background thread
+# ============================================================================
+
+def run_trading_bot():
+    """
+    Main trading bot loop - runs in a background thread.
+    
+    This function:
+    1. Logs into Robinhood
+    2. Loads settings
+    3. Enters main loop:
+       a. Check if market is open
+       b. Get current prices and holdings
+       c. Calculate trading signals
+       d. Execute trades (if enabled)
+       e. Update dashboard state
+       f. Wait for next check interval
+    4. Continues until stop_bot_event is set
+    """
+    print("=" * 60)
+    print("TRADING BOT STARTED")
+    print("=" * 60)
+    
+    try:
+        # ----------------------------------------------------------------
+        # STEP 1: Login to Robinhood
+        # ----------------------------------------------------------------
+        username = os.getenv('ROBINHOOD_USERNAME')  # From .env file
+        password = os.getenv('ROBINHOOD_PASSWORD')  # From .env file
+        
+        if not username or not password:
+            print("ERROR: Missing credentials in .env file")
+            print("Required: ROBINHOOD_USERNAME and ROBINHOOD_PASSWORD")
+            with state_lock:
+                bot_state['running'] = False
+            return
+        
+        # Login with session storage (won't need 2FA every time)
+        rh.authentication.login(username, password, store_session=True)
+        print("✓ Login successful!")
+        
+        # ----------------------------------------------------------------
+        # STEP 2: Load settings
+        # ----------------------------------------------------------------
+        settings = load_settings()
+        
+        # Get stocks to monitor (use Config defaults if none configured)
+        stocks = settings['stocks'] if settings['stocks'] else Config.STOCKS.copy()
+        
+        # Trading parameters
+        trading_buffer = settings.get('trading_buffer', 0.002)
+        sma_window = settings.get('sma_window', 12)
+        max_cash_per_stock = settings.get('max_cash_per_stock', 0.15)
+        min_shares_to_buy = settings.get('min_shares_to_buy', 3)
+        check_interval = settings.get('check_interval', 30)
+        
+        # Market hours
+        market_open_hour = settings.get('market_open_hour', 9)
+        market_open_minute = settings.get('market_open_minute', 30)
+        market_close_hour = settings.get('market_close_hour', 16)
+        market_close_minute = settings.get('market_close_minute', 0)
+        
+        print(f"Monitoring stocks: {', '.join(stocks)}")
+        print(f"Trading buffer: {trading_buffer}")
+        print(f"SMA window: {sma_window}")
+        
+        # ----------------------------------------------------------------
+        # STEP 3: Initialize trading strategy
+        # ----------------------------------------------------------------
+        strategy = TradingStrategy(stocks, sma_window, trading_buffer)
+        
+        iteration = 0  # Counter for logging
+        
+        # ----------------------------------------------------------------
+        # STEP 4: Main trading loop
+        # ----------------------------------------------------------------
+        while not stop_bot_event.is_set():  # Continue until stop signal
+            
+            # Check if market is currently open
+            time_now = dt.datetime.now().time()
+            market_open = dt.time(market_open_hour, market_open_minute, 0)
+            market_close = dt.time(market_close_hour, market_close_minute, 0)
+            
+            if not (market_open < time_now < market_close):
+                # Market is closed - wait and check again
+                print(f"Market closed. Waiting... (opens {market_open}, closes {market_close})")
+                # Check for stop signal every 10 seconds while waiting
+                for _ in range(6):  # 6 x 10 seconds = 1 minute
+                    if stop_bot_event.is_set():
+                        break
+                    time.sleep(10)
+                continue  # Go back to start of loop
+            
+            iteration += 1
+            print(f"\n--- Iteration {iteration} at {dt.datetime.now().strftime('%H:%M:%S')} ---")
+            
+            try:
+                # --------------------------------------------------------
+                # Get account information from Robinhood
+                # --------------------------------------------------------
+                profile = rh.account.build_user_profile()
+                cash = float(profile.get('cash', 0))      # Available cash
+                equity = float(profile.get('equity', 0))  # Total portfolio value
+                
+                # Get current prices for all monitored stocks
+                prices_list = rh.stocks.get_latest_price(stocks)
+                
+                # Get current holdings (what stocks we own)
+                rh_holdings = rh.account.build_holdings()
+                holdings = {}       # {stock: quantity}
+                bought_prices = {}  # {stock: average_buy_price}
+                
+                for stock in stocks:
+                    try:
+                        # Try to get holding info for this stock
+                        holdings[stock] = int(float(rh_holdings[stock]['quantity']))
+                        bought_prices[stock] = float(rh_holdings[stock]['average_buy_price'])
+                    except (KeyError, TypeError):
+                        # We don't own this stock
+                        holdings[stock] = 0
+                        bought_prices[stock] = 0
+                
+                print(f"Cash: ${cash:,.2f} | Equity: ${equity:,.2f}")
+                print(f"Holdings: {holdings}")
+                
+                # --------------------------------------------------------
+                # Process each stock
+                # --------------------------------------------------------
+                signals_dict = {}   # Store signals for dashboard
+                sma_dict = {}       # Store SMA values for dashboard
+                ratios_dict = {}    # Store ratios for dashboard
+                price_dict = {}     # Store prices for dashboard
+                
+                for i, stock in enumerate(stocks):
+                    try:
+                        # Get current price (convert from string to float)
+                        price = float(prices_list[i]) if prices_list[i] else 0
+                        price_dict[stock] = price
+                        print(f"\n{stock}: ${price:.2f}")
+                        
+                        # Get trading signal from strategy
+                        signal = strategy.get_trade_signal(stock, price)
+                        print(f"  Signal: {signal}")
+                        
+                        # Store for dashboard
+                        signals_dict[stock] = signal
+                        status = strategy.get_status(stock)
+                        sma_dict[stock] = status['sma']
+                        ratios_dict[stock] = status['price_sma_ratio']
+                        
+                        # ------------------------------------------------
+                        # Execute trades based on signal
+                        # ------------------------------------------------
+                        if signal == 'BUY':
+                            # Calculate how many shares we can afford
+                            max_investment = cash * max_cash_per_stock  # e.g., 15% of cash
+                            shares_to_buy = int(max_investment / price) if price > 0 else 0
+                            
+                            # Only buy if we can afford minimum shares AND don't already own any
+                            if shares_to_buy >= min_shares_to_buy and holdings[stock] == 0:
+                                # Add $0.10 to price for limit order (ensures execution)
+                                buy_price = round(price + 0.10, 2)
+                                print(f"🟢 BUY: {stock} - {shares_to_buy} shares @ ${buy_price}")
+                                
+                                # Log the trade for dashboard display
+                                add_trade_log(stock, 'BUY', shares_to_buy, buy_price)
+                                
+                                # ============================================
+                                # UNCOMMENT BELOW FOR LIVE TRADING:
+                                # WARNING: This will execute real trades!
+                                # ============================================
+                                # rh.orders.order_buy_limit(
+                                #     symbol=stock,
+                                #     quantity=shares_to_buy,
+                                #     limitPrice=buy_price,
+                                #     timeInForce='gfd'  # Good for day
+                                # )
+                        
+                        elif signal == 'SELL':
+                            # Only sell if we actually own shares
+                            if holdings[stock] > 0:
+                                # Subtract $0.10 from price for limit order
+                                sell_price = round(price - 0.10, 2)
+                                print(f"🔴 SELL: {stock} - {holdings[stock]} shares @ ${sell_price}")
+                                
+                                # Log the trade for dashboard display
+                                add_trade_log(stock, 'SELL', holdings[stock], sell_price)
+                                
+                                # ============================================
+                                # UNCOMMENT BELOW FOR LIVE TRADING:
+                                # WARNING: This will execute real trades!
+                                # ============================================
+                                # rh.orders.order_sell_limit(
+                                #     symbol=stock,
+                                #     quantity=holdings[stock],
+                                #     limitPrice=sell_price,
+                                #     timeInForce='gfd'  # Good for day
+                                # )
+                        
+                        else:  # HOLD or WAIT
+                            if holdings[stock] > 0:
+                                print(f"  Holding {holdings[stock]} shares")
+                        
+                        # Print additional info
+                        print(f"  SMA: ${status['sma']:.2f}, Ratio: {status['price_sma_ratio']:.4f}")
+                    
+                    except Exception as e:
+                        print(f"Error processing {stock}: {e}")
+                        continue  # Skip to next stock
+                
+                # --------------------------------------------------------
+                # Update dashboard with latest data
+                # --------------------------------------------------------
+                update_bot_state(
+                    holdings=holdings,
+                    prices=price_dict,
+                    signals=signals_dict,
+                    sma_values=sma_dict,
+                    ratios=ratios_dict,
+                    cash=cash,
+                    equity=equity
+                )
+                
+                strategy.increment_runtime()
+            
+            except Exception as e:
+                print(f"Error in iteration: {e}")
+                import traceback
+                traceback.print_exc()
+            
+            # --------------------------------------------------------
+            # Wait for next check interval
+            # --------------------------------------------------------
+            print(f"\nWaiting {check_interval} seconds...")
+            # Check for stop signal every second during wait
+            for _ in range(check_interval):
+                if stop_bot_event.is_set():
+                    break
+                time.sleep(1)
+    
+    except Exception as e:
+        print(f"Bot error: {e}")
+        import traceback
+        traceback.print_exc()
+    
+    finally:
+        # ----------------------------------------------------------------
+        # Cleanup when bot stops (either normally or due to error)
+        # ----------------------------------------------------------------
+        print("\n" + "=" * 60)
+        print("TRADING BOT STOPPED")
+        print("=" * 60)
+        with state_lock:
+            bot_state['running'] = False
+
+
+# ============================================================================
+# HTML TEMPLATES - Embedded HTML/CSS/JavaScript for the web dashboard
+# ============================================================================
+
+# Main dashboard page HTML
+# This is a complete single-page app with:
+# - Portfolio summary cards (equity, cash, positions)
+# - Holdings table with signals and SMA data
+# - Options positions table
+# - Trade log
+# - Start/Stop/Refresh controls
+DASHBOARD_HTML = '''
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Trading Bot Dashboard</title>
+    
+    <!-- PWA Meta Tags -->
+    <meta name="theme-color" content="#00d4ff">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="TradingBot">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="apple-touch-icon" href="/icon-192.png">
+    
+    <style>
+        /* ============================================================
+           CSS STYLES - Dark theme with gradient background
+           ============================================================ */
+        
+        /* Reset default margins/padding */
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        /* Body - dark gradient background */
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            color: #e0e0e0;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        /* Main container - centers content */
+        .container { max-width: 1400px; margin: 0 auto; }
+        
+        /* Header - flexbox layout for title and controls */
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 30px;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+        
+        /* Title with gradient text effect */
+        h1 {
+            font-size: 2rem;
+            background: linear-gradient(90deg, #00d4ff, #00ff88);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        
+        /* Status badge (RUNNING/STOPPED) */
+        .status-badge {
+            padding: 8px 20px;
+            border-radius: 20px;
+            font-weight: 600;
+            font-size: 0.9rem;
+        }
+        .status-running { background: #00c853; color: #000; }
+        .status-stopped { background: #ff5252; color: #fff; }
+        
+        /* Control buttons container */
+        .controls { display: flex; gap: 10px; flex-wrap: wrap; }
+        
+        /* Button base styles */
+        .btn {
+            padding: 10px 25px;
+            border: none;
+            border-radius: 8px;
+            font-size: 0.95rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        /* Button variants */
+        .btn-start { background: #00c853; color: #000; }
+        .btn-start:hover { background: #00e676; transform: translateY(-2px); }
+        .btn-stop { background: #ff5252; color: #fff; }
+        .btn-stop:hover { background: #ff1744; transform: translateY(-2px); }
+        .btn-refresh { background: #2196f3; color: #fff; }
+        .btn-refresh:hover { background: #42a5f5; transform: translateY(-2px); }
+        .btn-settings { background: #9c27b0; color: #fff; }
+        .btn-settings:hover { background: #ab47bc; transform: translateY(-2px); }
+        .btn-logout { background: rgba(255,255,255,0.1); color: #888; padding: 8px 12px; }
+        .btn-logout:hover { background: rgba(255,82,82,0.2); color: #ff5252; }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+        
+        /* Grid layout for cards */
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; margin-bottom: 20px; }
+        
+        /* Card component - glass morphism effect */
+        .card {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 16px;
+            padding: 20px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .card h2 {
+            font-size: 1.1rem;
+            color: #888;
+            margin-bottom: 15px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        
+        /* Big numbers for summary cards */
+        .big-number {
+            font-size: 2.5rem;
+            font-weight: 700;
+            color: #00d4ff;
+        }
+        .sub-text { color: #666; font-size: 0.9rem; margin-top: 5px; }
+        
+        /* Full width card */
+        .full-width { grid-column: 1 / -1; }
+        
+        /* Table styles */
+        table { width: 100%; border-collapse: collapse; }
+        th, td {
+            padding: 12px 15px;
+            text-align: left;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        th { color: #888; font-weight: 600; font-size: 0.85rem; text-transform: uppercase; }
+        tr:hover { background: rgba(255, 255, 255, 0.05); }
+        
+        /* Signal colors */
+        .signal-buy { color: #00c853; font-weight: 600; }
+        .signal-sell { color: #ff5252; font-weight: 600; }
+        .signal-hold { color: #ffd600; font-weight: 600; }
+        .signal-wait { color: #888; }
+        
+        /* Positive/negative colors for P/L */
+        .positive { color: #00c853; }
+        .negative { color: #ff5252; }
+        
+        /* Trade log styles */
+        .trade-log { max-height: 300px; overflow-y: auto; }
+        .log-entry {
+            padding: 10px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .log-buy { border-left: 3px solid #00c853; }
+        .log-sell { border-left: 3px solid #ff5252; }
+        
+        /* Last update timestamp */
+        .last-update { color: #666; font-size: 0.85rem; margin-top: 20px; text-align: center; }
+        
+        /* Loading animation */
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+        .loading { animation: pulse 1.5s infinite; }
+        
+        /* Empty state message */
+        .empty-state { text-align: center; padding: 40px; color: #666; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Header with title and controls -->
+        <header>
+            <h1>🤖 Trading Bot Dashboard</h1>
+            <div class="controls">
+                <!-- Status badge shows RUNNING or STOPPED -->
+                <span id="statusBadge" class="status-badge status-stopped">STOPPED</span>
+                <!-- Control buttons -->
+                <button id="startBtn" class="btn btn-start" onclick="startBot()">▶ Start</button>
+                <button id="stopBtn" class="btn btn-stop" onclick="stopBot()" disabled>■ Stop</button>
+                <button class="btn btn-refresh" onclick="refreshData()">↻ Refresh</button>
+                <a href="/settings" class="btn btn-settings">⚙ Settings</a>
+                <button class="btn btn-logout" onclick="logout()" title="Logout">🚪</button>
+            </div>
+        </header>
+        
+        <!-- Summary cards row -->
+        <div class="grid">
+            <div class="card">
+                <h2>💰 Portfolio Value</h2>
+                <div class="big-number" id="equity">$0.00</div>
+                <div class="sub-text">Total Equity</div>
+            </div>
+            <div class="card">
+                <h2>💵 Available Cash</h2>
+                <div class="big-number" id="cash">$0.00</div>
+                <div class="sub-text">Ready to Trade</div>
+            </div>
+            <div class="card">
+                <h2>📊 Positions</h2>
+                <div class="big-number" id="positionCount">0</div>
+                <div class="sub-text">Active Holdings</div>
+            </div>
+        </div>
+        
+        <!-- Holdings table -->
+        <div class="grid">
+            <div class="card full-width">
+                <h2>📈 Stock Holdings</h2>
+                <div id="holdingsTable">
+                    <div class="empty-state">Click "Refresh" to load data</div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Options table -->
+        <div class="grid">
+            <div class="card full-width">
+                <h2>📋 Options Positions</h2>
+                <div id="optionsTable">
+                    <div class="empty-state">No options positions</div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Trade log -->
+        <div class="grid">
+            <div class="card">
+                <h2>📜 Trade Log</h2>
+                <div id="tradeLog" class="trade-log">
+                    <div class="empty-state">No trades yet</div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Last update timestamp -->
+        <div class="last-update">Last updated: <span id="lastUpdate">Never</span></div>
+    </div>
+    
+    <script>
+        /* ============================================================
+           JAVASCRIPT - Dashboard functionality
+           ============================================================ */
+        
+        // Auto-refresh settings
+        let autoRefresh = true;
+        let refreshInterval = 30000;  // 30 seconds
+        
+        /**
+         * Format a number as currency (e.g., $1,234.56)
+         */
+        function formatMoney(value) {
+            return '$' + parseFloat(value || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        }
+        
+        /**
+         * Format a number as percentage with sign (e.g., +5.23%)
+         */
+        function formatPercent(value) {
+            const num = parseFloat(value || 0);
+            const sign = num >= 0 ? '+' : '';
+            return sign + num.toFixed(2) + '%';
+        }
+        
+        /**
+         * Get CSS class for a trading signal
+         */
+        function getSignalClass(signal) {
+            if (!signal) return 'signal-wait';
+            switch(signal.toUpperCase()) {
+                case 'BUY': return 'signal-buy';
+                case 'SELL': return 'signal-sell';
+                case 'HOLD': return 'signal-hold';
+                default: return 'signal-wait';
+            }
+        }
+        
+        /**
+         * Fetch current bot status from server
+         */
+        async function fetchStatus() {
+            try {
+                const response = await fetch('/api/status');
+                const data = await response.json();
+                updateDashboard(data);
+            } catch (e) {
+                console.error('Error fetching status:', e);
+            }
+        }
+        
+        /**
+         * Update all dashboard elements with new data
+         */
+        function updateDashboard(data) {
+            // Update status badge and button states
+            const badge = document.getElementById('statusBadge');
+            const startBtn = document.getElementById('startBtn');
+            const stopBtn = document.getElementById('stopBtn');
+            
+            if (data.running) {
+                badge.textContent = 'RUNNING';
+                badge.className = 'status-badge status-running';
+                startBtn.disabled = true;
+                stopBtn.disabled = false;
+            } else {
+                badge.textContent = 'STOPPED';
+                badge.className = 'status-badge status-stopped';
+                startBtn.disabled = false;
+                stopBtn.disabled = true;
+            }
+            
+            // Update summary cards
+            document.getElementById('equity').textContent = formatMoney(data.equity);
+            document.getElementById('cash').textContent = formatMoney(data.cash);
+            
+            // Count active positions (stocks + options)
+            let posCount = 0;
+            if (data.holdings_info) {
+                posCount = Object.values(data.holdings_info).filter(h => h.quantity > 0).length;
+            }
+            posCount += (data.options || []).length;
+            document.getElementById('positionCount').textContent = posCount;
+            
+            // Update tables
+            updateHoldingsTable(data);
+            updateOptionsTable(data.options || []);
+            updateTradeLog(data.trade_log || []);
+            
+            // Update timestamp
+            document.getElementById('lastUpdate').textContent = data.last_update || 'Never';
+        }
+        
+        /**
+         * Render the holdings table
+         */
+        function updateHoldingsTable(data) {
+            const container = document.getElementById('holdingsTable');
+            const holdings = data.holdings_info || {};
+            
+            // Show stocks that either have holdings or are configured to monitor
+            const stocks = Object.keys(holdings).filter(s => holdings[s].quantity > 0 || holdings[s].configured);
+            
+            if (stocks.length === 0) {
+                container.innerHTML = '<div class="empty-state">No holdings</div>';
+                return;
+            }
+            
+            // Build table HTML
+            let html = `<table>
+                <thead>
+                    <tr>
+                        <th>Symbol</th>
+                        <th>Shares</th>
+                        <th>Avg Price</th>
+                        <th>Current</th>
+                        <th>Equity</th>
+                        <th>P/L %</th>
+                        <th>Signal</th>
+                        <th>SMA</th>
+                        <th>Ratio</th>
+                    </tr>
+                </thead>
+                <tbody>`;
+            
+            stocks.forEach(stock => {
+                const info = holdings[stock] || {};
+                const price = data.prices ? data.prices[stock] : 0;
+                const signal = data.signals ? data.signals[stock] : '';
+                const sma = data.sma_values ? data.sma_values[stock] : 0;
+                const ratio = data.ratios ? data.ratios[stock] : 1;
+                const pctClass = info.percent_change >= 0 ? 'positive' : 'negative';
+                
+                html += `<tr>
+                    <td><strong>${stock}</strong></td>
+                    <td>${info.quantity || 0}</td>
+                    <td>${formatMoney(info.avg_price)}</td>
+                    <td>${formatMoney(price)}</td>
+                    <td>${formatMoney(info.equity)}</td>
+                    <td class="${pctClass}">${formatPercent(info.percent_change)}</td>
+                    <td class="${getSignalClass(signal)}">${signal || '-'}</td>
+                    <td>${sma ? formatMoney(sma) : '-'}</td>
+                    <td>${ratio ? ratio.toFixed(4) : '-'}</td>
+                </tr>`;
+            });
+            
+            html += '</tbody></table>';
+            container.innerHTML = html;
+        }
+        
+        /**
+         * Render the options table
+         */
+        function updateOptionsTable(options) {
+            const container = document.getElementById('optionsTable');
+            
+            if (!options || options.length === 0) {
+                container.innerHTML = '<div class="empty-state">No options positions</div>';
+                return;
+            }
+            
+            let html = `<table>
+                <thead>
+                    <tr>
+                        <th>Symbol</th>
+                        <th>Type</th>
+                        <th>Strike</th>
+                        <th>Expiration</th>
+                        <th>Qty</th>
+                        <th>Avg Price</th>
+                        <th>Current</th>
+                        <th>Value</th>
+                        <th>P/L %</th>
+                    </tr>
+                </thead>
+                <tbody>`;
+            
+            options.forEach(opt => {
+                const pctClass = opt.percent_change >= 0 ? 'positive' : 'negative';
+                const typeClass = opt.type === 'CALL' ? 'signal-buy' : 'signal-sell';
+                
+                html += `<tr>
+                    <td><strong>${opt.symbol}</strong></td>
+                    <td class="${typeClass}">${opt.type}</td>
+                    <td>${formatMoney(opt.strike)}</td>
+                    <td>${opt.expiration}</td>
+                    <td>${opt.quantity}</td>
+                    <td>${formatMoney(opt.avg_price)}</td>
+                    <td>${formatMoney(opt.current_price)}</td>
+                    <td>${formatMoney(opt.equity)}</td>
+                    <td class="${pctClass}">${formatPercent(opt.percent_change)}</td>
+                </tr>`;
+            });
+            
+            html += '</tbody></table>';
+            container.innerHTML = html;
+        }
+        
+        /**
+         * Render the trade log
+         */
+        function updateTradeLog(logs) {
+            const container = document.getElementById('tradeLog');
+            
+            if (!logs || logs.length === 0) {
+                container.innerHTML = '<div class="empty-state">No trades yet</div>';
+                return;
+            }
+            
+            let html = '';
+            logs.forEach(log => {
+                const logClass = log.action === 'BUY' ? 'log-buy' : 'log-sell';
+                html += `<div class="log-entry ${logClass}">
+                    <span><strong>${log.stock}</strong> ${log.action} ${log.shares} @ ${formatMoney(log.price)}</span>
+                    <span style="color: #666">${log.time}</span>
+                </div>`;
+            });
+            
+            container.innerHTML = html;
+        }
+        
+        /**
+         * Start the trading bot
+         */
+        async function startBot() {
+            try {
+                const response = await fetch('/api/bot/start', { method: 'POST' });
+                const data = await response.json();
+                if (data.success) {
+                    fetchStatus();  // Refresh dashboard
+                } else {
+                    alert(data.message || 'Failed to start bot');
+                }
+            } catch (e) {
+                console.error('Error starting bot:', e);
+                alert('Error starting bot');
+            }
+        }
+        
+        /**
+         * Stop the trading bot
+         */
+        async function stopBot() {
+            try {
+                const response = await fetch('/api/bot/stop', { method: 'POST' });
+                const data = await response.json();
+                if (data.success) {
+                    setTimeout(fetchStatus, 1000);  // Refresh after 1 second
+                } else {
+                    alert(data.message || 'Failed to stop bot');
+                }
+            } catch (e) {
+                console.error('Error stopping bot:', e);
+                alert('Error stopping bot');
+            }
+        }
+        
+        /**
+         * Manually refresh data from Robinhood
+         */
+        async function refreshData() {
+            const btn = document.querySelector('.btn-refresh');
+            btn.textContent = '↻ Loading...';
+            btn.disabled = true;
+            
+            try {
+                await fetch('/api/refresh');  // Fetch fresh data from Robinhood
+                await fetchStatus();           // Update dashboard
+            } catch (e) {
+                console.error('Error refreshing:', e);
+            } finally {
+                btn.textContent = '↻ Refresh';
+                btn.disabled = false;
+            }
+        }
+        
+        /**
+         * Logout and redirect to login page
+         */
+        async function logout() {
+            if (confirm('Are you sure you want to logout?')) {
+                await fetch('/api/logout', { method: 'POST' });
+                window.location.href = '/login';
+            }
+        }
+        
+        // Initial load when page opens - refresh data from Robinhood
+        refreshData();
+        
+        // Auto-refresh every 30 seconds
+        setInterval(() => {
+            if (autoRefresh) fetchStatus();
+        }, refreshInterval);
+        
+        // Register Service Worker for PWA
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('/sw.js')
+                .then(reg => console.log('Service Worker registered'))
+                .catch(err => console.log('Service Worker registration failed:', err));
+        }
+        
+        // Track if we're navigating within the app (not closing)
+        let isNavigating = false;
+        
+        // Mark internal links as navigation (not closing)
+        document.querySelectorAll('a').forEach(link => {
+            link.addEventListener('click', () => { isNavigating = true; });
+        });
+        
+        // Shutdown server when page is closed (but not when navigating)
+        window.addEventListener('beforeunload', function() {
+            if (!isNavigating) {
+                // Use sendBeacon for reliable delivery during page unload
+                navigator.sendBeacon('/api/shutdown', '');
+            }
+        });
+    </script>
+</body>
+</html>
+'''
+
+# Settings page HTML
+# Allows user to configure:
+# - Preset selection and management
+# - Which stocks to monitor
+# - Trading parameters (buffer, SMA window, etc.)
+# - Timing settings (check interval)
+SETTINGS_HTML = '''
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bot Settings</title>
+    <style>
+        /* Same base styles as dashboard */
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            color: #e0e0e0;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container { max-width: 900px; margin: 0 auto; }
         header {
             display: flex;
             justify-content: space-between;
@@ -440,498 +3087,1700 @@ DASHBOARD_HTML = '''
             flex-wrap: wrap;
             gap: 10px;
         }
-        h1 { color: #00d4ff; font-size: 1.5rem; }
-        
-        .btn {
-            padding: 10px 20px;
-            border: none;
-            border-radius: 8px;
-            font-weight: 600;
-            cursor: pointer;
-            font-size: 14px;
+        h1 {
+            font-size: 2rem;
+            background: linear-gradient(90deg, #9c27b0, #e91e63);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
         }
-        .btn-start { background: #00c853; color: #000; }
-        .btn-stop { background: #ff5252; color: #fff; }
-        .btn-settings { background: rgba(255,255,255,0.1); color: #fff; }
-        
-        .card {
-            background: rgba(255,255,255,0.05);
-            border-radius: 12px;
-            padding: 20px;
-            margin-bottom: 15px;
-            border: 1px solid rgba(255,255,255,0.1);
-        }
-        .card h2 { color: #00d4ff; font-size: 1rem; margin-bottom: 15px; }
-        
-        .stats {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-            gap: 15px;
-        }
-        .stat { text-align: center; }
-        .stat-value { font-size: 1.5rem; font-weight: 700; color: #00ff88; }
-        .stat-label { font-size: 0.8rem; color: #888; }
-        
-        .status-badge {
-            display: inline-block;
-            padding: 4px 12px;
-            border-radius: 20px;
-            font-size: 0.8rem;
-            font-weight: 600;
-        }
-        .status-running { background: rgba(0,200,83,0.2); color: #00c853; }
-        .status-stopped { background: rgba(255,82,82,0.2); color: #ff5252; }
-        
-        table { width: 100%; border-collapse: collapse; }
-        th, td { padding: 10px; text-align: left; border-bottom: 1px solid rgba(255,255,255,0.1); }
-        th { color: #888; font-size: 0.8rem; }
-        
-        .signal-buy { color: #00c853; }
-        .signal-sell { color: #ff5252; }
-        .signal-hold { color: #888; }
-        
-        .error-box {
-            background: rgba(255,82,82,0.1);
-            border: 1px solid rgba(255,82,82,0.3);
-            padding: 15px;
-            border-radius: 8px;
-            color: #ff5252;
-            margin-bottom: 15px;
-        }
-        
-        @media (max-width: 500px) {
-            .stats { grid-template-columns: repeat(2, 1fr); }
-        }
-    </style>
-</head>
-<body>
-    <div class="container">
-        <header>
-            <h1>🤖 Trading Bot</h1>
-            <div>
-                <span id="status" class="status-badge status-stopped">Stopped</span>
-                <button id="toggleBtn" class="btn btn-start" onclick="toggleBot()">Start Bot</button>
-                <button class="btn btn-settings" onclick="location.href='/settings'">⚙️</button>
-            </div>
-        </header>
-        
-        <div id="error" class="error-box" style="display:none;"></div>
-        
-        <div class="card">
-            <h2>📊 Portfolio</h2>
-            <div class="stats">
-                <div class="stat">
-                    <div class="stat-value" id="equity">$0</div>
-                    <div class="stat-label">Total Equity</div>
-                </div>
-                <div class="stat">
-                    <div class="stat-value" id="cash">$0</div>
-                    <div class="stat-label">Buying Power</div>
-                </div>
-                <div class="stat">
-                    <div class="stat-value" id="positions">0</div>
-                    <div class="stat-label">Positions</div>
-                </div>
-                <div class="stat">
-                    <div class="stat-value" id="lastUpdate">-</div>
-                    <div class="stat-label">Last Update</div>
-                </div>
-            </div>
-        </div>
-        
-        <div class="card">
-            <h2>📈 Signals</h2>
-            <table>
-                <thead>
-                    <tr><th>Symbol</th><th>Price</th><th>SMA</th><th>Signal</th></tr>
-                </thead>
-                <tbody id="signalsTable">
-                    <tr><td colspan="4" style="color:#888;">No signals yet</td></tr>
-                </tbody>
-            </table>
-        </div>
-        
-        <div class="card">
-            <h2>💼 Holdings</h2>
-            <table>
-                <thead>
-                    <tr><th>Symbol</th><th>Shares</th><th>Avg Cost</th><th>Current</th></tr>
-                </thead>
-                <tbody id="holdingsTable">
-                    <tr><td colspan="4" style="color:#888;">No positions</td></tr>
-                </tbody>
-            </table>
-        </div>
-    </div>
-    
-    <script>
-        let isRunning = false;
-        
-        async function fetchStatus() {
-            try {
-                const res = await fetch('/api/status');
-                const data = await res.json();
-                
-                isRunning = data.running;
-                
-                // Update status badge
-                const status = document.getElementById('status');
-                const btn = document.getElementById('toggleBtn');
-                if (isRunning) {
-                    status.textContent = 'Running';
-                    status.className = 'status-badge status-running';
-                    btn.textContent = 'Stop Bot';
-                    btn.className = 'btn btn-stop';
-                } else {
-                    status.textContent = 'Stopped';
-                    status.className = 'status-badge status-stopped';
-                    btn.textContent = 'Start Bot';
-                    btn.className = 'btn btn-start';
-                }
-                
-                // Update stats
-                document.getElementById('equity').textContent = '$' + (data.equity || 0).toLocaleString();
-                document.getElementById('cash').textContent = '$' + (data.cash || 0).toLocaleString();
-                document.getElementById('positions').textContent = (data.holdings || []).length;
-                document.getElementById('lastUpdate').textContent = data.last_update ? 
-                    data.last_update.split(' ')[1] : '-';
-                
-                // Update signals table
-                const signals = data.signals || [];
-                const signalsHtml = signals.length ? signals.map(s => `
-                    <tr>
-                        <td>${s.symbol}</td>
-                        <td>$${s.price}</td>
-                        <td>${s.sma ? '$'+s.sma : '-'}</td>
-                        <td class="signal-${s.signal.toLowerCase()}">${s.signal}</td>
-                    </tr>
-                `).join('') : '<tr><td colspan="4" style="color:#888;">No signals yet</td></tr>';
-                document.getElementById('signalsTable').innerHTML = signalsHtml;
-                
-                // Update holdings table
-                const holdings = data.holdings || [];
-                const holdingsHtml = holdings.length ? holdings.map(h => `
-                    <tr>
-                        <td>${h.symbol}</td>
-                        <td>${h.quantity}</td>
-                        <td>$${h.avg_cost.toFixed(2)}</td>
-                        <td>$${h.current_price.toFixed(2)}</td>
-                    </tr>
-                `).join('') : '<tr><td colspan="4" style="color:#888;">No positions</td></tr>';
-                document.getElementById('holdingsTable').innerHTML = holdingsHtml;
-                
-                // Show/hide error
-                const errorBox = document.getElementById('error');
-                if (data.error) {
-                    errorBox.textContent = data.error;
-                    errorBox.style.display = 'block';
-                } else {
-                    errorBox.style.display = 'none';
-                }
-                
-            } catch (e) {
-                console.error('Failed to fetch status:', e);
-            }
-        }
-        
-        async function toggleBot() {
-            const action = isRunning ? 'stop' : 'start';
-            await fetch('/api/bot/' + action, {method: 'POST'});
-            fetchStatus();
-        }
-        
-        // Initial fetch and auto-refresh
-        fetchStatus();
-        setInterval(fetchStatus, 5000);
-        
-        // Register service worker for PWA
-        if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.register('/sw.js');
-        }
-    </script>
-</body>
-</html>
-'''
-
-SETTINGS_HTML = '''
-<!DOCTYPE html>
-<html>
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Settings - Trading Bot</title>
-    <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        body {
-            font-family: -apple-system, system-ui, sans-serif;
-            background: linear-gradient(135deg, #1a1a2e, #16213e);
-            color: #e0e0e0;
-            min-height: 100vh;
-            padding: 15px;
-        }
-        .container { max-width: 600px; margin: 0 auto; }
-        
-        header {
+        .header-buttons {
             display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 20px;
+            gap: 10px;
         }
-        h1 { color: #00d4ff; font-size: 1.5rem; }
-        
         .btn {
-            padding: 10px 20px;
+            padding: 10px 25px;
             border: none;
             border-radius: 8px;
+            font-size: 0.95rem;
             font-weight: 600;
             cursor: pointer;
             text-decoration: none;
+            transition: all 0.3s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
         }
+        .btn-back { background: #455a64; color: #fff; }
+        .btn-back:hover { background: #607d8b; }
         .btn-save { background: #00c853; color: #000; }
-        .btn-back { background: rgba(255,255,255,0.1); color: #fff; }
+        .btn-save:hover { background: #00e676; }
+        .btn-small {
+            padding: 6px 12px;
+            font-size: 0.85rem;
+        }
+        .btn-danger { background: #ff5252; color: #fff; }
+        .btn-danger:hover { background: #ff1744; }
+        .btn-secondary { background: rgba(255,255,255,0.1); color: #fff; border: 1px solid rgba(255,255,255,0.2); }
+        .btn-secondary:hover { background: rgba(255,255,255,0.2); }
+        .btn-primary { background: #2196f3; color: #fff; }
+        .btn-primary:hover { background: #42a5f5; }
         
-        .card {
-            background: rgba(255,255,255,0.05);
-            border-radius: 12px;
+        /* Preset bar */
+        .preset-bar {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 16px;
             padding: 20px;
-            margin-bottom: 15px;
-            border: 1px solid rgba(255,255,255,0.1);
+            margin-bottom: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
         }
-        .card h2 { color: #00d4ff; font-size: 1rem; margin-bottom: 15px; }
-        
-        .form-group { margin-bottom: 15px; }
-        label { display: block; margin-bottom: 5px; color: #888; font-size: 0.9rem; }
-        input {
-            width: 100%;
-            padding: 12px;
-            border: 1px solid rgba(255,255,255,0.2);
-            border-radius: 8px;
-            background: rgba(0,0,0,0.3);
+        .preset-bar h2 {
+            font-size: 1rem;
+            color: #00d4ff;
+            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .preset-section {
+            margin-bottom: 15px;
+        }
+        .preset-section-title {
+            font-size: 0.8rem;
+            color: #888;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 10px;
+        }
+        .preset-grid {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .preset-chip {
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 0.9rem;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            border: 2px solid transparent;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .preset-chip:hover {
+            transform: translateY(-2px);
+        }
+        .preset-chip.active {
+            border-color: #00ff88;
+            box-shadow: 0 0 10px rgba(0, 255, 136, 0.3);
+        }
+        .preset-chip .delete-btn {
+            background: rgba(255,255,255,0.2);
+            border: none;
             color: #fff;
-            font-size: 16px;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            opacity: 0.7;
         }
-        .help { font-size: 0.8rem; color: #666; margin-top: 5px; }
+        .preset-chip .delete-btn:hover {
+            background: #ff5252;
+            opacity: 1;
+        }
         
-        .success { 
-            background: rgba(0,200,83,0.1);
-            padding: 12px;
+        /* Preset colors */
+        .preset-bullish { background: rgba(0, 200, 83, 0.2); color: #00c853; }
+        .preset-bearish { background: rgba(255, 82, 82, 0.2); color: #ff5252; }
+        .preset-volatile { background: rgba(255, 152, 0, 0.2); color: #ff9800; }
+        .preset-stagnant { background: rgba(156, 39, 176, 0.2); color: #9c27b0; }
+        .preset-recovery { background: rgba(33, 150, 243, 0.2); color: #2196f3; }
+        .preset-correction { background: rgba(0, 188, 212, 0.2); color: #00bcd4; }
+        .preset-custom { background: rgba(255, 255, 255, 0.1); color: #e0e0e0; }
+        
+        /* New preset form */
+        .new-preset-form {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+            padding-top: 15px;
+            border-top: 1px solid rgba(255,255,255,0.1);
+        }
+        .new-preset-form input {
+            flex: 1;
+            padding: 10px 15px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
             border-radius: 8px;
-            color: #00c853;
-            margin-bottom: 15px;
+            background: rgba(0, 0, 0, 0.3);
+            color: #fff;
+            font-size: 0.9rem;
+        }
+        .new-preset-form input:focus {
+            outline: none;
+            border-color: #00d4ff;
+        }
+        
+        /* Card styles for form sections */
+        .card {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 16px;
+            padding: 25px;
+            margin-bottom: 20px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .card h2 {
+            font-size: 1.2rem;
+            color: #00d4ff;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .card-description {
+            color: #888;
+            font-size: 0.9rem;
+            margin-bottom: 20px;
+            line-height: 1.5;
+        }
+        
+        /* Form styles */
+        .form-group { margin-bottom: 25px; }
+        .form-group:last-child { margin-bottom: 0; }
+        label {
+            display: block;
+            margin-bottom: 8px;
+            color: #e0e0e0;
+            font-size: 0.95rem;
+            font-weight: 500;
+        }
+        input[type="text"], input[type="number"] {
+            width: 100%;
+            padding: 12px 15px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 8px;
+            background: rgba(0, 0, 0, 0.3);
+            color: #fff;
+            font-size: 1rem;
+        }
+        input:focus {
+            outline: none;
+            border-color: #00d4ff;
+        }
+        
+        /* Enhanced help text */
+        .help-text {
+            font-size: 0.85rem;
+            color: #888;
+            margin-top: 8px;
+            line-height: 1.5;
+        }
+        .help-details {
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 8px;
+            padding: 12px 15px;
+            margin-top: 10px;
+            border-left: 3px solid #00d4ff;
+        }
+        .help-details strong {
+            color: #00d4ff;
+        }
+        .help-example {
+            background: rgba(0, 212, 255, 0.1);
+            padding: 8px 12px;
+            border-radius: 4px;
+            margin-top: 8px;
+            font-family: monospace;
+            font-size: 0.85rem;
+            color: #00d4ff;
+        }
+        .help-warning {
+            background: rgba(255, 152, 0, 0.1);
+            border-left-color: #ff9800;
+            color: #ffb74d;
+        }
+        .help-tip {
+            background: rgba(0, 200, 83, 0.1);
+            border-left-color: #00c853;
+        }
+        
+        /* Collapsible details */
+        .details-toggle {
+            color: #00d4ff;
+            cursor: pointer;
+            font-size: 0.85rem;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            margin-top: 5px;
+        }
+        .details-toggle:hover {
+            text-decoration: underline;
+        }
+        .details-content {
             display: none;
+            margin-top: 10px;
+        }
+        .details-content.show {
+            display: block;
+        }
+        
+        /* Range indicator */
+        .range-indicator {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.75rem;
+            color: #666;
+            margin-top: 5px;
+        }
+        
+        /* Input with suffix */
+        .input-with-suffix {
+            position: relative;
+        }
+        .input-with-suffix input {
+            padding-right: 50px;
+        }
+        .input-suffix {
+            position: absolute;
+            right: 15px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: #666;
+            font-size: 0.9rem;
+        }
+        
+        /* Success/Error messages */
+        .message {
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            display: none;
+        }
+        .message.success {
+            background: rgba(0, 200, 83, 0.1);
+            border: 1px solid rgba(0, 200, 83, 0.3);
+            color: #00c853;
+        }
+        .message.error {
+            background: rgba(255, 82, 82, 0.1);
+            border: 1px solid rgba(255, 82, 82, 0.3);
+            color: #ff5252;
+        }
+        
+        /* Modal */
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.7);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+        }
+        .modal-overlay.show {
+            display: flex;
+        }
+        .modal {
+            background: #1a1a2e;
+            border-radius: 16px;
+            padding: 30px;
+            max-width: 400px;
+            width: 90%;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .modal h3 {
+            margin-bottom: 15px;
+            color: #ff5252;
+        }
+        .modal p {
+            margin-bottom: 20px;
+            color: #888;
+        }
+        .modal-buttons {
+            display: flex;
+            gap: 10px;
+            justify-content: flex-end;
         }
     </style>
 </head>
 <body>
     <div class="container">
         <header>
-            <h1>⚙️ Settings</h1>
-            <div>
-                <button class="btn btn-save" onclick="saveSettings()">Save</button>
-                <a href="/" class="btn btn-back">← Back</a>
+            <h1>⚙ Bot Settings</h1>
+            <div class="header-buttons">
+                <button type="button" class="btn btn-save" onclick="saveSettings()">💾 Save Settings</button>
+                <a href="/" class="btn btn-back">← Dashboard</a>
             </div>
         </header>
         
-        <div id="success" class="success">✓ Settings saved!</div>
+        <!-- Messages -->
+        <div id="successMsg" class="message success"></div>
+        <div id="errorMsg" class="message error"></div>
         
-        <div class="card">
-            <h2>📊 Stocks to Monitor</h2>
-            <div class="form-group">
-                <label>Stock Symbols</label>
-                <input type="text" id="stocks" placeholder="SPY, QQQ, AAPL">
-                <div class="help">Comma-separated list of stock symbols</div>
+        <!-- Preset Selection Bar -->
+        <div class="preset-bar">
+            <h2>📋 Strategy Presets</h2>
+            
+            <!-- Built-in Presets -->
+            <div class="preset-section">
+                <div class="preset-section-title">Market Condition Presets</div>
+                <div class="preset-grid" id="builtinPresets">
+                    <div class="preset-chip preset-bullish" onclick="loadPreset('bullish')" id="preset-bullish">
+                        🚀 Bullish Growth
+                    </div>
+                    <div class="preset-chip preset-bearish" onclick="loadPreset('bearish')" id="preset-bearish">
+                        🛡️ Bearish Defense
+                    </div>
+                    <div class="preset-chip preset-volatile" onclick="loadPreset('volatile')" id="preset-volatile">
+                        ⚡ High Volatility
+                    </div>
+                    <div class="preset-chip preset-stagnant" onclick="loadPreset('stagnant')" id="preset-stagnant">
+                        📊 Sideways Income
+                    </div>
+                    <div class="preset-chip preset-recovery" onclick="loadPreset('recovery')" id="preset-recovery">
+                        📈 Market Recovery
+                    </div>
+                    <div class="preset-chip preset-correction" onclick="loadPreset('correction')" id="preset-correction">
+                        🎯 Correction Mode
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Custom Presets -->
+            <div class="preset-section">
+                <div class="preset-section-title">Your Custom Presets</div>
+                <div class="preset-grid" id="customPresets">
+                    <!-- Custom presets will be loaded here -->
+                    <span style="color: #666; font-size: 0.9rem;">No custom presets yet</span>
+                </div>
+            </div>
+            
+            <!-- Create New Preset -->
+            <div class="new-preset-form">
+                <input type="text" id="newPresetName" placeholder="Enter preset name..." maxlength="30">
+                <button class="btn btn-primary btn-small" onclick="saveAsPreset()">
+                    ➕ Save Current as Preset
+                </button>
             </div>
         </div>
         
-        <div class="card">
-            <h2>📈 Trading Parameters</h2>
-            <div class="form-group">
-                <label>Trading Buffer (%)</label>
-                <input type="number" id="buffer" step="0.1" min="0.5" max="10" value="2">
-                <div class="help">Price must deviate this % from SMA to trigger trade</div>
+        <form id="settingsForm">
+            <!-- Stocks configuration -->
+            <div class="card">
+                <h2>📊 Stocks & ETFs to Monitor</h2>
+                <p class="card-description">
+                    Define which securities the bot will track and trade. The bot monitors these symbols 
+                    for buy/sell opportunities based on the SMA strategy.
+                </p>
+                <div class="form-group">
+                    <label>Stock/ETF Symbols</label>
+                    <input type="text" id="stocks" placeholder="QQQ, SPY, AAPL, MSFT, NVDA">
+                    <div class="help-text">
+                        Enter stock or ETF ticker symbols separated by commas.
+                        <span class="details-toggle" onclick="toggleDetails('stocks-details')">
+                            ℹ️ Learn more
+                        </span>
+                    </div>
+                    <div id="stocks-details" class="details-content">
+                        <div class="help-details">
+                            <strong>What are good choices?</strong><br>
+                            • <strong>ETFs</strong> (SPY, QQQ, VTI) - Lower risk, diversified exposure<br>
+                            • <strong>Large-cap stocks</strong> (AAPL, MSFT) - More stable, liquid<br>
+                            • <strong>Sector ETFs</strong> (XLK, XLF) - Target specific industries<br><br>
+                            
+                            <strong>Tips:</strong><br>
+                            • Start with 3-5 symbols to keep it manageable<br>
+                            • Avoid penny stocks or low-volume securities<br>
+                            • Mix ETFs and stocks for diversification
+                        </div>
+                        <div class="help-example">
+                            Example: QQQ, SPY, AAPL, MSFT, NVDA
+                        </div>
+                    </div>
+                </div>
             </div>
-            <div class="form-group">
-                <label>SMA Window</label>
-                <input type="number" id="sma" min="5" max="50" value="12">
-                <div class="help">Number of price points for moving average</div>
+            
+            <!-- Trading Parameters -->
+            <div class="card">
+                <h2>📈 Trading Parameters</h2>
+                <p class="card-description">
+                    These parameters control when and how the bot makes trading decisions. 
+                    Adjust these based on your risk tolerance and market conditions.
+                </p>
+                
+                <div class="form-group">
+                    <label>Trading Buffer (Price Deviation Threshold)</label>
+                    <div class="input-with-suffix">
+                        <input type="number" id="tradingBuffer" step="0.001" min="0.005" max="0.1" value="0.02">
+                        <span class="input-suffix">ratio</span>
+                    </div>
+                    <div class="range-indicator">
+                        <span>0.005 (0.5%) - More trades</span>
+                        <span>0.1 (10%) - Fewer trades</span>
+                    </div>
+                    <div class="help-text">
+                        How far the price must deviate from the SMA before triggering a trade signal.
+                        <span class="details-toggle" onclick="toggleDetails('buffer-details')">
+                            ℹ️ Detailed explanation
+                        </span>
+                    </div>
+                    <div id="buffer-details" class="details-content">
+                        <div class="help-details">
+                            <strong>How it works:</strong><br>
+                            The bot calculates a Simple Moving Average (SMA) of recent prices. 
+                            When the current price deviates from this average by more than the buffer, 
+                            it triggers a signal.<br><br>
+                            
+                            <strong>BUY Signal:</strong> When price &lt; SMA × (1 - buffer)<br>
+                            <strong>SELL Signal:</strong> When price &gt; SMA × (1 + buffer)<br><br>
+                            
+                            <strong>Choosing a value:</strong><br>
+                            • <strong>0.01 (1%)</strong> - Very sensitive, many trades, higher fees, good for volatile stocks<br>
+                            • <strong>0.02 (2%)</strong> - Balanced, recommended starting point<br>
+                            • <strong>0.03-0.05 (3-5%)</strong> - Conservative, fewer but larger moves<br>
+                            • <strong>0.05+ (5%+)</strong> - Very conservative, only major swings
+                        </div>
+                        <div class="help-example">
+                            If SMA = $100 and buffer = 0.02:<br>
+                            • BUY when price drops below $98<br>
+                            • SELL when price rises above $102
+                        </div>
+                        <div class="help-details help-warning">
+                            <strong>⚠️ Warning:</strong> Lower buffers mean more trades, which increases 
+                            transaction costs and potential for "whipsaws" (rapid buy/sell cycles).
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="form-group">
+                    <label>SMA Window (Moving Average Period)</label>
+                    <div class="input-with-suffix">
+                        <input type="number" id="smaWindow" min="3" max="100" value="12">
+                        <span class="input-suffix">periods</span>
+                    </div>
+                    <div class="range-indicator">
+                        <span>3 - Very responsive</span>
+                        <span>100 - Very smooth</span>
+                    </div>
+                    <div class="help-text">
+                        Number of price data points used to calculate the moving average.
+                        <span class="details-toggle" onclick="toggleDetails('sma-details')">
+                            ℹ️ Detailed explanation
+                        </span>
+                    </div>
+                    <div id="sma-details" class="details-content">
+                        <div class="help-details">
+                            <strong>What is SMA?</strong><br>
+                            Simple Moving Average is the average of the last N prices. 
+                            It smooths out price fluctuations to identify trends.<br><br>
+                            
+                            <strong>Time calculation:</strong><br>
+                            Actual time period = SMA Window × Check Interval<br><br>
+                            
+                            <strong>Examples with 30-second check interval:</strong><br>
+                            • Window of 12 = 6 minutes of price history<br>
+                            • Window of 20 = 10 minutes of price history<br>
+                            • Window of 60 = 30 minutes of price history<br><br>
+                            
+                            <strong>Choosing a value:</strong><br>
+                            • <strong>5-10</strong> - Very responsive, catches quick moves, more noise<br>
+                            • <strong>12-20</strong> - Balanced, good for day trading<br>
+                            • <strong>20-50</strong> - Smoother, better for swing trading<br>
+                            • <strong>50+</strong> - Very smooth, longer-term trends only
+                        </div>
+                        <div class="help-details help-tip">
+                            <strong>💡 Tip:</strong> The bot needs to collect this many data points 
+                            before it can calculate the SMA and generate signals. With a window of 12 
+                            and 30-second intervals, this takes about 6 minutes after starting.
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="form-group">
+                    <label>Maximum Cash Per Stock</label>
+                    <div class="input-with-suffix">
+                        <input type="number" id="maxCash" step="0.01" min="0.05" max="1" value="0.25">
+                        <span class="input-suffix">ratio</span>
+                    </div>
+                    <div class="range-indicator">
+                        <span>0.05 (5%) - Very diversified</span>
+                        <span>1.0 (100%) - All-in</span>
+                    </div>
+                    <div class="help-text">
+                        Maximum percentage of available cash to invest in a single stock per trade.
+                        <span class="details-toggle" onclick="toggleDetails('maxcash-details')">
+                            ℹ️ Detailed explanation
+                        </span>
+                    </div>
+                    <div id="maxcash-details" class="details-content">
+                        <div class="help-details">
+                            <strong>Position sizing explained:</strong><br>
+                            When a BUY signal triggers, the bot calculates: 
+                            Available Cash × Max Cash Per Stock = Maximum investment<br><br>
+                            
+                            <strong>Example:</strong><br>
+                            If you have $10,000 cash and max is 0.25 (25%), 
+                            the bot will invest up to $2,500 in any single stock.<br><br>
+                            
+                            <strong>Risk management:</strong><br>
+                            • <strong>0.10-0.15 (10-15%)</strong> - Conservative, well-diversified<br>
+                            • <strong>0.20-0.25 (20-25%)</strong> - Moderate, balanced approach<br>
+                            • <strong>0.30-0.40 (30-40%)</strong> - Aggressive, concentrated bets<br>
+                            • <strong>0.50+ (50%+)</strong> - Very aggressive, high risk
+                        </div>
+                        <div class="help-details help-warning">
+                            <strong>⚠️ Risk Warning:</strong> Higher values mean more concentrated 
+                            positions. A 50% drop in one stock could significantly impact your portfolio. 
+                            Most professionals recommend 5-10% per position.
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="form-group">
+                    <label>Minimum Shares to Buy</label>
+                    <div class="input-with-suffix">
+                        <input type="number" id="minShares" min="1" max="100" value="1">
+                        <span class="input-suffix">shares</span>
+                    </div>
+                    <div class="help-text">
+                        Minimum number of shares required to execute a buy order.
+                        <span class="details-toggle" onclick="toggleDetails('minshares-details')">
+                            ℹ️ Detailed explanation
+                        </span>
+                    </div>
+                    <div id="minshares-details" class="details-content">
+                        <div class="help-details">
+                            <strong>Why set a minimum?</strong><br>
+                            Buying just 1 share of a $500 stock when you have $600 cash 
+                            might not be worth the transaction. This setting prevents 
+                            trades that are too small to be meaningful.<br><br>
+                            
+                            <strong>Recommendations:</strong><br>
+                            • <strong>1 share</strong> - Allow all trades (good for expensive stocks like AMZN, GOOGL)<br>
+                            • <strong>3-5 shares</strong> - Skip very small positions<br>
+                            • <strong>10+ shares</strong> - Only meaningful positions (for cheap stocks)
+                        </div>
+                        <div class="help-details help-tip">
+                            <strong>💡 Tip:</strong> For expensive stocks (>$200), keep this at 1. 
+                            For cheaper stocks (<$50), you might want 5-10 minimum.
+                        </div>
+                    </div>
+                </div>
             </div>
-            <div class="form-group">
-                <label>Max Position Size (%)</label>
-                <input type="number" id="maxPos" step="1" min="5" max="50" value="25">
-                <div class="help">Max % of cash to use per trade</div>
+            
+            <!-- Timing Settings -->
+            <div class="card">
+                <h2>⏱ Timing & Frequency</h2>
+                <p class="card-description">
+                    Control how often the bot checks prices and looks for trading opportunities.
+                </p>
+                
+                <div class="form-group">
+                    <label>Check Interval</label>
+                    <div class="input-with-suffix">
+                        <input type="number" id="checkInterval" min="10" max="300" value="30">
+                        <span class="input-suffix">seconds</span>
+                    </div>
+                    <div class="range-indicator">
+                        <span>10s - Very frequent</span>
+                        <span>300s (5min) - Infrequent</span>
+                    </div>
+                    <div class="help-text">
+                        How often the bot checks prices and evaluates trading signals.
+                        <span class="details-toggle" onclick="toggleDetails('interval-details')">
+                            ℹ️ Detailed explanation
+                        </span>
+                    </div>
+                    <div id="interval-details" class="details-content">
+                        <div class="help-details">
+                            <strong>What happens each interval:</strong><br>
+                            1. Fetches current prices for all monitored stocks<br>
+                            2. Updates the SMA calculation<br>
+                            3. Evaluates buy/sell signals<br>
+                            4. Executes trades if conditions are met<br><br>
+                            
+                            <strong>Choosing an interval:</strong><br>
+                            • <strong>10-20 seconds</strong> - Day trading, volatile markets, quick reactions<br>
+                            • <strong>30 seconds</strong> - Balanced, recommended default<br>
+                            • <strong>60 seconds</strong> - Less active trading, calmer markets<br>
+                            • <strong>120-300 seconds</strong> - Swing trading, less monitoring
+                        </div>
+                        <div class="help-details help-warning">
+                            <strong>⚠️ API Limits:</strong> Very low intervals (< 15 seconds) may 
+                            hit Robinhood's rate limits and cause errors. 30 seconds is a safe choice.
+                        </div>
+                        <div class="help-details">
+                            <strong>Impact on SMA:</strong><br>
+                            Remember that your effective SMA time period depends on both the 
+                            SMA Window and Check Interval:<br><br>
+                            <code>Effective Period = SMA Window × Check Interval</code><br><br>
+                            Example: Window of 12 × 30 seconds = 6 minutes of price history
+                        </div>
+                    </div>
+                </div>
             </div>
-            <div class="form-group">
-                <label>Check Interval (seconds)</label>
-                <input type="number" id="interval" min="15" max="300" value="30">
-                <div class="help">How often to check prices</div>
+            
+            <!-- Market Hours (collapsible) -->
+            <div class="card">
+                <h2>🕐 Market Hours (Advanced)</h2>
+                <p class="card-description">
+                    The bot only trades during market hours. These are pre-configured for US markets (Eastern Time).
+                    <span class="details-toggle" onclick="toggleDetails('market-hours-details')">
+                        ⚙️ Show settings
+                    </span>
+                </p>
+                <div id="market-hours-details" class="details-content">
+                    <div class="form-group">
+                        <label>Market Open Time</label>
+                        <div style="display: flex; gap: 10px;">
+                            <input type="number" id="marketOpenHour" min="0" max="23" value="9" style="width: 80px;">
+                            <span style="color: #888; line-height: 42px;">:</span>
+                            <input type="number" id="marketOpenMinute" min="0" max="59" value="30" style="width: 80px;">
+                            <span style="color: #888; line-height: 42px;">ET</span>
+                        </div>
+                        <div class="help-text">Standard US market open: 9:30 AM ET</div>
+                    </div>
+                    <div class="form-group">
+                        <label>Market Close Time</label>
+                        <div style="display: flex; gap: 10px;">
+                            <input type="number" id="marketCloseHour" min="0" max="23" value="15" style="width: 80px;">
+                            <span style="color: #888; line-height: 42px;">:</span>
+                            <input type="number" id="marketCloseMinute" min="0" max="59" value="59" style="width: 80px;">
+                            <span style="color: #888; line-height: 42px;">ET</span>
+                        </div>
+                        <div class="help-text">
+                            Bot stops before 4:00 PM to avoid end-of-day volatility. 
+                            Set to 15:59 (3:59 PM) by default.
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </form>
+    </div>
+    
+    <!-- Delete Confirmation Modal -->
+    <div class="modal-overlay" id="deleteModal">
+        <div class="modal">
+            <h3>🗑️ Delete Preset</h3>
+            <p>Are you sure you want to delete "<span id="deletePresetName"></span>"? This cannot be undone.</p>
+            <div class="modal-buttons">
+                <button class="btn btn-secondary" onclick="closeDeleteModal()">Cancel</button>
+                <button class="btn btn-danger" onclick="confirmDelete()">Delete</button>
             </div>
         </div>
     </div>
     
     <script>
-        async function loadSettings() {
-            const res = await fetch('/api/settings');
-            const s = await res.json();
-            document.getElementById('stocks').value = (s.stocks || []).join(', ');
-            document.getElementById('buffer').value = (s.trading_buffer || 0.02) * 100;
-            document.getElementById('sma').value = s.sma_window || 12;
-            document.getElementById('maxPos').value = (s.max_cash_per_stock || 0.25) * 100;
-            document.getElementById('interval').value = s.check_interval || 30;
+        // Built-in presets (same as server-side MARKET_PRESETS)
+        const builtinPresets = {
+            bullish: {
+                name: 'Bullish Growth',
+                stocks: ['QQQ', 'VGT', 'SMH', 'XLK', 'SOXX'],
+                trading_buffer: 0.025,
+                sma_window: 15,
+                max_cash_per_stock: 0.30,
+                min_shares_to_buy: 1,
+                check_interval: 45
+            },
+            bearish: {
+                name: 'Bearish Defense',
+                stocks: ['SH', 'GLD', 'TLT', 'XLU', 'VPU'],
+                trading_buffer: 0.015,
+                sma_window: 8,
+                max_cash_per_stock: 0.15,
+                min_shares_to_buy: 1,
+                check_interval: 20
+            },
+            volatile: {
+                name: 'High Volatility',
+                stocks: ['SPLV', 'USMV', 'VYM', 'SCHD', 'XLP'],
+                trading_buffer: 0.035,
+                sma_window: 10,
+                max_cash_per_stock: 0.12,
+                min_shares_to_buy: 1,
+                check_interval: 25
+            },
+            stagnant: {
+                name: 'Sideways Income',
+                stocks: ['VYM', 'SCHD', 'HDV', 'DVY', 'JEPI'],
+                trading_buffer: 0.02,
+                sma_window: 12,
+                max_cash_per_stock: 0.25,
+                min_shares_to_buy: 1,
+                check_interval: 60
+            },
+            recovery: {
+                name: 'Market Recovery',
+                stocks: ['VTI', 'SPY', 'IWM', 'XLF', 'VB'],
+                trading_buffer: 0.02,
+                sma_window: 12,
+                max_cash_per_stock: 0.22,
+                min_shares_to_buy: 1,
+                check_interval: 30
+            },
+            correction: {
+                name: 'Correction Mode',
+                stocks: ['VOO', 'QQQ', 'VTI', 'SCHG', 'VUG'],
+                trading_buffer: 0.018,
+                sma_window: 10,
+                max_cash_per_stock: 0.20,
+                min_shares_to_buy: 1,
+                check_interval: 25
+            }
+        };
+        
+        let customPresets = {};
+        let currentSettings = {};
+        let presetToDelete = null;
+        
+        // Toggle details visibility
+        function toggleDetails(id) {
+            const el = document.getElementById(id);
+            el.classList.toggle('show');
         }
         
-        async function saveSettings() {
-            const settings = {
-                stocks: document.getElementById('stocks').value.split(',').map(s => s.trim().toUpperCase()).filter(s => s),
-                trading_buffer: parseFloat(document.getElementById('buffer').value) / 100,
-                sma_window: parseInt(document.getElementById('sma').value),
-                max_cash_per_stock: parseFloat(document.getElementById('maxPos').value) / 100,
-                check_interval: parseInt(document.getElementById('interval').value)
+        // Show message
+        function showMessage(type, text) {
+            const el = document.getElementById(type + 'Msg');
+            el.textContent = text;
+            el.style.display = 'block';
+            setTimeout(() => { el.style.display = 'none'; }, 5000);
+        }
+        
+        // Load settings from server
+        async function loadSettings() {
+            try {
+                const response = await fetch('/api/settings');
+                currentSettings = await response.json();
+                
+                // Load custom presets
+                customPresets = currentSettings.custom_presets || {};
+                
+                // Populate form
+                populateForm(currentSettings);
+                renderCustomPresets();
+                
+                // Highlight active preset if any
+                if (currentSettings.preset_applied) {
+                    highlightPreset(currentSettings.preset_applied);
+                }
+            } catch (e) {
+                console.error('Error loading settings:', e);
+                showMessage('error', 'Failed to load settings');
+            }
+        }
+        
+        // Populate form with settings
+        function populateForm(settings) {
+            document.getElementById('stocks').value = (settings.stocks || []).join(', ');
+            document.getElementById('tradingBuffer').value = settings.trading_buffer || 0.02;
+            document.getElementById('smaWindow').value = settings.sma_window || 12;
+            document.getElementById('maxCash').value = settings.max_cash_per_stock || 0.25;
+            document.getElementById('minShares').value = settings.min_shares_to_buy || 1;
+            document.getElementById('checkInterval').value = settings.check_interval || 30;
+            document.getElementById('marketOpenHour').value = settings.market_open_hour || 9;
+            document.getElementById('marketOpenMinute').value = settings.market_open_minute || 30;
+            document.getElementById('marketCloseHour').value = settings.market_close_hour || 15;
+            document.getElementById('marketCloseMinute').value = settings.market_close_minute || 59;
+        }
+        
+        // Get current form values
+        function getFormValues() {
+            const stocksRaw = document.getElementById('stocks').value;
+            return {
+                stocks: stocksRaw.split(',').map(s => s.trim().toUpperCase()).filter(s => s),
+                trading_buffer: parseFloat(document.getElementById('tradingBuffer').value),
+                sma_window: parseInt(document.getElementById('smaWindow').value),
+                max_cash_per_stock: parseFloat(document.getElementById('maxCash').value),
+                min_shares_to_buy: parseInt(document.getElementById('minShares').value),
+                check_interval: parseInt(document.getElementById('checkInterval').value),
+                market_open_hour: parseInt(document.getElementById('marketOpenHour').value),
+                market_open_minute: parseInt(document.getElementById('marketOpenMinute').value),
+                market_close_hour: parseInt(document.getElementById('marketCloseHour').value),
+                market_close_minute: parseInt(document.getElementById('marketCloseMinute').value),
+                custom_presets: customPresets
             };
+        }
+        
+        // Save settings
+        async function saveSettings() {
+            const settings = getFormValues();
             
-            await fetch('/api/settings', {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify(settings)
+            try {
+                const response = await fetch('/api/settings', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(settings)
+                });
+                
+                const result = await response.json();
+                if (result.success) {
+                    showMessage('success', '✓ Settings saved successfully!');
+                } else {
+                    showMessage('error', 'Failed to save settings');
+                }
+            } catch (e) {
+                console.error('Error saving settings:', e);
+                showMessage('error', 'Error saving settings');
+            }
+        }
+        
+        // Load a preset
+        function loadPreset(presetKey) {
+            let preset;
+            
+            if (builtinPresets[presetKey]) {
+                preset = builtinPresets[presetKey];
+            } else if (customPresets[presetKey]) {
+                preset = customPresets[presetKey];
+            } else {
+                return;
+            }
+            
+            // Update form
+            document.getElementById('stocks').value = preset.stocks.join(', ');
+            document.getElementById('tradingBuffer').value = preset.trading_buffer;
+            document.getElementById('smaWindow').value = preset.sma_window;
+            document.getElementById('maxCash').value = preset.max_cash_per_stock;
+            document.getElementById('minShares').value = preset.min_shares_to_buy;
+            document.getElementById('checkInterval').value = preset.check_interval;
+            
+            // Highlight active preset
+            highlightPreset(presetKey);
+            
+            showMessage('success', `✓ Loaded "${preset.name}" preset`);
+        }
+        
+        // Highlight active preset
+        function highlightPreset(presetKey) {
+            // Remove active class from all presets
+            document.querySelectorAll('.preset-chip').forEach(chip => {
+                chip.classList.remove('active');
             });
             
-            document.getElementById('success').style.display = 'block';
-            setTimeout(() => document.getElementById('success').style.display = 'none', 3000);
+            // Add active class to selected preset
+            const chip = document.getElementById('preset-' + presetKey);
+            if (chip) {
+                chip.classList.add('active');
+            }
         }
         
+        // Render custom presets
+        function renderCustomPresets() {
+            const container = document.getElementById('customPresets');
+            const keys = Object.keys(customPresets);
+            
+            if (keys.length === 0) {
+                container.innerHTML = '<span style="color: #666; font-size: 0.9rem;">No custom presets yet</span>';
+                return;
+            }
+            
+            container.innerHTML = keys.map(key => {
+                const preset = customPresets[key];
+                return `
+                    <div class="preset-chip preset-custom" id="preset-${key}" onclick="loadPreset('${key}')">
+                        📌 ${preset.name}
+                        <button class="delete-btn" onclick="event.stopPropagation(); deletePreset('${key}')" title="Delete">×</button>
+                    </div>
+                `;
+            }).join('');
+        }
+        
+        // Save current settings as preset
+        async function saveAsPreset() {
+            const nameInput = document.getElementById('newPresetName');
+            const name = nameInput.value.trim();
+            
+            if (!name) {
+                showMessage('error', 'Please enter a preset name');
+                nameInput.focus();
+                return;
+            }
+            
+            // Generate a key from the name
+            const key = 'custom_' + name.toLowerCase().replace(/[^a-z0-9]/g, '_');
+            
+            // Check if name already exists
+            if (customPresets[key]) {
+                if (!confirm(`Preset "${name}" already exists. Overwrite?`)) {
+                    return;
+                }
+            }
+            
+            // Get current form values
+            const values = getFormValues();
+            
+            // Create preset
+            customPresets[key] = {
+                name: name,
+                stocks: values.stocks,
+                trading_buffer: values.trading_buffer,
+                sma_window: values.sma_window,
+                max_cash_per_stock: values.max_cash_per_stock,
+                min_shares_to_buy: values.min_shares_to_buy,
+                check_interval: values.check_interval
+            };
+            
+            // Save to server
+            const settings = getFormValues();
+            settings.custom_presets = customPresets;
+            
+            try {
+                const response = await fetch('/api/settings', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(settings)
+                });
+                
+                const result = await response.json();
+                if (result.success) {
+                    nameInput.value = '';
+                    renderCustomPresets();
+                    highlightPreset(key);
+                    showMessage('success', `✓ Preset "${name}" saved!`);
+                }
+            } catch (e) {
+                console.error('Error saving preset:', e);
+                showMessage('error', 'Error saving preset');
+            }
+        }
+        
+        // Delete preset
+        function deletePreset(key) {
+            presetToDelete = key;
+            document.getElementById('deletePresetName').textContent = customPresets[key].name;
+            document.getElementById('deleteModal').classList.add('show');
+        }
+        
+        // Close delete modal
+        function closeDeleteModal() {
+            document.getElementById('deleteModal').classList.remove('show');
+            presetToDelete = null;
+        }
+        
+        // Confirm delete
+        async function confirmDelete() {
+            if (!presetToDelete) return;
+            
+            delete customPresets[presetToDelete];
+            
+            // Save to server
+            const settings = getFormValues();
+            settings.custom_presets = customPresets;
+            
+            try {
+                await fetch('/api/settings', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(settings)
+                });
+                
+                renderCustomPresets();
+                closeDeleteModal();
+                showMessage('success', '✓ Preset deleted');
+            } catch (e) {
+                console.error('Error deleting preset:', e);
+                showMessage('error', 'Error deleting preset');
+            }
+        }
+        
+        // Track navigation
+        let isNavigating = false;
+        document.querySelectorAll('a').forEach(link => {
+            link.addEventListener('click', () => { isNavigating = true; });
+        });
+        
+        window.addEventListener('beforeunload', function() {
+            if (!isNavigating) {
+                navigator.sendBeacon('/api/shutdown', '');
+            }
+        });
+        
+        // Initialize
         loadSettings();
     </script>
 </body>
 </html>
 '''
 
+
 # ============================================================================
-# ROUTES
+# FLASK ROUTES - URL endpoints that the web browser can access
+# ============================================================================
+
+@app.route('/')
+def dashboard():
+    """
+    Main dashboard page.
+    
+    URL: http://127.0.0.1:5000/
+    
+    If credentials are not configured, redirects to the setup page.
+    If authentication is enabled and not logged in, redirects to login.
+    On first visit (session), redirects to strategy selection.
+    Otherwise returns the dashboard HTML.
+    """
+    # Check if credentials exist, redirect to setup if not
+    if not check_credentials_exist():
+        return redirect('/setup')
+    
+    # Check if password setup is needed (for cloud deployment)
+    if not is_auth_enabled():
+        settings = load_settings()
+        if not settings.get('password_skipped'):
+            # Check if this might be a cloud deployment (non-local access)
+            if request.remote_addr not in ['127.0.0.1', 'localhost', '::1']:
+                return redirect('/setup-password')
+    
+    # Check authentication
+    if is_auth_enabled() and not is_authenticated():
+        return redirect('/login')
+    
+    # Check if user wants to skip strategy selection
+    skip_strategy = request.args.get('skip_strategy', '0')
+    
+    # Check if this is a fresh session that should show strategy selection
+    with state_lock:
+        strategy_shown = bot_state.get('strategy_shown_this_session', False)
+    
+    if not strategy_shown and skip_strategy != '1':
+        with state_lock:
+            bot_state['strategy_shown_this_session'] = True
+        return redirect('/select-strategy')
+    
+    return render_template_string(DASHBOARD_HTML)
+
+
+@app.route('/setup')
+def setup_page():
+    """
+    Setup page for entering Robinhood credentials.
+    
+    URL: http://127.0.0.1:5000/setup
+    Shown when .env file is missing or incomplete.
+    """
+    return render_template_string(SETUP_HTML)
+
+
+@app.route('/api/setup/credentials', methods=['POST'])
+def save_credentials_api():
+    """
+    API endpoint to save Robinhood credentials.
+    
+    URL: http://127.0.0.1:5000/api/setup/credentials (POST only)
+    Receives username and password from the setup form and saves to .env file.
+    """
+    try:
+        data = request.json
+        username = data.get('username', '').strip()
+        password = data.get('password', '')
+        
+        if not username or not password:
+            return jsonify({'success': False, 'message': 'Username and password are required'})
+        
+        # Save credentials to .env file
+        save_credentials(username, password)
+        
+        return jsonify({'success': True, 'message': 'Credentials saved successfully'})
+    
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)})
+
+
+@app.route('/api/check-credentials')
+def check_credentials_api():
+    """
+    API endpoint to check if credentials are configured.
+    
+    URL: http://127.0.0.1:5000/api/check-credentials
+    Returns JSON indicating whether .env file exists with valid credentials.
+    """
+    return jsonify({'configured': check_credentials_exist()})
+
+
+# ============================================================================
+# PWA ROUTES - Manifest, Service Worker, and Icons
+# ============================================================================
+
+@app.route('/manifest.json')
+def pwa_manifest():
+    """Serve the PWA manifest file."""
+    return app.response_class(
+        response=PWA_MANIFEST,
+        status=200,
+        mimetype='application/manifest+json'
+    )
+
+
+@app.route('/sw.js')
+def service_worker():
+    """Serve the service worker JavaScript."""
+    return app.response_class(
+        response=SERVICE_WORKER_JS,
+        status=200,
+        mimetype='application/javascript'
+    )
+
+
+@app.route('/icon-192.png')
+def icon_192():
+    """Serve 192x192 app icon."""
+    import io
+    try:
+        # Try to use cairosvg if available for better quality
+        import cairosvg
+        svg_data = generate_icon_svg(192)
+        png_data = cairosvg.svg2png(bytestring=svg_data.encode())
+        return app.response_class(response=png_data, status=200, mimetype='image/png')
+    except ImportError:
+        # Fallback: serve SVG with PNG mimetype (works in most cases)
+        svg_data = generate_icon_svg(192)
+        return app.response_class(response=svg_data, status=200, mimetype='image/svg+xml')
+
+
+@app.route('/icon-512.png')
+def icon_512():
+    """Serve 512x512 app icon."""
+    try:
+        import cairosvg
+        svg_data = generate_icon_svg(512)
+        png_data = cairosvg.svg2png(bytestring=svg_data.encode())
+        return app.response_class(response=png_data, status=200, mimetype='image/png')
+    except ImportError:
+        svg_data = generate_icon_svg(512)
+        return app.response_class(response=svg_data, status=200, mimetype='image/svg+xml')
+
+
+# ============================================================================
+# AUTHENTICATION ROUTES
 # ============================================================================
 
 @app.route('/login')
 def login_page():
+    """Login page for authenticated access."""
     if is_authenticated():
         return redirect('/')
     return render_template_string(LOGIN_HTML)
 
+
 @app.route('/api/login', methods=['POST'])
 def api_login():
+    """API endpoint to authenticate user."""
     data = request.json
-    if verify_password(data.get('password', '')):
+    password = data.get('password', '')
+    
+    if verify_password(password):
         session['authenticated'] = True
         session.permanent = True
         return jsonify({'success': True})
-    return jsonify({'success': False})
+    else:
+        return jsonify({'success': False, 'message': 'Invalid password'})
+
 
 @app.route('/api/logout', methods=['POST'])
-@require_auth
 def api_logout():
+    """API endpoint to log out."""
     session.clear()
     return jsonify({'success': True})
 
-@app.route('/')
+
+@app.route('/setup-password')
+def setup_password_page():
+    """Page to set up dashboard password."""
+    # Only show if no password is set
+    if is_auth_enabled():
+        return redirect('/login')
+    return render_template_string(PASSWORD_SETUP_HTML)
+
+
+@app.route('/api/setup-password', methods=['POST'])
+def api_setup_password():
+    """API endpoint to set dashboard password."""
+    data = request.json
+    password = data.get('password', '')
+    
+    if len(password) < 6:
+        return jsonify({'success': False, 'message': 'Password too short'})
+    
+    set_dashboard_password(password)
+    session['authenticated'] = True
+    session.permanent = True
+    
+    return jsonify({'success': True})
+
+
+@app.route('/api/skip-password', methods=['POST'])
+def api_skip_password():
+    """API endpoint to skip password setup (local use only)."""
+    settings = load_settings()
+    settings['password_skipped'] = True
+    save_settings(settings)
+    session['authenticated'] = True
+    return jsonify({'success': True})
+
+
+@app.route('/select-strategy')
 @require_auth
-def dashboard():
-    return render_template_string(DASHBOARD_HTML)
+def strategy_select_page():
+    """
+    Strategy selection page shown on startup.
+    
+    URL: http://127.0.0.1:5000/select-strategy
+    Allows user to choose between saved strategy or market-based presets.
+    """
+    # Check if credentials exist, redirect to setup if not
+    if not check_credentials_exist():
+        return redirect('/setup')
+    
+    return render_template_string(STRATEGY_SELECT_HTML)
+
+
+@app.route('/api/market-condition')
+@require_auth
+def get_market_condition():
+    """
+    API endpoint to detect and return current market condition.
+    
+    URL: http://127.0.0.1:5000/api/market-condition
+    Analyzes SPY performance and volatility to determine market state.
+    """
+    condition = detect_market_condition()
+    return jsonify(condition)
+
+
+@app.route('/api/apply-strategy', methods=['POST'])
+@require_auth
+def apply_strategy_api():
+    """
+    API endpoint to apply a trading strategy preset.
+    
+    URL: http://127.0.0.1:5000/api/apply-strategy (POST only)
+    Accepts strategy name and applies the corresponding preset settings.
+    """
+    try:
+        data = request.json
+        strategy = data.get('strategy', 'stagnant')
+        
+        if strategy == 'saved':
+            # Keep existing settings, just mark that user chose saved
+            settings = load_settings()
+            settings['strategy_source'] = 'saved'
+            settings['strategy_applied_at'] = dt.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+            save_settings(settings)
+            return jsonify({'success': True, 'message': 'Saved strategy applied'})
+        
+        elif strategy in MARKET_PRESETS:
+            settings = apply_preset(strategy)
+            return jsonify({'success': True, 'message': f'{strategy} preset applied', 'settings': settings})
+        
+        else:
+            return jsonify({'success': False, 'message': 'Unknown strategy'})
+    
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)})
+
+
+@app.route('/api/presets')
+def get_presets():
+    """
+    API endpoint to get all available market presets.
+    
+    URL: http://127.0.0.1:5000/api/presets
+    Returns all preset configurations for display in UI.
+    """
+    return jsonify(MARKET_PRESETS)
+
 
 @app.route('/settings')
-@require_auth  
-def settings():
+@require_auth
+def settings_page():
+    """
+    Settings configuration page.
+    
+    URL: http://127.0.0.1:5000/settings
+    Returns the settings HTML which allows users to configure
+    stocks to monitor and trading parameters.
+    """
+    # Check if credentials exist, redirect to setup if not
+    if not check_credentials_exist():
+        return redirect('/setup')
+    
     return render_template_string(SETTINGS_HTML)
+
 
 @app.route('/api/status')
 @require_auth
-def api_status():
+def get_status():
+    """
+    API endpoint to get current bot status.
+    
+    URL: http://127.0.0.1:5000/api/status
+    Returns JSON with all current bot state data.
+    Called by dashboard JavaScript to update the display.
+    """
     with state_lock:
-        return jsonify(bot_state.copy())
+        return jsonify(bot_state)
+
 
 @app.route('/api/settings', methods=['GET', 'POST'])
 @require_auth
-def api_settings():
-    if request.method == 'POST':
+def handle_settings():
+    """
+    API endpoint to get or save settings.
+    
+    URL: http://127.0.0.1:5000/api/settings
+    GET: Returns current settings as JSON
+    POST: Saves new settings from JSON body
+    """
+    if request.method == 'GET':
+        return jsonify(load_settings())
+    else:
         settings = request.json
         save_settings(settings)
         return jsonify({'success': True})
-    return jsonify(load_settings())
+
 
 @app.route('/api/bot/start', methods=['POST'])
 @require_auth
 def start_bot():
-    global bot_state
+    """
+    API endpoint to start the trading bot.
+    
+    URL: http://127.0.0.1:5000/api/bot/start (POST only)
+    Starts the bot in a background thread if not already running.
+    """
+    global bot_thread, stop_bot_event
+    
+    # Check if already running
     with state_lock:
         if bot_state['running']:
-            return jsonify({'success': False, 'message': 'Already running'})
+            return jsonify({'success': False, 'message': 'Bot is already running'})
+    
+    # Clear any previous stop signal
+    stop_bot_event.clear()
+    
+    # Mark as running
+    with state_lock:
         bot_state['running'] = True
     
-    thread = threading.Thread(target=bot_loop, daemon=True)
-    thread.start()
-    return jsonify({'success': True})
+    # Start bot in background thread (daemon=True means it dies when main program exits)
+    bot_thread = threading.Thread(target=run_trading_bot, daemon=True)
+    bot_thread.start()
+    
+    return jsonify({'success': True, 'message': 'Bot started'})
+
 
 @app.route('/api/bot/stop', methods=['POST'])
 @require_auth
 def stop_bot():
-    global bot_state
+    """
+    API endpoint to stop the trading bot.
+    
+    URL: http://127.0.0.1:5000/api/bot/stop (POST only)
+    Signals the bot to stop gracefully after current iteration.
+    """
+    global stop_bot_event
+    
+    # Check if actually running
     with state_lock:
-        bot_state['running'] = False
-    return jsonify({'success': True})
+        if not bot_state['running']:
+            return jsonify({'success': False, 'message': 'Bot is not running'})
+    
+    # Set the stop event - bot will check this and exit
+    stop_bot_event.set()
+    
+    return jsonify({'success': True, 'message': 'Stop signal sent'})
 
-@app.route('/api/refresh', methods=['POST'])
+
+@app.route('/api/shutdown', methods=['POST'])
+def shutdown_server():
+    """
+    API endpoint to shut down the entire Flask server.
+    
+    URL: http://127.0.0.1:5000/api/shutdown (POST only)
+    Called when browser tab is closed to terminate the program.
+    """
+    # Stop the trading bot first if running
+    global stop_bot_event
+    stop_bot_event.set()
+    
+    # Schedule the shutdown
+    def shutdown():
+        time.sleep(0.5)  # Brief delay to allow response to be sent
+        os._exit(0)  # Force exit the entire program
+    
+    shutdown_thread = threading.Thread(target=shutdown, daemon=True)
+    shutdown_thread.start()
+    
+    return jsonify({'success': True, 'message': 'Server shutting down'})
+
+
+@app.route('/api/refresh')
 @require_auth
-def refresh():
-    global bot_state
+def refresh_data():
+    """
+    API endpoint to manually refresh account data from Robinhood.
+    
+    URL: http://127.0.0.1:5000/api/refresh
+    Fetches current portfolio, holdings, options from Robinhood
+    and updates the bot_state. Useful when bot is not running
+    but you want to see current positions.
+    """
     try:
-        portfolio = get_portfolio_data()
+        # Get credentials from environment
+        username = os.getenv('ROBINHOOD_USERNAME')
+        password = os.getenv('ROBINHOOD_PASSWORD')
+        
+        if not username or not password:
+            return jsonify({'error': 'Missing credentials in .env file'}), 400
+        
+        # Login to Robinhood
+        rh.authentication.login(username, password, store_session=True)
+        
+        # Get account profile (cash, equity)
+        profile = rh.account.build_user_profile()
+        cash = float(profile.get('cash', 0))
+        equity = float(profile.get('equity', 0))
+        
+        # Get configured stocks
+        configured_stocks = get_configured_stocks()
+        
+        # Get current holdings from Robinhood
+        rh_holdings = rh.account.build_holdings()
+        
+        # Combine configured stocks with any stocks we actually hold
+        all_stocks = set(configured_stocks)
+        for stock in rh_holdings.keys():
+            all_stocks.add(stock)
+        all_stocks = list(all_stocks)
+        
+        # Build holdings info for each stock
+        holdings = {}
+        holdings_info = {}
+        for stock in all_stocks:
+            try:
+                holdings[stock] = int(float(rh_holdings[stock]['quantity']))
+                holdings_info[stock] = {
+                    'quantity': holdings[stock],
+                    'avg_price': float(rh_holdings[stock]['average_buy_price']),
+                    'equity': float(rh_holdings[stock]['equity']),
+                    'percent_change': float(rh_holdings[stock]['percent_change']),
+                    'configured': stock in configured_stocks  # Is this stock in our watch list?
+                }
+            except (KeyError, TypeError):
+                # We don't hold this stock (but it might be in our watch list)
+                holdings[stock] = 0
+                holdings_info[stock] = {
+                    'quantity': 0,
+                    'avg_price': 0,
+                    'equity': 0,
+                    'percent_change': 0,
+                    'configured': stock in configured_stocks
+                }
+        
+        # Get current prices for all stocks
+        prices_list = rh.stocks.get_latest_price(all_stocks)
+        prices = {stock: float(prices_list[i]) if prices_list[i] else 0 
+                  for i, stock in enumerate(all_stocks)}
+        
+        # ----------------------------------------------------------------
+        # Get options positions (more complex than stocks)
+        # ----------------------------------------------------------------
+        options_data = []
+        try:
+            # Get all open options positions
+            options_positions = rh.options.get_open_option_positions()
+            
+            for opt in options_positions:
+                try:
+                    qty = float(opt.get('quantity', 0))
+                    if qty <= 0:
+                        continue  # Skip closed positions
+                    
+                    chain_symbol = opt.get('chain_symbol', 'N/A')  # Underlying stock
+                    option_id = opt.get('option_id', '')
+                    
+                    option_data = {}
+                    market_data = {}
+                    
+                    # Get detailed option info using option_id
+                    if option_id:
+                        try:
+                            option_data = rh.options.get_option_instrument_data_by_id(option_id) or {}
+                        except Exception as e:
+                            print(f"Error getting option instrument: {e}")
+                        
+                        try:
+                            md = rh.options.get_option_market_data_by_id(option_id)
+                            if md and isinstance(md, list) and len(md) > 0:
+                                market_data = md[0]
+                            elif md and isinstance(md, dict):
+                                market_data = md
+                        except Exception as e:
+                            print(f"Error getting market data: {e}")
+                    
+                    # Calculate prices (Robinhood stores average_price in cents)
+                    avg_price = float(opt.get('average_price', 0)) / 100
+                    
+                    # Get current price from market data
+                    current_price = 0
+                    if market_data:
+                        current_price = float(
+                            market_data.get('adjusted_mark_price') or 
+                            market_data.get('mark_price') or 
+                            market_data.get('last_trade_price') or 0
+                        )
+                    
+                    # Calculate P/L percentage
+                    pct_change = 0
+                    if avg_price > 0 and current_price > 0:
+                        pct_change = ((current_price - avg_price) / avg_price) * 100
+                    
+                    # Get option details
+                    expiration = opt.get('expiration_date') or option_data.get('expiration_date', 'N/A')
+                    option_type = (option_data.get('type', '') or 'N/A').upper()  # CALL or PUT
+                    strike = float(option_data.get('strike_price', 0) or 0)
+                    
+                    options_data.append({
+                        'symbol': chain_symbol,
+                        'type': option_type,
+                        'strike': strike,
+                        'expiration': expiration,
+                        'quantity': int(qty),
+                        'avg_price': avg_price,
+                        'current_price': current_price,
+                        'equity': qty * current_price * 100,  # Options are 100 shares each
+                        'percent_change': pct_change
+                    })
+                    
+                except Exception as e:
+                    print(f"Error processing option: {e}")
+                    continue
+                    
+        except Exception as e:
+            print(f"Error fetching options: {e}")
+        
+        # Update global state with all the new data
+        update_bot_state(
+            holdings=holdings,
+            prices=prices,
+            cash=cash,
+            equity=equity,
+            options=options_data
+        )
+        
+        # Also update the detailed holdings info
         with state_lock:
-            bot_state['equity'] = portfolio['equity']
-            bot_state['cash'] = portfolio['cash']
-            bot_state['holdings'] = portfolio['holdings']
-            bot_state['last_update'] = dt.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-        return jsonify({'success': True})
+            bot_state['holdings_info'] = holdings_info
+            bot_state['configured_stocks'] = configured_stocks
+        
+        return jsonify({'success': True, 'message': f'Found {len(options_data)} options'})
+    
     except Exception as e:
-        return jsonify({'success': False, 'error': str(e)})
+        import traceback
+        traceback.print_exc()
+        return jsonify({'error': str(e)}), 500
 
-# PWA Support
-@app.route('/manifest.json')
-def manifest():
-    return jsonify({
-        "name": "Trading Bot",
-        "short_name": "TradingBot",
-        "start_url": "/",
-        "display": "standalone",
-        "background_color": "#1a1a2e",
-        "theme_color": "#00d4ff"
-    })
-
-@app.route('/sw.js')
-def service_worker():
-    return app.response_class(
-        response="self.addEventListener('fetch', e => e.respondWith(fetch(e.request)));",
-        mimetype='application/javascript'
-    )
 
 # ============================================================================
-# MAIN
+# MAIN ENTRY POINT - What runs when you execute this file
 # ============================================================================
+
+# Server port - uses PORT env variable for cloud platforms (Railway, Render, etc.)
+PORT = int(os.getenv('PORT', 5000))
+
+# Detect if running in cloud (PORT env var is set by cloud platforms)
+IS_CLOUD = os.getenv('PORT') is not None
+
+
+def open_browser():
+    """
+    Open the dashboard in the default web browser.
+    
+    Runs in a background thread with a short delay to give
+    the Flask server time to start.
+    Only runs in local mode, not cloud.
+    """
+    if IS_CLOUD:
+        return  # Don't open browser in cloud
+    
+    time.sleep(1.5)  # Wait for server to start
+    webbrowser.open(f'http://127.0.0.1:{PORT}')
+
 
 if __name__ == '__main__':
-    print("\n" + "="*50)
-    print("🤖 TRADING BOT - CLOUD EDITION")
-    print("="*50)
+    # This block runs when you execute: python trading_bot_dashboard.py
     
-    # Check for required environment variables
-    if not os.getenv('ROBINHOOD_USERNAME') or not os.getenv('ROBINHOOD_PASSWORD'):
-        print("\n⚠️  WARNING: ROBINHOOD_USERNAME and ROBINHOOD_PASSWORD not set!")
-        print("   Set these environment variables to enable trading.\n")
+    # Print startup banner
+    print("=" * 60)
+    print("🤖 ROBINHOOD TRADING BOT WITH DASHBOARD")
+    if IS_CLOUD:
+        print("   ☁️  CLOUD MODE")
+    print("=" * 60)
+    print()
     
-    if not os.getenv('DASHBOARD_PASSWORD'):
-        print("\n⚠️  WARNING: DASHBOARD_PASSWORD not set!")
-        print("   Anyone can access your dashboard without a password.\n")
+    # Cloud-specific checks
+    if IS_CLOUD:
+        print(f"🌐 Starting server on port {PORT}...")
+        print()
+        
+        # Check for required environment variables
+        if not os.getenv('ROBINHOOD_USERNAME') or not os.getenv('ROBINHOOD_PASSWORD'):
+            print("⚠️  WARNING: ROBINHOOD_USERNAME and ROBINHOOD_PASSWORD not set!")
+            print("   Set these environment variables to enable trading.")
+            print()
+        
+        if not os.getenv('DASHBOARD_PASSWORD'):
+            print("⚠️  WARNING: DASHBOARD_PASSWORD not set!")
+            print("   Anyone can access your dashboard without a password!")
+            print("   Set DASHBOARD_PASSWORD environment variable for security.")
+            print()
+        else:
+            print("✅ Dashboard password protection enabled")
+            print()
+        
+        print("Your dashboard URL will be provided by your cloud platform.")
+        print()
     else:
-        print("\n✓ Dashboard password protection enabled\n")
+        # Local mode
+        print("Starting web server...")
+        print("Dashboard will open in your browser automatically.")
+        print()
+        print("URLs:")
+        print(f"  Dashboard:         http://127.0.0.1:{PORT}")
+        print(f"  Settings:          http://127.0.0.1:{PORT}/settings")
+        print(f"  Strategy Select:   http://127.0.0.1:{PORT}/select-strategy")
+        print(f"  Setup:             http://127.0.0.1:{PORT}/setup")
+        print()
+        
+        # Check if credentials exist and inform user
+        if not check_credentials_exist():
+            print("⚠️  No .env file found - you will be prompted to enter credentials")
+        else:
+            print("✅ Credentials found in .env file")
+            print("📊 You will be prompted to select a trading strategy")
+            print("   (auto-selects recommended strategy after 30 seconds)")
+        
+        print()
+        print("Press Ctrl+C to stop the server.")
+        print("Closing the browser tab will also stop the server.")
     
-    print(f"🌐 Starting server on port {PORT}...")
-    print(f"   Local:   http://127.0.0.1:{PORT}")
-    print(f"   Network: http://0.0.0.0:{PORT}")
-    print("\n" + "="*50 + "\n")
+    print("=" * 60)
     
+    # Start browser opener in background thread (local mode only)
+    if not IS_CLOUD:
+        browser_thread = threading.Thread(target=open_browser, daemon=True)
+        browser_thread.start()
+    
+    # Run Flask web server
+    # host='0.0.0.0' allows access from other devices on network
+    # debug=False because we're running our own threads
     app.run(host='0.0.0.0', port=PORT, debug=False)
