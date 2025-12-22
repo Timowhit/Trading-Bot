@@ -68,6 +68,8 @@ import datetime as dt          # For timestamps and market hours checking
 import json                    # For saving/loading settings to JSON file
 import time                    # For sleep delays between checks
 import webbrowser              # For auto-opening dashboard in browser
+import pickle                  # For serializing Robinhood session tokens
+import base64                  # For encoding tokens as strings
 
 from flask import Flask, render_template_string, jsonify, request, redirect, session  # Web framework
 import robin_stocks.robinhood as rh   # Robinhood API wrapper
@@ -94,6 +96,100 @@ app.config['PERMANENT_SESSION_LIFETIME'] = 86400  # 24 hours
 
 # Path to the .env file (same directory as this script)
 ENV_FILE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), '.env')
+
+# Path to Robinhood's pickle token file
+RH_TOKEN_PATH = os.path.join(os.path.expanduser("~"), ".tokens", "robinhood.pickle")
+
+
+# ============================================================================
+# ROBINHOOD SESSION PERSISTENCE - Prevents 2FA on every restart
+# ============================================================================
+
+def save_rh_token_to_settings():
+    """
+    Save Robinhood session token to settings file for persistence.
+    This allows the session to survive Railway restarts.
+    """
+    try:
+        if os.path.exists(RH_TOKEN_PATH):
+            with open(RH_TOKEN_PATH, 'rb') as f:
+                token_data = f.read()
+            
+            # Encode as base64 string for JSON storage
+            token_b64 = base64.b64encode(token_data).decode('utf-8')
+            
+            # Save to settings
+            settings = load_settings()
+            settings['rh_token'] = token_b64
+            settings['rh_token_saved_at'] = dt.datetime.now().isoformat()
+            save_settings(settings)
+            
+            print("✅ Robinhood session token saved to settings")
+            return True
+    except Exception as e:
+        print(f"⚠️ Failed to save RH token: {e}")
+    return False
+
+
+def restore_rh_token_from_settings():
+    """
+    Restore Robinhood session token from settings file.
+    Call this on startup before logging in.
+    """
+    try:
+        settings = load_settings()
+        token_b64 = settings.get('rh_token')
+        
+        if token_b64:
+            # Decode from base64
+            token_data = base64.b64decode(token_b64)
+            
+            # Ensure directory exists
+            token_dir = os.path.dirname(RH_TOKEN_PATH)
+            os.makedirs(token_dir, exist_ok=True)
+            
+            # Write token file
+            with open(RH_TOKEN_PATH, 'wb') as f:
+                f.write(token_data)
+            
+            saved_at = settings.get('rh_token_saved_at', 'unknown')
+            print(f"✅ Robinhood session token restored (saved: {saved_at})")
+            return True
+    except Exception as e:
+        print(f"⚠️ Failed to restore RH token: {e}")
+    return False
+
+
+def login_robinhood_with_persistence():
+    """
+    Login to Robinhood with session persistence for cloud deployment.
+    Restores saved token first, then saves new token after login.
+    """
+    username = os.getenv('ROBINHOOD_USERNAME')
+    password = os.getenv('ROBINHOOD_PASSWORD')
+    
+    if not username or not password:
+        raise ValueError("Missing ROBINHOOD_USERNAME or ROBINHOOD_PASSWORD environment variables")
+    
+    # Try to restore existing token first
+    restore_rh_token_from_settings()
+    
+    # Login (will use restored token if valid, or prompt for 2FA if not)
+    try:
+        login_result = rh.authentication.login(
+            username, 
+            password, 
+            store_session=True,
+            expiresIn=86400*7  # Request 7-day token
+        )
+        
+        # Save token after successful login
+        save_rh_token_to_settings()
+        
+        return login_result
+    except Exception as e:
+        print(f"❌ Login failed: {e}")
+        raise
 
 
 # ============================================================================
@@ -1064,8 +1160,8 @@ def detect_market_condition(use_cache=True):
         
         print("Fetching market data from Robinhood...")
         
-        # Login to Robinhood
-        rh.authentication.login(username, password, store_session=True)
+        # Login to Robinhood with session persistence
+        login_robinhood_with_persistence()
         
         # Get SPY data for market direction
         spy_quote = rh.stocks.get_stock_quote_by_symbol('SPY')
@@ -2270,8 +2366,8 @@ def run_trading_bot():
                 bot_state['running'] = False
             return
         
-        # Login with session storage (won't need 2FA every time)
-        rh.authentication.login(username, password, store_session=True)
+        # Login with session persistence (prevents 2FA on every restart)
+        login_robinhood_with_persistence()
         print("✓ Login successful!")
         
         # ----------------------------------------------------------------
@@ -4542,8 +4638,8 @@ def refresh_data():
         if not username or not password:
             return jsonify({'error': 'Missing credentials in .env file'}), 400
         
-        # Login to Robinhood
-        rh.authentication.login(username, password, store_session=True)
+        # Login to Robinhood with session persistence
+        login_robinhood_with_persistence()
         
         # Get account profile (cash, equity)
         profile = rh.account.build_user_profile()
@@ -4725,6 +4821,14 @@ if __name__ == '__main__':
     if IS_CLOUD:
         print("   ☁️  CLOUD MODE")
     print("=" * 60)
+    print()
+    
+    # Restore Robinhood token on startup (prevents 2FA on restart)
+    print("🔑 Checking for saved Robinhood session...")
+    if restore_rh_token_from_settings():
+        print("   Session restored - 2FA should not be needed")
+    else:
+        print("   No saved session - 2FA may be required on first login")
     print()
     
     # Cloud-specific checks
