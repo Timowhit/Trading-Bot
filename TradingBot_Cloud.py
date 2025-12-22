@@ -228,29 +228,85 @@ def _mfa_input_handler(prompt):
     print("🔐 ROBINHOOD 2FA REQUIRED")
     print("=" * 60)
     print()
-    print("Robinhood requires authentication approval on your phone,")
-    print("which can't be done in the cloud.")
-    print()
-    print("TO FIX THIS:")
-    print("1. Run 'python generate_token.py' on your LOCAL computer")
-    print("2. Approve the login on your phone when prompted")
-    print("3. Copy the generated token")
-    print("4. Add to Railway Variables:")
-    print("   ROBINHOOD_TOKEN = <paste the token>")
-    print("5. Redeploy")
-    print()
-    print("Download generate_token.py from the same place you got")
-    print("Trading_Bot_Dashboard.py")
+    print("Please go to your dashboard and click 'Connect Robinhood'")
+    print("to authenticate with your phone.")
     print("=" * 60)
     
     # Raise error to stop the hanging input()
-    raise Exception("2FA requires phone approval - run generate_token.py locally first")
+    raise Exception("2FA required - use /auth-robinhood page to authenticate")
+
+
+def try_restore_session():
+    """
+    Try to restore a session from saved token WITHOUT triggering 2FA.
+    Returns True if session is valid, False otherwise.
+    """
+    global _rh_logged_in
+    
+    # Already logged in?
+    if _rh_logged_in:
+        return True
+    
+    # Try to restore token
+    restore_rh_token_from_settings()
+    
+    # Check if the restored token works
+    try:
+        profile = rh.profiles.load_account_profile()
+        if profile and profile.get('url'):
+            print("✅ Restored session is valid")
+            _rh_logged_in = True
+            return True
+    except Exception as e:
+        print(f"ℹ️ No valid session: {e}")
+    
+    return False
+
+
+def login_robinhood_fresh():
+    """
+    Login to Robinhood with fresh credentials. 
+    This WILL trigger 2FA - only call when user explicitly wants to authenticate.
+    """
+    global _rh_logged_in
+    
+    username = os.getenv('ROBINHOOD_USERNAME')
+    password = os.getenv('ROBINHOOD_PASSWORD')
+    
+    if not username or not password:
+        raise ValueError("Missing ROBINHOOD_USERNAME or ROBINHOOD_PASSWORD environment variables")
+    
+    print("🔐 Logging into Robinhood (will trigger phone approval)...")
+    
+    try:
+        # Attempt login - this will trigger phone approval
+        login_result = rh.authentication.login(
+            username,
+            password,
+            store_session=True,
+            expiresIn=86400*30  # 30 day token
+        )
+        
+        if login_result:
+            _rh_logged_in = True
+            
+            # Save the token
+            time.sleep(0.5)
+            save_rh_token_to_settings()
+            print("✅ Login successful! Token saved.")
+            return True
+        else:
+            raise Exception("Login returned None")
+            
+    except Exception as e:
+        print(f"❌ Login failed: {e}")
+        raise
 
 
 def login_robinhood_with_persistence():
     """
-    Login to Robinhood with session persistence for cloud deployment.
-    Only logs in if not already logged in.
+    Login to Robinhood - tries saved token first, then fresh login.
+    NOTE: Fresh login will trigger 2FA!
     """
     global _rh_logged_in
     
@@ -278,56 +334,22 @@ def login_robinhood_with_persistence():
         except Exception as e:
             print(f"⚠️ Restored token check failed: {e}")
         
-        # Patch the input function to handle MFA in cloud
-        import builtins
-        original_input = builtins.input
-        builtins.input = _mfa_input_handler
-        
-        try:
-            print("🔐 Logging into Robinhood...")
-            
-            login_result = rh.authentication.login(
-                username, 
-                password, 
-                store_session=True,
-                expiresIn=86400*7  # Request 7-day token
-            )
-            
-            if login_result:
-                _rh_logged_in = True
-                # Save token after successful login
-                time.sleep(0.5)  # Brief delay to ensure token file is written
-                save_rh_token_to_settings()
-                print("✅ Login successful! Token saved for future restarts.")
-                
-                # Clear MFA code hint
-                if os.getenv('ROBINHOOD_MFA_CODE'):
-                    print("   ℹ️  You can now remove ROBINHOOD_MFA_CODE from environment variables")
-                
-                return True
-            else:
-                raise Exception("Login returned None")
-                
-        except Exception as e:
-            print(f"❌ Login failed: {e}")
-            raise
-            
-        finally:
-            # Restore original input function
-            builtins.input = original_input
+        # Don't automatically try fresh login - it triggers 2FA
+        # User should go to /auth-robinhood to authenticate
+        raise Exception("No valid session - please authenticate via /auth-robinhood")
 
 
 def ensure_logged_in():
     """
-    Ensure we're logged into Robinhood. Returns True if logged in, False otherwise.
-    Does not raise exceptions - safe to call before API operations.
+    Check if logged in, try to restore session, but DON'T trigger 2FA.
+    Returns True if logged in, False otherwise.
     """
-    try:
-        login_robinhood_with_persistence()
+    # First check if already logged in
+    if is_rh_logged_in():
         return True
-    except Exception as e:
-        print(f"⚠️ Not logged in: {e}")
-        return False
+    
+    # Try to restore session from saved token
+    return try_restore_session()
 
 
 # ============================================================================
@@ -1505,8 +1527,19 @@ def detect_market_condition(use_cache=True):
         
         print("Fetching market data from Robinhood...")
         
-        # Login to Robinhood with session persistence
-        login_robinhood_with_persistence()
+        # Check if logged in (don't trigger 2FA)
+        if not ensure_logged_in():
+            return {
+                'condition': 'stagnant',
+                'confidence': 50,
+                'spy_change': 0,
+                'weekly_change': 0,
+                'vix_level': 20,
+                'spy_price': 0,
+                'error': 'Not logged in - please authenticate via /auth-robinhood',
+                'needs_auth': True,
+                'detected_at': dt.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+            }
         
         # Get SPY data for market direction
         spy_quote = rh.stocks.get_stock_quote_by_symbol('SPY')
@@ -2706,11 +2739,19 @@ def run_trading_bot():
             print("Required: ROBINHOOD_USERNAME and ROBINHOOD_PASSWORD")
             with state_lock:
                 bot_state['running'] = False
+                bot_state['error'] = 'Missing credentials'
             return
         
-        # Login with session persistence (prevents 2FA on every restart)
-        login_robinhood_with_persistence()
-        print("✓ Login successful!")
+        # Check if logged in (don't trigger 2FA here)
+        if not ensure_logged_in():
+            print("ERROR: Not logged into Robinhood")
+            print("Please authenticate via /auth-robinhood first")
+            with state_lock:
+                bot_state['running'] = False
+                bot_state['error'] = 'Not authenticated - go to /auth-robinhood to connect'
+            return
+        
+        print("✓ Login verified!")
         
         # ----------------------------------------------------------------
         # STEP 2: Load settings
@@ -3441,8 +3482,8 @@ DASHBOARD_HTML = '''
                 const response = await fetch('/api/refresh');
                 const data = await response.json();
                 
-                if (response.status === 401 && data.needs_mfa) {
-                    // Show MFA required message
+                if (response.status === 401 && data.needs_auth) {
+                    // Show auth required message
                     showMfaError(data.error);
                 } else if (data.success === false) {
                     console.error('Refresh failed:', data.error);
@@ -4837,35 +4878,13 @@ def api_auth_robinhood():
         print("   Waiting for user to approve on phone...")
         print("=" * 60)
         
-        # Attempt login - this will trigger phone approval
-        login_result = rh.authentication.login(
-            username,
-            password,
-            store_session=True,
-            expiresIn=86400*30  # 30 day token
-        )
+        # Use the fresh login function that triggers 2FA
+        login_robinhood_fresh()
         
-        if login_result:
-            _rh_logged_in = True
-            
-            # Save the token
-            time.sleep(0.5)
-            if save_rh_token_to_settings():
-                print("✅ Login successful! Token saved.")
-                return jsonify({
-                    'success': True,
-                    'message': 'Successfully authenticated with Robinhood! Token saved.'
-                })
-            else:
-                return jsonify({
-                    'success': True,
-                    'message': 'Logged in but failed to save token. May need to re-auth after restart.'
-                })
-        else:
-            return jsonify({
-                'success': False,
-                'error': 'Login returned empty result'
-            }), 500
+        return jsonify({
+            'success': True,
+            'message': 'Successfully authenticated with Robinhood! Token saved.'
+        })
             
     except Exception as e:
         error_msg = str(e)
@@ -5116,8 +5135,8 @@ def refresh_data():
         if not ensure_logged_in():
             return jsonify({
                 'success': False,
-                'error': 'Not logged into Robinhood. Add ROBINHOOD_MFA_CODE to Railway environment variables with your 2FA code, then redeploy.',
-                'needs_mfa': True
+                'error': 'Not logged into Robinhood. Click "Connect Robinhood" to authenticate.',
+                'needs_auth': True
             }), 401
         
         # Get account profile (cash, equity)
@@ -5313,19 +5332,13 @@ if __name__ == '__main__':
     # Restore and verify Robinhood session on startup
     print("🔑 Setting up Robinhood session...")
     
-    # First restore the token file from settings
+    # Try to restore token file from settings (but don't login yet)
     token_restored = restore_rh_token_from_settings()
     
-    # Try to establish session now (before any web requests)
-    if os.getenv('ROBINHOOD_USERNAME') and os.getenv('ROBINHOOD_PASSWORD'):
-        try:
-            login_robinhood_with_persistence()
-            print("✅ Robinhood session ready - no 2FA needed for requests")
-        except Exception as e:
-            print(f"⚠️ Initial login failed: {e}")
-            print("   2FA may be required on first request")
+    if token_restored:
+        print("   Token restored - will verify on first request")
     else:
-        print("⚠️ Robinhood credentials not set in environment")
+        print("   No saved token - you'll need to connect via /auth-robinhood")
     
     print()
     
