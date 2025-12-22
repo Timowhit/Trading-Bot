@@ -267,6 +267,7 @@ def login_robinhood_fresh():
     """
     Login to Robinhood with fresh credentials. 
     This WILL trigger 2FA - only call when user explicitly wants to authenticate.
+    Includes retry mechanism to give user time to approve on phone.
     """
     global _rh_logged_in
     
@@ -276,31 +277,53 @@ def login_robinhood_fresh():
     if not username or not password:
         raise ValueError("Missing ROBINHOOD_USERNAME or ROBINHOOD_PASSWORD environment variables")
     
-    print("🔐 Logging into Robinhood (will trigger phone approval)...")
+    print("🔐 Logging into Robinhood...")
+    print("   📱 Check your phone and tap 'Yes' when prompted!")
     
-    try:
-        # Attempt login - this will trigger phone approval
-        login_result = rh.authentication.login(
-            username,
-            password,
-            store_session=True,
-            expiresIn=86400*30  # 30 day token
-        )
-        
-        if login_result:
-            _rh_logged_in = True
+    # Try multiple times to give user time to approve
+    max_attempts = 3
+    
+    for attempt in range(1, max_attempts + 1):
+        try:
+            print(f"   Attempt {attempt}/{max_attempts}...")
             
-            # Save the token
-            time.sleep(0.5)
-            save_rh_token_to_settings()
-            print("✅ Login successful! Token saved.")
-            return True
-        else:
-            raise Exception("Login returned None")
+            # Attempt login - this will trigger phone approval
+            login_result = rh.authentication.login(
+                username,
+                password,
+                store_session=True,
+                expiresIn=86400*30  # 30 day token
+            )
             
-    except Exception as e:
-        print(f"❌ Login failed: {e}")
-        raise
+            if login_result:
+                _rh_logged_in = True
+                
+                # Save the token
+                time.sleep(0.5)
+                save_rh_token_to_settings()
+                print("✅ Login successful! Token saved.")
+                return True
+            else:
+                print(f"   Attempt {attempt} returned None, retrying...")
+                
+        except Exception as e:
+            error_str = str(e).lower()
+            print(f"   Attempt {attempt} error: {e}")
+            
+            # If it's a challenge/2FA related error, wait and retry
+            if attempt < max_attempts:
+                if 'challenge' in error_str or 'mfa' in error_str or 'verification' in error_str:
+                    print(f"   Waiting 10 seconds for phone approval... (attempt {attempt + 1} coming)")
+                    time.sleep(10)
+                    continue
+                else:
+                    # For other errors, wait briefly and retry
+                    time.sleep(2)
+                    continue
+            else:
+                raise
+    
+    raise Exception("Login failed after multiple attempts. Make sure you approved on your phone.")
 
 
 def login_robinhood_with_persistence():
@@ -880,6 +903,10 @@ AUTH_ROBINHOOD_HTML = '''
                         <li>Return here - you'll be redirected to the dashboard</li>
                     </ol>
                 </div>
+                
+                <p style="color: #888; font-size: 0.9rem; margin-top: 15px;">
+                    💡 Tip: Open your Robinhood app BEFORE clicking Connect
+                </p>
             </div>
             
             <div id="buttons">
@@ -887,7 +914,21 @@ AUTH_ROBINHOOD_HTML = '''
                     🔐 Connect to Robinhood
                 </button>
                 <br><br>
+                <button id="smsBtn" class="btn btn-secondary" onclick="startAuthSMS()" style="font-size: 0.85rem;">
+                    📱 Use SMS Code Instead
+                </button>
+                <br><br>
                 <a href="/" class="btn btn-secondary">← Back to Dashboard</a>
+            </div>
+            
+            <div id="smsForm" class="hidden" style="margin-top: 20px;">
+                <p style="margin-bottom: 15px;">Enter the code sent to your phone:</p>
+                <input type="text" id="smsCode" placeholder="6-digit code" maxlength="6" 
+                       style="padding: 12px; font-size: 1.2rem; text-align: center; width: 150px; 
+                              background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.2); 
+                              border-radius: 8px; color: #fff;">
+                <br><br>
+                <button class="btn btn-primary" onclick="submitSMSCode()">Submit Code</button>
             </div>
         </div>
     </div>
@@ -900,10 +941,16 @@ AUTH_ROBINHOOD_HTML = '''
             
             // Show waiting state
             btn.disabled = true;
-            btn.innerHTML = '<span class="spinner"></span> Waiting for phone approval...';
+            btn.innerHTML = '<span class="spinner"></span> Connecting...';
             
             statusBox.className = 'status status-waiting';
-            statusBox.innerHTML = '📱 <strong>Check your phone!</strong><br>Open Robinhood and tap "Yes, that was me"';
+            statusBox.innerHTML = `
+                📱 <strong>Check your phone NOW!</strong><br><br>
+                <div style="font-size: 1.2em;">Open Robinhood app and tap <strong>"Yes, that was me"</strong></div>
+                <br>
+                <div style="opacity: 0.8;">Waiting up to 30 seconds for approval...</div>
+                <div style="opacity: 0.6; margin-top: 10px;">If you don't see a notification, open the Robinhood app</div>
+            `;
             statusBox.classList.remove('hidden');
             
             instructions.classList.add('hidden');
@@ -932,7 +979,13 @@ AUTH_ROBINHOOD_HTML = '''
                 
             } catch (error) {
                 statusBox.className = 'status status-error';
-                statusBox.innerHTML = '❌ <strong>Failed:</strong> ' + error.message + '<br><br>Make sure you approved on your phone.';
+                statusBox.innerHTML = `
+                    ❌ <strong>Failed:</strong> ${error.message}<br><br>
+                    <strong>Tips:</strong><br>
+                    • Make sure you tapped "Yes" on your phone<br>
+                    • Try opening the Robinhood app first, then click Try Again<br>
+                    • Check if you have notifications enabled for Robinhood
+                `;
                 
                 btn.disabled = false;
                 btn.innerHTML = '🔄 Try Again';
@@ -956,6 +1009,87 @@ AUTH_ROBINHOOD_HTML = '''
                 }
             } catch (e) {
                 console.error('Status check failed:', e);
+            }
+        }
+        
+        // Start SMS-based authentication
+        async function startAuthSMS() {
+            const btn = document.getElementById('smsBtn');
+            const statusBox = document.getElementById('statusBox');
+            const instructions = document.getElementById('instructions');
+            const smsForm = document.getElementById('smsForm');
+            
+            btn.disabled = true;
+            btn.innerHTML = 'Sending SMS...';
+            
+            statusBox.className = 'status status-waiting';
+            statusBox.innerHTML = '📱 Requesting SMS code...';
+            statusBox.classList.remove('hidden');
+            
+            try {
+                const response = await fetch('/api/auth-robinhood-sms', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+                
+                const data = await response.json();
+                
+                if (data.needs_code) {
+                    statusBox.innerHTML = '📱 <strong>SMS sent!</strong><br>Enter the code below:';
+                    instructions.classList.add('hidden');
+                    document.getElementById('buttons').classList.add('hidden');
+                    smsForm.classList.remove('hidden');
+                    document.getElementById('smsCode').focus();
+                } else if (data.success) {
+                    statusBox.className = 'status status-success';
+                    statusBox.innerHTML = '✅ <strong>Connected!</strong><br>Redirecting...';
+                    setTimeout(() => window.location.href = '/?skip_strategy=1', 2000);
+                } else {
+                    throw new Error(data.error || 'Failed to send SMS');
+                }
+            } catch (error) {
+                statusBox.className = 'status status-error';
+                statusBox.innerHTML = '❌ ' + error.message;
+                btn.disabled = false;
+                btn.innerHTML = '📱 Use SMS Code Instead';
+            }
+        }
+        
+        // Submit SMS code
+        async function submitSMSCode() {
+            const code = document.getElementById('smsCode').value.trim();
+            const statusBox = document.getElementById('statusBox');
+            
+            if (code.length !== 6) {
+                statusBox.className = 'status status-error';
+                statusBox.innerHTML = '❌ Please enter a 6-digit code';
+                return;
+            }
+            
+            statusBox.className = 'status status-waiting';
+            statusBox.innerHTML = '🔐 Verifying code...';
+            
+            try {
+                const response = await fetch('/api/auth-robinhood-sms-verify', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ code: code })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    statusBox.className = 'status status-success';
+                    statusBox.innerHTML = '✅ <strong>Connected!</strong><br>Redirecting...';
+                    setTimeout(() => window.location.href = '/?skip_strategy=1', 2000);
+                } else {
+                    throw new Error(data.error || 'Invalid code');
+                }
+            } catch (error) {
+                statusBox.className = 'status status-error';
+                statusBox.innerHTML = '❌ ' + error.message + '<br>Try again or request a new code.';
+                document.getElementById('smsCode').value = '';
+                document.getElementById('smsCode').focus();
             }
         }
         
@@ -4892,6 +5026,155 @@ def api_auth_robinhood():
         return jsonify({
             'success': False,
             'error': error_msg
+        }), 500
+
+
+# Store pending SMS challenge info
+_sms_challenge = {}
+
+@app.route('/api/auth-robinhood-sms', methods=['POST'])
+@require_auth
+def api_auth_robinhood_sms():
+    """
+    API endpoint to trigger SMS-based Robinhood authentication.
+    """
+    global _sms_challenge
+    
+    username = os.getenv('ROBINHOOD_USERNAME')
+    password = os.getenv('ROBINHOOD_PASSWORD')
+    
+    if not username or not password:
+        return jsonify({
+            'success': False,
+            'error': 'ROBINHOOD_USERNAME and ROBINHOOD_PASSWORD environment variables are required'
+        }), 400
+    
+    # Check if already logged in
+    if is_rh_logged_in():
+        return jsonify({
+            'success': True,
+            'message': 'Already logged in to Robinhood'
+        })
+    
+    try:
+        print("=" * 60)
+        print("🔐 ROBINHOOD SMS AUTHENTICATION")
+        print("   Requesting SMS code...")
+        print("=" * 60)
+        
+        # Try login with SMS challenge
+        # robin_stocks will raise an exception with challenge info
+        try:
+            login_result = rh.authentication.login(
+                username,
+                password,
+                store_session=True,
+                expiresIn=86400*30,
+                by_sms=True
+            )
+            
+            # If we get here without exception, we're logged in
+            if login_result:
+                global _rh_logged_in
+                _rh_logged_in = True
+                save_rh_token_to_settings()
+                return jsonify({
+                    'success': True,
+                    'message': 'Successfully authenticated!'
+                })
+                
+        except Exception as e:
+            error_str = str(e)
+            print(f"SMS auth response: {error_str}")
+            
+            # Check if SMS was sent (challenge issued)
+            if 'sms' in error_str.lower() or 'challenge' in error_str.lower():
+                _sms_challenge = {
+                    'username': username,
+                    'password': password,
+                    'timestamp': time.time()
+                }
+                return jsonify({
+                    'success': False,
+                    'needs_code': True,
+                    'message': 'SMS code sent to your phone'
+                })
+            else:
+                raise
+        
+        return jsonify({
+            'success': False,
+            'error': 'Unexpected response from Robinhood'
+        }), 500
+            
+    except Exception as e:
+        error_msg = str(e)
+        print(f"❌ SMS auth failed: {error_msg}")
+        return jsonify({
+            'success': False,
+            'error': error_msg
+        }), 500
+
+
+@app.route('/api/auth-robinhood-sms-verify', methods=['POST'])
+@require_auth
+def api_auth_robinhood_sms_verify():
+    """
+    API endpoint to verify SMS code for Robinhood authentication.
+    """
+    global _rh_logged_in, _sms_challenge
+    
+    data = request.json
+    code = data.get('code', '').strip()
+    
+    if not code or len(code) != 6:
+        return jsonify({
+            'success': False,
+            'error': 'Please enter a valid 6-digit code'
+        }), 400
+    
+    username = os.getenv('ROBINHOOD_USERNAME')
+    password = os.getenv('ROBINHOOD_PASSWORD')
+    
+    if not username or not password:
+        return jsonify({
+            'success': False,
+            'error': 'Missing credentials'
+        }), 400
+    
+    try:
+        print(f"🔐 Verifying SMS code: {code[:2]}****")
+        
+        # Try login with the SMS code
+        login_result = rh.authentication.login(
+            username,
+            password,
+            store_session=True,
+            expiresIn=86400*30,
+            mfa_code=code
+        )
+        
+        if login_result:
+            _rh_logged_in = True
+            _sms_challenge = {}
+            save_rh_token_to_settings()
+            print("✅ SMS verification successful!")
+            return jsonify({
+                'success': True,
+                'message': 'Successfully authenticated with Robinhood!'
+            })
+        else:
+            return jsonify({
+                'success': False,
+                'error': 'Login failed - invalid code?'
+            }), 400
+            
+    except Exception as e:
+        error_msg = str(e)
+        print(f"❌ SMS verify failed: {error_msg}")
+        return jsonify({
+            'success': False,
+            'error': f'Verification failed: {error_msg}'
         }), 500
 
 
