@@ -21,22 +21,43 @@ backlog → plan → done, and keep Status short enough to read in 30 seconds.
 
 ## 1. Status
 
-_Last updated: 2026-11-29 (after Phase 0)_
+_Last updated: 2026-11-29 (paper portfolio, journal, performance)_
 
 | Area | State |
 |---|---|
 | Hosting | Render blueprint merged (PR #4). Deploy steps in Action.md A3. |
 | Repos | SwingTrader merged into Trading-Bot with full history (branch `claude/eager-hamilton-xmobjb`). SwingTrader can be deleted once the PR is merged. |
 | Runs? | ✅ App starts; `/`, `/login`, `/setup`, `/api/status`, `/manifest.json` respond (smoke-tested 2026-11-29). |
-| Live trading | ❌ Off on purpose (paper mode, shown by the PAPER badge). Order calls are commented out in `run_trading_bot`. |
+| Live trading | ❌ Off on purpose. PAPER mode now trades a simulated portfolio (cash + positions in SQLite) so results are meaningful. |
 | Strategy proven? | ❌ Not yet. A backtester now exists (`python -m tradingbot.backtest`); run it on real history before going live. |
-| Tests | ✅ 42 pytest tests (market clock, risk, engine, backtest, app security); CI on every PR. |
+| Tests | ✅ 55 pytest tests, including one end-to-end run of the bot loop against a fake Robinhood; CI on every PR. |
 | Code shape | Trading logic moved into the `tradingbot/` package; the dashboard file is still large (mostly HTML strings). |
 | Biggest risks | Unproven strategy; Robinhood API is unofficial and can change. All P0 safety items in §4.1 are done. |
 
 ---
 
 ## 2. Activity log
+
+### 2026-11-29 (night): paper portfolio, trade journal, performance page
+- **Fixed a paper-mode flaw:** paper trades never changed the real holdings the bot read, so it
+  logged the same BUY on every check while a stock stayed below its band, and never sold. The bot now
+  trades a simulated portfolio (`tradingbot/paper.py`): starting cash = your real cash at first run
+  (or `paper_starting_cash`), positions with average cost, realized P/L on each sell. The daily loss
+  limit watches paper equity; the PDT guard still uses the real account's equity.
+- `tradingbot/storage.py`: SQLite (`bot_data.sqlite3` next to the settings, so on the Render disk)
+  for trades with reasons, equity snapshots (at most one a minute), recent prices, paper state.
+- SMA warm-up after restarts from saved prices (only if under 20 minutes old).
+- `tradingbot/performance.py`: return, realized P/L, win rate, average win/loss, max drawdown,
+  daily P/L, per-stock results. The backtester now uses the same drawdown math.
+- New pages as real Jinja templates (start of Phase 2): `/journal` (filters, CSV export with
+  formula injection guarded) and `/performance` (tiles, SVG equity curve spaced by trading time,
+  daily P/L bars, per-stock table, paper reset). Dashboard: Paper Portfolio card, Journal and
+  Performance buttons; signal hints follow paper positions.
+- Fixed: the dashboard waited for a Robinhood refresh before showing any status; it now shows local
+  status immediately. Flask's template folder is pinned to the app's folder.
+- 55 tests (13 new), including one run of the real bot loop against a fake Robinhood:
+  buy on a dip → sell on a jump → journal, P/L, equity snapshot, saved prices.
+- Checked in a headless browser at desktop and phone widths: no page errors, no sideways scrolling.
 
 ### 2026-11-29 (evening): Phase 0 safety fixes + first backlog items
 New `tradingbot/` package (tested without Flask):
@@ -184,10 +205,10 @@ only.
 |---|---|---|---|
 | **0. Safety fixes** ✅ | P0 items in §4.1 inside the current file | M | Safe to leave running in the cloud |
 | **1. Skeleton + config** | Create `tradingbot/`, `create_app()`, move config/settings loading, `data/` folder, `.env.example` | M | New entry point `run.py`; old file becomes a shim |
-| **2. Templates out** | Move every `*_HTML` string to `templates/`, shared `base.html`, CSS/JS to `static/`; fold in the 3 Jan preview pages | M | Same pages, ~50% less Python |
+| **2. Templates out** ◐ (journal + performance are real templates) | Move every `*_HTML` string to `templates/`, shared `base.html`, CSS/JS to `static/`; fold in the 3 Jan preview pages | M | Same pages, ~50% less Python |
 | **3. Broker seam** | `Broker` interface; move all `rh.*` calls into `broker/robinhood.py`; add `PaperBroker` | L | Paper trading mode that actually simulates fills |
 | **4. Strategy + engine** ◐ (strategy, clock, risk, engine moved) | Split strategy, presets, regime detection, loop, market clock, risk | L | Unit tests for the trading brain |
-| **5. Storage** | SQLite for trades/equity/signals; history survives restarts | M | Real P/L charts, trade journal |
+| **5. Storage** ✅ (`tradingbot/storage.py`) | SQLite for trades/equity/signals; history survives restarts | M | Real P/L charts, trade journal |
 | **6. Backtester** ◐ (CLI done, page not yet) | Replay historical bars through strategy + PaperBroker; metrics page | L | Answers "does this strategy make money?" |
 | **7. Live trading gate** | Live orders behind explicit opt-in + risk limits + kill switch | M | Real trading, safely |
 
@@ -226,10 +247,10 @@ Phases 0–2 are mechanical and low-risk. Phases 3–6 are where the project gai
 |---|---|---|---|---|
 | T1 | ◐ | L | **Partly done 2026-11-29** (CLI backtester done; Sharpe and walk-forward not yet.) **Backtester** (Phase 6): replay historical bars, report return, max drawdown, win rate, Sharpe, trades/day vs. buy-and-hold SPY. | Nothing currently shows the strategy works. This is the single most important feature. |
 | T2 | ✅ | M | **Done 2026-11-29:** **Pattern Day Trader guard.** Count day trades over rolling 5 sessions; block the 4th if equity < $25k. | A 6-minute mean-reversion strategy will trip PDT almost immediately and can restrict the account for 90 days. |
-| T3 | 🟠 | M | **Real paper trading** via `PaperBroker`: simulated cash, positions, fills, slippage. | Today "paper" just means "logged a line". You can't see what P/L would have been. |
+| T3 | ✅ | M | **Done 2026-11-29:** paper portfolio (`tradingbot/paper.py`) with simulated cash/positions saved in SQLite; the bot trades it in PAPER mode. **Real paper trading** via `PaperBroker`: simulated cash, positions, fills, slippage. | Today "paper" just means "logged a line". You can't see what P/L would have been. |
 | T4 | ✅ | S | **Done 2026-11-29:** **Percentage-based limit offsets** instead of a fixed ±$0.10. | $0.10 is 0.01% on QQQ but 1%+ on a $10 stock. |
 | T5 | ✅ | M | **Done 2026-11-29:** **Stop-loss and take-profit per position** (fixed %, ATR-based, or trailing). | No exit except "price went above SMA". A falling stock is held indefinitely. |
-| T6 | 🟠 | M | **Persist price history** (or warm up from Robinhood historicals on start). | SMA history lives in memory, so every restart means ~6 minutes of `WAIT`. |
+| T6 | ✅ | M | **Done 2026-11-29:** recent prices saved; SMA warms up from them after a restart if under 20 minutes old. **Persist price history** (or warm up from Robinhood historicals on start). | SMA history lives in memory, so every restart means ~6 minutes of `WAIT`. |
 | T7 | 🟠 | M | **Order lifecycle tracking**: pending → filled/partial/cancelled; cancel stale limits at close. | Needed for live trading; currently fire-and-forget. |
 | T8 | 🟠 | M | **Real swing mode.** Daily bars, multi-day holds, signals once per day near close. Pick: rename the project or add the mode. | The repo was called SwingTrader but trades on 6-minute windows. Swing timeframes also avoid PDT. |
 | T9 | 🟡 | M | **Strategy plug-ins**: RSI reversion, MACD trend, Bollinger bands, dual-SMA crossover, DCA. Same interface, selectable per preset. | Presets today only tune one strategy's knobs. |
@@ -243,8 +264,8 @@ Phases 0–2 are mechanical and low-risk. Phases 3–6 are where the project gai
 
 | # | Pri | Effort | Page / feature | What it shows |
 |---|---|---|---|---|
-| P1 | 🟠 | M | **Trade journal** | Every trade with entry/exit, P/L, holding time, *why* (signal values at that moment). Filter and CSV export. |
-| P2 | 🟠 | M | **Performance page** | Equity curve, daily P/L calendar heatmap, drawdown chart, bot vs. SPY benchmark. |
+| P1 | ✅ | M | **Done 2026-11-29:** `/journal` with filters, reasons, P/L, CSV export (formula-safe). Holding time not shown yet. **Trade journal** | Every trade with entry/exit, P/L, holding time, *why* (signal values at that moment). Filter and CSV export. |
+| P2 | ◐ | M | **Partly done 2026-11-29** (equity curve, daily P/L bars, win rate, drawdown, per-stock table; no SPY benchmark or calendar heatmap yet.) **Performance page** | Equity curve, daily P/L calendar heatmap, drawdown chart, bot vs. SPY benchmark. |
 | P3 | 🟠 | L | **Backtest lab** | Pick symbols, dates, strategy, preset → run → charts + metrics; "apply these settings" button. |
 | P4 | 🟠 | M | **Per-symbol detail** | Price chart with SMA band, buy/sell markers, current signal and distance to trigger. |
 | P5 | ◐ | S | **Partly done 2026-11-29** (`/healthz`, market status line and last-check time on the dashboard; no token-expiry view yet.) **Health / status page** | Robinhood session age and expiry, last loop tick, last error, market open/closed, next open. Doubles as an uptime-monitor endpoint (`/healthz`). |
@@ -259,7 +280,7 @@ Phases 0–2 are mechanical and low-risk. Phases 3–6 are where the project gai
 
 | # | Pri | Effort | Idea |
 |---|---|---|---|
-| U1 | 🟠 | M | **One shared layout** (`base.html`): nav bar, theme, footer. Pages currently each carry their own copy-pasted CSS. |
+| U1 | ◐ | M | **Partly done 2026-11-29** (new pages share `templates/_header.html` + `static/app.css`; older pages still inline.) **One shared layout** (`base.html`): nav bar, theme, footer. Pages currently each carry their own copy-pasted CSS. |
 | U2 | ✅ | S | **Done 2026-11-29:** **Always-visible mode badge**: `PAPER` (blue) / `LIVE` (red) / `STOPPED` (grey) in the header. The single most important thing to know at a glance. |
 | U3 | ◐ | S | **Partly done 2026-11-29** (Confirmation on kill switch and resume; not yet on presets.) **Confirmations for risky actions**: start live, apply preset, kill switch. Show a diff of what changes. |
 | U4 | ✅ | S | **Done 2026-11-29:** **Explain the signal**: "BUY triggers if QQQ < $481.20 (−0.4% from SMA)". Today ratios like `0.9987` mean little to most users. |
@@ -321,8 +342,8 @@ own risk" disclaimers.
 
 Open questions for the owner. The full checklist is in [Action.md](Action.md).
 
-1. Run a backtest on real Robinhood history (Action.md A10) and share the numbers. That decides
-   whether the strategy is worth keeping, tuning, or replacing (T8/T9).
+1. Backtest on real Robinhood history (Action.md A10), and let the paper portfolio run for a week.
+   Those two numbers decide whether the strategy is worth keeping, tuning, or replacing (T8/T9).
 2. Project direction: personal tool only (the repo description suggests so) or for others (§4.5)?
-3. Next batch: proposed **P1 trade journal + P2 performance page** on top of SQLite (Phase 5),
-   then templates (Phase 2). OK, or something else first?
+3. Proposed next: **P6 notifications** (trade/halt/daily summary), then **Phase 2** (move the
+   remaining pages to templates), then **T9 strategy plug-ins**. OK, or something else first?

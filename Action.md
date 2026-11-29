@@ -81,6 +81,14 @@ items to the archive at the bottom.
       `/var/data/.bot_secrets.json` on the disk and move there automatically on first start.
 - [ ] Open the dashboard once and check that the market line shows the correct status in Eastern time.
 
+### A13 🟡 Let the paper portfolio run, then check the Performance page
+- [ ] After merging, start the bot (or let `AUTO_START_BOT` do it on Render). The paper portfolio
+      starts with your real cash balance. To pick an amount, set `"paper_starting_cash": 10000` in
+      `bot_settings.json` first, or use **Reset paper portfolio** on the Performance page.
+- [ ] After a week, look at `/performance` and `/journal`. Together with the backtest (A10), that
+      shows whether the strategy is worth keeping.
+- **Note:** trades logged before this update were never real positions, so the journal starts fresh.
+
 ---
 
 ## Archive (done)

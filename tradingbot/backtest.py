@@ -23,6 +23,7 @@ import json
 from collections import defaultdict
 
 from .engine import decide
+from .performance import max_drawdown
 from .market_clock import ET
 from .risk import DailyLossGuard
 from .strategy import TradingStrategy
@@ -108,10 +109,7 @@ def run_backtest(bars, settings=None, starting_cash=10_000.0):
         equity_curve.append((ts, equity()))
 
     final = equity()
-    peak, max_dd = starting_cash, 0.0
-    for _, value in equity_curve:
-        peak = max(peak, value)
-        max_dd = max(max_dd, 1 - value / peak if peak else 0)
+    max_dd = max_drawdown([starting_cash] + [value for _, value in equity_curve])
 
     closed = [t for t in trades if t['side'] == 'SELL']
     wins = [t for t in closed if t['pnl'] > 0]

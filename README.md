@@ -108,6 +108,9 @@ Trading-Bot/
 │   ├── risk.py                #   limit prices, stop-loss/take-profit, PDT guard, daily loss limit
 │   ├── engine.py              #   signal + account → order decision (shared with backtests)
 │   ├── backtest.py            #   replay history: python -m tradingbot.backtest
+│   ├── paper.py               #   simulated cash and positions for PAPER mode
+│   ├── storage.py             #   SQLite: trades, equity snapshots, recent prices
+│   ├── performance.py         #   return, win rate, drawdown, daily P/L
 │   ├── secret_store.py        #   tokens/password hash in .bot_secrets.json
 │   └── web_security.py        #   login rate limit, cross-site request check
 ├── tests/                     # pytest suite (python -m pytest)
@@ -120,6 +123,8 @@ Trading-Bot/
 ├── .env                       # Credentials (auto-created, never committed)
 ├── bot_settings.json          # User settings (auto-created, no secrets)
 ├── .bot_secrets.json          # Robinhood token, password hash, session key (auto-created, never committed)
+├── bot_data.sqlite3           # Trade journal, equity history, paper portfolio (auto-created)
+├── templates/ + static/       # Journal and Performance pages (Jinja templates + shared CSS)
 ├── Claude.md                  # Project status, roadmap and ideas backlog
 ├── Action.md                  # Open decisions / actions for the owner
 └── README.md                  # This file
@@ -175,6 +180,8 @@ The dashboard listens on this computer only. To open it from your phone on the s
 | Page | URL | Description |
 | ---- | --- | ----------- |
 | Dashboard | `/` | Main portfolio view with controls |
+| Journal | `/journal` | Every bot trade with the reason, P/L and CSV export |
+| Performance | `/performance` | Equity curve, daily P/L, win rate, drawdown, per-stock results |
 | Strategy Select | `/select-strategy` | Choose trading strategy |
 | Settings | `/settings` | Configure stocks and parameters |
 | Setup | `/setup` | Credential configuration |
@@ -264,7 +271,12 @@ With `trading_buffer = 0.02` (2%):
 
 ### Paper Trading Mode (Default)
 
-**The bot runs in paper trading mode.** Trades are logged but not executed.
+**The bot runs in paper trading mode.** Trades are simulated against a **paper portfolio**: simulated
+cash and positions saved in `bot_data.sqlite3`. A paper buy really "owns" the shares afterwards, so
+stop-losses, sells and P/L behave as they would with real orders. The paper portfolio starts with
+your real cash balance the first time the bot runs (or `paper_starting_cash` from
+`bot_settings.json`), and can be reset from the Performance page. Your real Robinhood holdings are
+shown on the dashboard but never traded.
 
 Before even considering live trading, backtest the strategy on real history:
 
@@ -359,6 +371,10 @@ python Trading_Bot_Dashboard.py
 | `/api/bot/halt` | POST | Kill switch: stop and stay stopped until resumed |
 | `/api/bot/resume` | POST | Clear a halt |
 | `/healthz` | GET | Health check (no login, no account data) |
+| `/api/journal` | GET | Trades (filters: `symbol`, `side`, `limit`) |
+| `/api/journal.csv` | GET | Trades as CSV |
+| `/api/performance` | GET | Stats and equity curve (`days` filter) |
+| `/api/paper/reset` | POST | Reset the paper portfolio (bot must be stopped) |
 | `/api/refresh` | GET | Refresh data from Robinhood |
 | `/api/setup/credentials` | POST | Save Robinhood credentials |
 | `/api/shutdown` | POST | Shut down the server (local mode only) |

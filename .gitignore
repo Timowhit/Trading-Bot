@@ -33,6 +33,9 @@ ENV/
 *.pickle
 
 # Trading logs and data
+bot_data.sqlite3*
+*.sqlite3-wal
+*.sqlite3-shm
 *.csv
 *.log
 trading_data/

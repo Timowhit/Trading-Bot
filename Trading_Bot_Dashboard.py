@@ -71,7 +71,7 @@ import webbrowser              # For auto-opening dashboard in browser
 import pickle                  # For serializing Robinhood session tokens
 import base64                  # For encoding tokens as strings
 
-from flask import Flask, render_template_string, jsonify, request, redirect, session  # Web framework
+from flask import Flask, render_template, render_template_string, jsonify, request, redirect, session, Response  # Web framework
 import robin_stocks.robinhood as rh   # Robinhood API wrapper
 from dotenv import load_dotenv        # Loads .env file into environment variables
 import hmac                           # For constant-time password comparison
@@ -86,6 +86,9 @@ from tradingbot.engine import decide
 from tradingbot.risk import PDTGuard, DailyLossGuard
 from tradingbot.secret_store import SecretStore, SECRET_KEYS
 from tradingbot.web_security import LoginRateLimiter, same_origin
+from tradingbot.storage import Store
+from tradingbot.paper import PaperPortfolio, InsufficientFunds
+from tradingbot.performance import summarize
 
 # Load environment variables from .env file
 # This reads ROBINHOOD_USERNAME and ROBINHOOD_PASSWORD from .env
@@ -93,7 +96,8 @@ load_dotenv(interpolate=False)  # values are read literally (passwords may conta
 
 # Initialize Flask web application
 # Flask handles all the web routes and serves the dashboard
-app = Flask(__name__)
+# root_path pins templates/ and static/ to this file's folder, however the app is launched
+app = Flask(__name__, root_path=os.path.dirname(os.path.abspath(__file__)))
 
 # Cloud mode is on whenever the host sets PORT (Render, Railway, ...)
 IS_CLOUD = os.getenv('PORT') is not None
@@ -140,6 +144,14 @@ def _load_secret_key():
 
 # Stable across restarts, so logins survive redeploys
 app.secret_key = _load_secret_key()
+
+# Trade journal, equity history, recent prices and the paper portfolio (SQLite, next to settings)
+STORE = Store.next_to(SETTINGS_FILE)
+PAPER = PaperPortfolio(STORE)
+paper_lock = threading.Lock()
+
+# Live order calls are commented out in run_trading_bot, so every trade is simulated
+TRADING_MODE = 'PAPER'
 
 # Failed-login limiter for the dashboard password
 login_limiter = LoginRateLimiter(max_failures=5, window_seconds=15 * 60)
@@ -2708,6 +2720,7 @@ def load_settings():
         'max_daily_loss_pct': 0.05,    # Halt trading if equity drops 5% in a day (0 = off)
         'pdt_guard': True,             # Block the 4th day trade in 5 days on accounts under $25k
         'extra_market_holidays': [],   # Extra 'YYYY-MM-DD' dates the market is closed
+        'paper_starting_cash': None,   # Paper portfolio start (None = your real cash at first run)
     }
     
     # Try to load saved settings from JSON file (overrides defaults)
@@ -2924,16 +2937,26 @@ def run_trading_bot():
         # ----------------------------------------------------------------
         strategy = TradingStrategy(stocks, sma_window, trading_buffer)
         iteration = 0
-        
+
+        # Warm up the SMA from prices saved before a restart (only if they're recent,
+        # so an old session's prices don't mix into today's average)
+        startup = MarketClock.now()
+        STORE.prune_prices(startup - dt.timedelta(days=7))
+        for stock in stocks:
+            recent = STORE.recent_prices(stock, sma_window * 2, max_age_minutes=20, now=startup)
+            if recent:
+                strategy.seed_history(stock, recent)
+                print(f"  {stock}: warmed up with {len(recent)} saved prices")
+
         # ----------------------------------------------------------------
         # STEP 4: Main trading loop
         # ----------------------------------------------------------------
         while not stop_bot_event.is_set():
-            
+
             market = clock.status()
             with state_lock:
                 bot_state['market'] = market
-            
+
             if not market['open']:
                 print(f"Market closed ({market['reason']}). Next open: {market.get('next_open_label')}")
                 # Check for stop signal every 10 seconds, re-check the clock each minute
@@ -2942,12 +2965,12 @@ def run_trading_bot():
                         break
                     time.sleep(10)
                 continue
-            
+
             iteration += 1
             now_et = MarketClock.now()
             today = now_et.date()
             print(f"\n--- Iteration {iteration} at {now_et.strftime('%H:%M:%S')} ET ---")
-            
+
             try:
                 # --------------------------------------------------------
                 # Get account information from Robinhood
@@ -2955,47 +2978,63 @@ def run_trading_bot():
                 profile = rh.account.build_user_profile()
                 cash = float(profile.get('cash', 0))
                 equity = float(profile.get('equity', 0))
-                
+
                 prices_list = rh.stocks.get_latest_price(stocks)
-                
+                price_dict = {}
+                for i, stock in enumerate(stocks):
+                    try:
+                        price_dict[stock] = float(prices_list[i]) if prices_list[i] else 0.0
+                    except (TypeError, ValueError, IndexError):
+                        price_dict[stock] = 0.0
+
                 rh_holdings = rh.account.build_holdings()
                 holdings = {}
-                bought_prices = {}
                 for stock in stocks:
                     try:
                         holdings[stock] = float(rh_holdings[stock]['quantity'])
-                        bought_prices[stock] = float(rh_holdings[stock]['average_buy_price'])
                     except (KeyError, TypeError, ValueError):
                         holdings[stock] = 0
-                        bought_prices[stock] = 0
-                
-                print(f"Cash: ${cash:,.2f} | Equity: ${equity:,.2f}")
-                print(f"Holdings: {holdings}")
-                
+
+                print(f"Account cash: ${cash:,.2f} | Account equity: ${equity:,.2f}")
+
                 # --------------------------------------------------------
-                # Daily loss limit: halt for good (until resumed) if hit
+                # Paper portfolio: the bot trades against simulated cash and
+                # positions, so a paper BUY really "owns" the shares afterwards
                 # --------------------------------------------------------
-                tripped, loss_message = loss_guard.check(equity, today)
+                with paper_lock:
+                    if not PAPER.initialized:
+                        starting = float(settings.get('paper_starting_cash') or cash or 10_000)
+                        PAPER.start(starting, now_et)
+                        print(f"🧪 Paper portfolio started with ${starting:,.2f}")
+                    paper_equity = PAPER.equity(price_dict)
+                print(f"Paper cash: ${PAPER.cash:,.2f} | Paper equity: ${paper_equity:,.2f}")
+
+                # --------------------------------------------------------
+                # Daily loss limit (on the portfolio the bot is trading):
+                # halt for good (until resumed) if hit
+                # --------------------------------------------------------
+                tripped, loss_message = loss_guard.check(paper_equity, today)
                 if tripped:
                     halt_trading(loss_message)
                     break
-                
+
                 # --------------------------------------------------------
                 # Process each stock
                 # --------------------------------------------------------
                 signals_dict = {}
                 sma_dict = {}
                 ratios_dict = {}
-                price_dict = {}
                 triggers_dict = {}
                 decisions_dict = {}
-                
-                for i, stock in enumerate(stocks):
+
+                for stock in stocks:
                     try:
-                        price = float(prices_list[i]) if prices_list[i] else 0
-                        price_dict[stock] = price
+                        price = price_dict[stock]
                         print(f"\n{stock}: ${price:.2f}")
-                        
+                        if price <= 0:
+                            continue
+                        STORE.record_price(now_et, stock, price)
+
                         signal = strategy.get_trade_signal(stock, price)
                         status = strategy.get_status(stock)
                         signals_dict[stock] = signal
@@ -3006,26 +3045,39 @@ def run_trading_bot():
                                                 'prices_collected': status['prices_collected'],
                                                 'needed': sma_window}
                         print(f"  Signal: {signal}")
-                        
-                        decision = decide(signal, price, holdings[stock], bought_prices[stock], cash, settings,
+
+                        with paper_lock:
+                            held = PAPER.shares(stock)
+                            avg_cost = PAPER.avg_cost(stock)
+                            paper_cash = PAPER.cash
+                        decision = decide(signal, price, held, avg_cost, paper_cash, settings,
                                           allow_buy=stopped_out.get(stock) != today)
-                        
+
                         # PDT guard: don't let a same-day sell flag the account
+                        # (judged on the real account's equity, as Robinhood would)
                         if decision.action == 'SELL':
                             allowed, pdt_message = pdt_guard.sell_allowed(stock, equity, today)
                             if not allowed:
                                 print(f"  ⚠️ {pdt_message}")
                                 decision.action, decision.reason = None, pdt_message
-                        
+
                         decisions_dict[stock] = decision.reason
-                        
+
                         if decision.action == 'BUY':
+                            try:
+                                with paper_lock:
+                                    PAPER.buy(stock, decision.shares, decision.limit)
+                            except InsufficientFunds as e:
+                                print(f"  Skipped buy: {e}")
+                                decisions_dict[stock] = 'Not enough paper cash'
+                                continue
                             print(f"🟢 BUY: {stock} - {decision.shares} shares @ ${decision.limit} ({decision.reason})")
                             add_trade_log(stock, 'BUY', decision.shares, decision.limit)
+                            STORE.record_trade(now_et, stock, 'BUY', decision.shares, decision.limit,
+                                               decision.reason, TRADING_MODE)
                             pdt_guard.record_buy(stock, today)
                             _save_pdt_state(pdt_guard)
-                            cash -= decision.shares * decision.limit
-                            
+
                             # ============================================
                             # LIVE TRADING IS DISABLED (paper mode).
                             # Before enabling, backtest the strategy
@@ -3037,15 +3089,20 @@ def run_trading_bot():
                             #     limitPrice=decision.limit,
                             #     timeInForce='gfd'
                             # )
-                        
+
                         elif decision.action == 'SELL':
-                            print(f"🔴 SELL: {stock} - {decision.shares} shares @ ${decision.limit} ({decision.reason})")
+                            with paper_lock:
+                                pnl, sold_avg = PAPER.sell(stock, decision.shares, decision.limit)
+                            print(f"🔴 SELL: {stock} - {decision.shares} shares @ ${decision.limit} "
+                                  f"({decision.reason}) P/L ${pnl:+,.2f}")
                             add_trade_log(stock, 'SELL', decision.shares, decision.limit)
+                            STORE.record_trade(now_et, stock, 'SELL', decision.shares, decision.limit,
+                                               decision.reason, TRADING_MODE, pnl=pnl, avg_cost=sold_avg)
                             pdt_guard.record_sell(stock, today)
                             _save_pdt_state(pdt_guard)
                             if decision.reason.startswith('Stop-loss'):
                                 stopped_out[stock] = today
-                            
+
                             # LIVE TRADING IS DISABLED (paper mode).
                             # rh.orders.order_sell_limit(
                             #     symbol=stock,
@@ -3053,19 +3110,24 @@ def run_trading_bot():
                             #     limitPrice=decision.limit,
                             #     timeInForce='gfd'
                             # )
-                        
-                        elif holdings[stock] > 0:
-                            print(f"  Holding {holdings[stock]} shares")
-                        
+
+                        elif held > 0:
+                            print(f"  Holding {held} paper shares")
+
                         print(f"  SMA: ${status['sma']:.2f}, Ratio: {status['price_sma_ratio']:.4f}")
-                    
+
                     except Exception as e:
                         print(f"Error processing {stock}: {e}")
                         continue
-                
+
                 # --------------------------------------------------------
-                # Update dashboard with latest data
+                # Save an equity snapshot (at most one a minute) and
+                # update the dashboard
                 # --------------------------------------------------------
+                with paper_lock:
+                    paper_summary = PAPER.summary(price_dict)
+                STORE.record_equity(now_et, paper_summary['equity'], paper_summary['cash'], TRADING_MODE)
+
                 update_bot_state(
                     holdings=holdings,
                     prices=price_dict,
@@ -3078,10 +3140,11 @@ def run_trading_bot():
                 with state_lock:
                     bot_state['triggers'] = triggers_dict
                     bot_state['decisions'] = decisions_dict
+                    bot_state['paper'] = paper_summary
                     bot_state['pdt'] = {'day_trades_in_window': pdt_guard.day_trades_in_window(today),
                                         'limit': 3, 'applies': pdt_guard.enabled and equity < 25_000}
                     bot_state['last_tick'] = now_et.isoformat(timespec='seconds')
-                
+
                 strategy.increment_runtime()
             
             except Exception as e:
@@ -3202,6 +3265,8 @@ DASHBOARD_HTML = '''
                        padding: 14px 18px; border-radius: 12px; margin-bottom: 20px; }
         .halt-banner strong { color: #ffb74d; }
         .halt-banner .btn { margin-left: 12px; padding: 6px 14px; }
+        .btn-nav { background: #2d2d44; color: #e0e0e0; text-decoration: none; display: inline-block; }
+        .btn-nav:hover { background: #3d3d5c; transform: translateY(-2px); }
         .btn-kill { background: #3a1010; color: #ff8a80; border: 1px solid #ff5252; }
         .btn-kill:hover { background: #ff5252; color: #fff; }
         .btn-resume { background: #ff9100; color: #000; }
@@ -3322,6 +3387,8 @@ DASHBOARD_HTML = '''
                 <button id="stopBtn" class="btn btn-stop" onclick="stopBot()" disabled>■ Stop</button>
                 <button class="btn btn-refresh" onclick="refreshData()">↻ Refresh</button>
                 <button id="killBtn" class="btn btn-kill" onclick="killSwitch()" title="Stop the bot and keep it stopped, even after restarts, until you resume">⛔ Kill switch</button>
+                <a href="/journal" class="btn btn-nav" title="Every trade with the reason it was made">📒 Journal</a>
+                <a href="/performance" class="btn btn-nav" title="Equity curve, win rate, daily P/L">📈 Performance</a>
                 <a href="/settings" class="btn btn-settings">⚙ Settings</a>
                 <button class="btn btn-logout" onclick="logout()" title="Logout">🚪</button>
             </div>
@@ -3356,6 +3423,11 @@ DASHBOARD_HTML = '''
                 <h2>📊 Positions</h2>
                 <div class="big-number" id="positionCount">0</div>
                 <div class="sub-text">Active Holdings</div>
+            </div>
+            <div class="card">
+                <h2>🧪 Paper Portfolio</h2>
+                <div class="big-number" id="paperEquity">–</div>
+                <div class="sub-text" id="paperSub">Starts when the bot first runs</div>
             </div>
         </div>
         
@@ -3471,6 +3543,7 @@ DASHBOARD_HTML = '''
             }
             
             updateMarketLine(data);
+            updatePaperCard(data.paper);
             
             // Update summary cards
             document.getElementById('equity').textContent = formatMoney(data.equity);
@@ -3533,6 +3606,24 @@ DASHBOARD_HTML = '''
         }
         
         /**
+         * Simulated portfolio the bot trades in PAPER mode
+         */
+        function updatePaperCard(paper) {
+            const big = document.getElementById('paperEquity');
+            const sub = document.getElementById('paperSub');
+            if (!paper || !paper.initialized) {
+                big.textContent = '–';
+                sub.textContent = 'Starts when the bot first runs';
+                return;
+            }
+            big.textContent = formatMoney(paper.equity);
+            const held = Object.entries(paper.positions || {}).map(([s, p]) => `${s} ×${p.shares}`).join(', ');
+            const ret = (paper.return_pct * 100).toFixed(2) + '%';
+            sub.innerHTML = `<span class="${paper.pnl >= 0 ? 'positive' : 'negative'}">${paper.pnl >= 0 ? '+' : ''}${escapeHtml(ret)}</span>`
+                + ` · cash ${escapeHtml(formatMoney(paper.cash))}` + (held ? ` · ${escapeHtml(held)}` : '');
+        }
+        
+        /**
          * Plain-language explanation of what would trigger the next trade
          */
         function signalHint(data, stock) {
@@ -3542,7 +3633,10 @@ DASHBOARD_HTML = '''
             if (t.prices_collected < t.needed) {
                 return `Collecting prices ${t.prices_collected}/${t.needed}`;
             }
-            const held = ((data.holdings_info || {})[stock] || {}).quantity > 0;
+            // In paper mode the bot's position is the simulated one, not the real account's
+            const held = data.mode === 'PAPER'
+                ? !!((data.paper || {}).positions || {})[stock]
+                : ((data.holdings_info || {})[stock] || {}).quantity > 0;
             let hint = held ? `Sells above ${formatMoney(t.sell_above)}` : `Buys below ${formatMoney(t.buy_below)}`;
             if (reason && !['Holding', 'No signal'].includes(reason)) hint += ' · ' + reason;
             return hint;
@@ -3811,7 +3905,9 @@ DASHBOARD_HTML = '''
             }
         }
         
-        // Initial load when page opens - refresh data from Robinhood
+        // Initial load: show local status (market, badges, paper portfolio) right away,
+        // then refresh account data from Robinhood
+        fetchStatus();
         refreshData();
         
         // Auto-refresh every 30 seconds
@@ -5567,7 +5663,8 @@ def get_status():
     settings = load_settings()
     with state_lock:
         data = dict(bot_state)
-    data['mode'] = 'PAPER'   # Live order calls are disabled in run_trading_bot
+    data['mode'] = TRADING_MODE
+    data['paper'] = paper_summary_now()
     data['market'] = make_market_clock(settings).status()
     data['halted'] = settings.get('trading_halted')
     data['pdt'] = bot_state.get('pdt')
@@ -5698,6 +5795,130 @@ def resume_bot():
     settings.pop('trading_halted', None)
     save_settings(settings)
     return jsonify({'success': True, 'message': 'Halt cleared. You can start the bot again.'})
+
+
+# ============================================================================
+# TRADE JOURNAL, PERFORMANCE AND PAPER PORTFOLIO
+# Pages are real Jinja templates in templates/ (shared styles in static/app.css)
+# ============================================================================
+
+def paper_summary_now():
+    """
+    Paper portfolio valued at live prices while the bot runs; otherwise at the last
+    saved price for each position (so a stopped bot still shows a sensible value).
+    """
+    with paper_lock:
+        if not PAPER.initialized:
+            return {'initialized': False}
+        symbols = list(PAPER.positions)
+    with state_lock:
+        prices = dict(bot_state.get('prices') or {})
+    missing = [s for s in symbols if not prices.get(s)]
+    if missing:
+        prices.update(STORE.last_prices(missing))
+    with paper_lock:
+        return PAPER.summary(prices)
+
+
+@app.route('/journal')
+@require_auth
+def journal_page():
+    """Every trade the bot made, with the reason and realized P/L."""
+    return render_template('journal.html', mode=TRADING_MODE)
+
+
+@app.route('/performance')
+@require_auth
+def performance_page():
+    """Equity curve, daily P/L, win rate, drawdown and per-stock results."""
+    return render_template('performance.html', mode=TRADING_MODE)
+
+
+def _journal_filters():
+    try:
+        limit = max(1, min(int(request.args.get('limit', 500)), 5000))
+    except ValueError:
+        limit = 500
+    side = (request.args.get('side') or '').upper()
+    return {
+        'limit': limit,
+        'symbol': (request.args.get('symbol') or '').strip().upper() or None,
+        'side': side if side in ('BUY', 'SELL') else None,
+    }
+
+
+@app.route('/api/journal')
+@require_auth
+def api_journal():
+    return jsonify({'trades': STORE.trades(**_journal_filters())})
+
+
+def _csv_cell(value):
+    """Neutralize spreadsheet formulas (=, +, -, @) in exported text."""
+    text = '' if value is None else str(value)
+    if text and text[0] in '=+-@' and not text.replace('.', '', 1).lstrip('-').isdigit():
+        return "'" + text
+    return text
+
+
+@app.route('/api/journal.csv')
+@require_auth
+def api_journal_csv():
+    import csv
+    import io
+    out = io.StringIO()
+    writer = csv.writer(out)
+    columns = ['ts', 'symbol', 'side', 'shares', 'price', 'pnl', 'avg_cost', 'reason', 'mode']
+    writer.writerow(columns)
+    for trade in reversed(STORE.trades(**{**_journal_filters(), 'limit': 100_000})):
+        writer.writerow([_csv_cell(trade.get(c)) for c in columns])
+    return Response(out.getvalue(), mimetype='text/csv',
+                    headers={'Content-Disposition': 'attachment; filename=trade_journal.csv'})
+
+
+@app.route('/api/performance')
+@require_auth
+def api_performance():
+    try:
+        days = int(request.args.get('days', 0))
+    except ValueError:
+        days = 0
+    since = MarketClock.now() - dt.timedelta(days=days) if days > 0 else None
+    curve = STORE.equity_curve(TRADING_MODE, since=since)
+    trades = STORE.trades(limit=100_000, mode=TRADING_MODE, since=since)
+    with paper_lock:
+        starting = PAPER.starting_cash if (PAPER.initialized and not since) else None
+    paper = paper_summary_now()
+    stats = summarize(trades, curve, starting_cash=starting)
+    # Keep the chart light: at most ~600 points
+    step = max(1, len(curve) // 600)
+    points = curve[::step]
+    if curve and points[-1] is not curve[-1]:
+        points.append(curve[-1])
+    return jsonify({'mode': TRADING_MODE, 'stats': stats, 'paper': paper,
+                    'equity_curve': [{'ts': r['ts'], 'equity': r['equity']} for r in points]})
+
+
+@app.route('/api/paper/reset', methods=['POST'])
+@require_auth
+def api_paper_reset():
+    """Start the paper portfolio over: clears paper trades and equity history."""
+    with state_lock:
+        if bot_state['running']:
+            return jsonify({'success': False, 'message': 'Stop the bot before resetting the paper portfolio'}), 409
+    data = request.json or {}
+    try:
+        starting = float(data.get('starting_cash') or load_settings().get('paper_starting_cash') or 10_000)
+    except (TypeError, ValueError):
+        return jsonify({'success': False, 'message': 'starting_cash must be a number'}), 400
+    if not 100 <= starting <= 100_000_000:
+        return jsonify({'success': False, 'message': 'starting_cash must be between 100 and 100,000,000'}), 400
+    with paper_lock:
+        PAPER.reset(starting, MarketClock.now())
+    with state_lock:
+        bot_state['trade_log'] = []
+        bot_state.pop('paper', None)
+    return jsonify({'success': True, 'message': f'Paper portfolio reset to ${starting:,.2f}'})
 
 
 @app.route('/healthz')
