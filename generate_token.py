@@ -4,7 +4,7 @@ Robinhood Token Generator
 =========================
 Run this script LOCALLY on your computer to authenticate with Robinhood.
 When prompted, approve the login on your phone.
-Then copy the generated token to Railway.
+Then copy the generated token to your cloud host (e.g. Render).
 
 Usage:
     python generate_token.py
@@ -23,7 +23,7 @@ def main():
     print("=" * 60)
     print()
     print("This script will log you into Robinhood and generate a token")
-    print("that you can use in Railway (no repeated 2FA needed).")
+    print("that you can use on your cloud host (no repeated 2FA needed).")
     print()
     
     # Get credentials
@@ -65,11 +65,11 @@ def main():
                 print()
                 print("📝 NEXT STEPS:")
                 print("1. Copy the token above (the long string of letters/numbers)")
-                print("2. Go to Railway → Your project → Variables")
+                print("2. Go to Render → your service → Environment")
                 print("3. Add a new variable:")
                 print("   Name:  ROBINHOOD_TOKEN")
                 print("   Value: <paste the token>")
-                print("4. Redeploy your Railway app")
+                print("4. Save and redeploy the service")
                 print()
                 print("✅ Done! Your bot will now use this token to login")
                 print("   without needing 2FA approval.")

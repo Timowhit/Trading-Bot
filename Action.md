@@ -22,14 +22,18 @@ items to the archive at the bottom.
 - [ ] Delete `timowhit/swingtrader` on GitHub (Settings → Danger Zone), or archive it if you'd rather keep a read-only copy.
 - **Why:** All of SwingTrader's commits now live in Trading-Bot's history, so nothing is lost.
 
-### A3 🔴 Re-point your Railway deploy (if you use Railway)
-- [ ] In Railway → your service → Settings → Source: switch the repo from SwingTrader to Trading-Bot.
-- [ ] Start command: `python Trading_Bot_Dashboard.py` (the file was renamed from `TradingBot_Cloud.py`).
-- [ ] Check these Variables exist: `ROBINHOOD_USERNAME`, `ROBINHOOD_PASSWORD`, `ROBINHOOD_TOKEN`,
-      **`DASHBOARD_PASSWORD`** (without it the cloud dashboard is open to anyone with the URL),
-      and **`FLASK_SECRET_KEY`** (any long random string; without it you're logged out on every redeploy).
-- **Why:** The deploy will break or keep running stale code when SwingTrader is deleted.
-- **Answer:** Do you deploy to Railway, somewhere else, or only run locally? →
+### A3 🔴 Move hosting from Railway to Render
+- [ ] Merge PR #4 first. `render.yaml` deploys from the `Stock_market` branch.
+- [ ] On your computer: `python generate_token.py` → copy the token.
+- [ ] Render dashboard → **New → Blueprint** → pick `Trading-Bot`. Check the plan and price Render
+      shows before confirming. The blueprint asks for **Starter** (paid) + a 1 GB disk; see
+      README "Cloud Deployment" for why the free plan doesn't suit a trading bot.
+- [ ] Enter `DASHBOARD_PASSWORD`, `ROBINHOOD_USERNAME`, `ROBINHOOD_PASSWORD`, `ROBINHOOD_TOKEN`
+      when Render asks. Copy the values from Railway → Variables if you had them there.
+- [ ] Open the Render URL, log in, and check that the dashboard loads your Robinhood data.
+- [ ] Then delete the Railway project, so two copies of the bot aren't running against one account.
+- **Why:** You chose Render. Railway's deploy also points at SwingTrader, which you're deleting.
+- **Answer:** Starter (paid, always on) or free (sleeps)? →
 
 ### A4 🟠 Approve the roadmap
 - [ ] Approve Phase 0 (safety fixes, Claude.md §4.1 S1–S6) as the next piece of work.

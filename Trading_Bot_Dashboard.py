@@ -101,8 +101,12 @@ ENV_FILE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), '.env')
 # Path to Robinhood's pickle token file
 RH_TOKEN_PATH = os.path.join(os.path.expanduser("~"), ".tokens", "robinhood.pickle")
 
-# Settings file for persistence
-SETTINGS_FILE = 'bot_settings.json'
+# Settings file for persistence. Override with the SETTINGS_FILE env var to keep it
+# on a persistent disk in the cloud (e.g. /var/data/bot_settings.json on Render).
+SETTINGS_FILE = os.getenv('SETTINGS_FILE', 'bot_settings.json')
+_settings_dir = os.path.dirname(SETTINGS_FILE)
+if _settings_dir:
+    os.makedirs(_settings_dir, exist_ok=True)
 
 # Track if we're already logged into Robinhood this session
 _rh_logged_in = False
@@ -131,7 +135,7 @@ def _save_settings_simple(settings):
 def save_rh_token_to_settings():
     """
     Save Robinhood session token to settings file for persistence.
-    This allows the session to survive Railway restarts.
+    This allows the session to survive cloud restarts and redeploys.
     """
     try:
         if os.path.exists(RH_TOKEN_PATH):
@@ -5347,25 +5351,41 @@ def start_bot():
     URL: http://127.0.0.1:5000/api/bot/start (POST only)
     Starts the bot in a background thread if not already running.
     """
+    if not start_bot_thread():
+        return jsonify({'success': False, 'message': 'Bot is already running'})
+    return jsonify({'success': True, 'message': 'Bot started'})
+
+
+def start_bot_thread():
+    """
+    Start the trading bot in a background thread.
+    
+    Returns:
+        bool: False if the bot was already running, True if it was started
+    """
     global bot_thread, stop_bot_event
     
-    # Check if already running
+    # Check-and-set under one lock so two callers can't both start it
     with state_lock:
         if bot_state['running']:
-            return jsonify({'success': False, 'message': 'Bot is already running'})
+            return False
+        bot_state['running'] = True
     
     # Clear any previous stop signal
     stop_bot_event.clear()
     
-    # Mark as running
-    with state_lock:
-        bot_state['running'] = True
-    
     # Start bot in background thread (daemon=True means it dies when main program exits)
     bot_thread = threading.Thread(target=run_trading_bot, daemon=True)
     bot_thread.start()
-    
-    return jsonify({'success': True, 'message': 'Bot started'})
+    return True
+
+
+@app.route('/healthz')
+def healthz():
+    """Health check for hosting platforms and uptime monitors. No auth, no account data."""
+    with state_lock:
+        running = bot_state['running']
+    return jsonify({'status': 'ok', 'bot_running': running})
 
 
 @app.route('/api/bot/stop', methods=['POST'])
@@ -5600,7 +5620,7 @@ def refresh_data():
 # MAIN ENTRY POINT - What runs when you execute this file
 # ============================================================================
 
-# Server port - uses PORT env variable for cloud platforms (Railway, Render, etc.)
+# Server port - uses PORT env variable for cloud platforms (Render, Railway, etc.)
 PORT = int(os.getenv('PORT', 5000))
 
 # Detect if running in cloud (PORT env var is set by cloud platforms)
@@ -5698,6 +5718,11 @@ if __name__ == '__main__':
     if not IS_CLOUD:
         browser_thread = threading.Thread(target=open_browser, daemon=True)
         browser_thread.start()
+    
+    # Optionally start the bot on boot, so restarts and redeploys don't leave it stopped
+    if os.getenv('AUTO_START_BOT', '').lower() in ('1', 'true', 'yes'):
+        print("▶️  AUTO_START_BOT is on - starting trading bot")
+        start_bot_thread()
     
     # Run Flask web server
     # host='0.0.0.0' allows access from other devices on network

@@ -25,6 +25,7 @@ _Last updated: 2026-11-29_
 
 | Area | State |
 |---|---|
+| Hosting | Moving Railway → Render. `render.yaml` blueprint added (Starter plan + disk). Waiting on you (Action.md A3). |
 | Repos | SwingTrader merged into Trading-Bot with full history (branch `claude/eager-hamilton-xmobjb`). SwingTrader can be deleted once the PR is merged. |
 | Runs? | ✅ App starts; `/`, `/login`, `/setup`, `/api/status`, `/manifest.json` respond (smoke-tested 2026-11-29). |
 | Live trading | ❌ Off. Buy/sell calls are commented out (`Trading_Bot_Dashboard.py` ~line 3020 / 3041). It is effectively a paper/signal dashboard. |
@@ -36,6 +37,21 @@ _Last updated: 2026-11-29_
 ---
 
 ## 2. Activity log
+
+### 2026-11-29 (later): switch hosting to Render
+- Added `render.yaml` (Blueprint): Python web service, `python Trading_Bot_Dashboard.py`, Starter plan,
+  1 GB disk at `/var/data`, health check `/healthz`, secrets prompted at creation, auto-generated
+  `FLASK_SECRET_KEY`.
+- New env vars: `SETTINGS_FILE` (puts settings on the disk) and `AUTO_START_BOT` (starts the trading
+  loop on boot; before this, every restart or deploy left the bot stopped until you clicked Start).
+- New `/healthz` endpoint (no auth, no account data). Start logic moved into `start_bot_thread()`,
+  which now does its running check and set under one lock.
+- `generate_token.py`, README, and Action.md A3 now describe Render instead of Railway.
+- Couldn't reach render.com from this container, so the Render facts (free-tier sleeping, disk on paid
+  plans only, `PYTHON_VERSION`, Blueprint fields) come from Claude's own knowledge. Confirm the plan
+  and price in Render's dashboard before creating it.
+- Tested locally: boots with `AUTO_START_BOT`, `/healthz` returns `{"status": "ok"}`, settings
+  directory is created at the `SETTINGS_FILE` path.
 
 ### 2026-11-29 (later): CodeQL fixes on PR #4
 - CodeQL flagged 5 alerts in the merged cloud code. Fixed all of them:
@@ -158,7 +174,7 @@ Phases 0–2 are mechanical and low-risk. Phases 3–6 are where the project gai
 |---|---|---|---|---|
 | S1 | 🔴 | S | **Require a dashboard password in cloud mode.** Refuse to start (or lock to `/setup-password`) when `PORT` is set and no password exists. | `require_auth` currently lets *everything* through when no password is set. A public Railway URL becomes an open portfolio viewer and bot controller. |
 | S2 | 🔴 | S | **Protect `/api/shutdown`** with auth; in cloud mode, disable it. | Anyone who can reach the server can kill it. |
-| S3 | 🔴 | S | **Fix market hours for timezones.** Use `zoneinfo("America/New_York")`, skip weekends. | Uses server local time; Railway runs UTC, so the bot "opens" at 5:30 AM ET. No weekend check exists. |
+| S3 | 🔴 | S | **Fix market hours for timezones.** Use `zoneinfo("America/New_York")`, skip weekends. | Uses server local time; cloud hosts (Render) run UTC, so the bot "opens" at 5:30 AM ET. No weekend check exists. |
 | S4 | 🔴 | S | **Stop storing the Robinhood token in `bot_settings.json`.** Keep it in env var / a gitignored `data/` file, and gitignore `bot_settings.json` (ship `bot_settings.example.json`). | The token grants brokerage access; settings files get committed, copied, and shared. `bot_settings.json` is currently tracked in git. |
 | S0 | ✅ | S | **Done 2026-11-29:** closed the auth bypass in `/api/setup-password` and `/api/skip-password`. | Anyone could reset the password or mark themselves logged in. |
 | S5 | ✅ | S | **Done 2026-11-29: proper password hashing**: `werkzeug.security.generate_password_hash` (salted, slow). Constant-time compare. | Unsalted SHA-256 is crackable in seconds with a GPU. |
@@ -247,12 +263,12 @@ own risk" disclaimers.
 |---|---|
 | "2FA prompts every time / bot logged out overnight" | Token persistence (exists), plus **P5 health page** showing token age and expiry, and **P6** "token expires in 2 days" alert. |
 | "Is the bot actually doing anything?" | **U2 mode badge**, last-tick heartbeat, **P1 journal** with "why" for every decision, "no trades today because…" summary. |
-| "Railway app sleeps / restarts and loses state" | **Phase 5 SQLite** persistence, **T6** history warm-up, `/healthz` for an uptime pinger, stable secret key (S6). |
+| "Cloud app sleeps / restarts and loses state" | **Phase 5 SQLite** persistence, **T6** history warm-up, `/healthz` for an uptime pinger, stable secret key (S6). |
 | "It traded at weird hours" | **S3** timezone fix + **T11** holiday calendar; show "Market: CLOSED · opens Mon 9:30 ET". |
 | "My account got PDT-restricted" | **T2** PDT guard + day-trade counter on the dashboard. |
 | "I don't understand the settings" | **U10** plain-language settings, **U4** signal explanations, presets as the default path. |
 | "I lost money and don't know why" | **P1 journal** + **P2 performance** + **T1 backtest** before going live; **S11** daily loss limit. |
-| "Setup is confusing (.env, tokens, Railway vars)" | **P8 onboarding wizard**, `.env.example`, **M3** one-click deploy, troubleshooting section in README. |
+| "Setup is confusing (.env, tokens, Render env vars)" | **P8 onboarding wizard**, `.env.example`, **M3** one-click deploy, troubleshooting section in README. |
 | "Afraid it'll go rogue with real money" | Paper mode by default, explicit live opt-in, per-trade and per-day caps, kill switch, LIVE badge. |
 | "Windows install pain" | Keep `run_dashboard.bat`; later a PyInstaller `.exe` or Docker image. |
 

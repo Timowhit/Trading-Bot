@@ -1,0 +1,44 @@
+# Render Blueprint: https://render.com/docs/blueprint-spec
+# Deploy: Render dashboard → New → Blueprint → pick this repo.
+#
+# Plan choice:
+#   - "starter" (paid) stays awake and can have a persistent disk. Recommended for a bot
+#     that has to run all trading day.
+#   - "free" sleeps after a period with no web traffic, which stops the trading loop, and
+#     can't attach a disk. To use it, set plan: free and delete the disk block and the
+#     SETTINGS_FILE variable.
+services:
+  - type: web
+    name: trading-bot
+    runtime: python
+    plan: starter
+    branch: Stock_market
+    buildCommand: pip install -r requirements.txt
+    startCommand: python Trading_Bot_Dashboard.py
+    healthCheckPath: /healthz
+    autoDeploy: true
+    disk:
+      name: bot-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      # Keep settings (stocks, strategy, saved Robinhood session) across restarts and deploys
+      - key: SETTINGS_FILE
+        value: /var/data/bot_settings.json
+      # Start the trading loop automatically after every restart/deploy
+      - key: AUTO_START_BOT
+        value: "true"
+      # Stable session key so you stay logged in across deploys
+      - key: FLASK_SECRET_KEY
+        generateValue: true
+      # Secrets: Render asks for these values when you create the Blueprint
+      - key: DASHBOARD_PASSWORD
+        sync: false
+      - key: ROBINHOOD_USERNAME
+        sync: false
+      - key: ROBINHOOD_PASSWORD
+        sync: false
+      - key: ROBINHOOD_TOKEN
+        sync: false
