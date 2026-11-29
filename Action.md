@@ -13,9 +13,9 @@ items to the archive at the bottom.
 ## Open
 
 ### A2 🔴 Delete the SwingTrader repo (after A1)
-- [ ] Confirm the merged default branch contains `scripts/generate_token.py` and the cloud version of
+- [O] Confirm the merged default branch contains `scripts/generate_token.py` and the cloud version of
       `Trading_Bot_Dashboard.py` (look for `IS_CLOUD`, `/auth-robinhood`, `/login`).
-- [ ] Delete `timowhit/swingtrader` on GitHub (Settings → Danger Zone), or archive it if you'd rather keep a read-only copy.
+- [O] Delete `timowhit/swingtrader` on GitHub (Settings → Danger Zone), or archive it if you'd rather keep a read-only copy.
 - **Why:** All of SwingTrader's commits now live in Trading-Bot's history, so nothing is lost.
 
 ### A3 🔴 Move hosting from Railway to Render
@@ -34,7 +34,7 @@ items to the archive at the bottom.
 ### A5 🟠 Project direction
 - **Question:** Personal tool only, or something others will use, maybe paid? This decides how much
   goes into onboarding, multi-broker support (Alpaca), and legal/disclaimer work (Claude.md §4.5).
-- **Answer:** →
+- **Answer:** → This is for personal use but I want it to reach a level of compliance for app distribution sales or commission on profit.
 
 ### A6 🟠 Strategy timeframe
 - **Question:** The current strategy reacts to ~6 minutes of price movement (intraday). Under $25k
@@ -44,7 +44,7 @@ items to the archive at the bottom.
   - (b) add a daily "swing" mode,
   - (c) both, selectable per preset.
   The backtest in A10 with `--interval day --span year` gives a first look at (b).
-- **Answer:** →
+- **Answer:** → Yes, it should have as many possibilities as we can reliably make.
 
 ### A8 🟡 Rotate the Robinhood token (precaution)
 - [ ] If the SwingTrader app ever ran in the cloud with the token saved in `bot_settings.json`, or if
