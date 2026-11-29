@@ -37,6 +37,20 @@ _Last updated: 2026-11-29_
 
 ## 2. Activity log
 
+### 2026-11-29 (later): CodeQL fixes on PR #4
+- CodeQL flagged 5 alerts in the merged cloud code. Fixed all of them:
+  - Dashboard password now uses werkzeug's salted `scrypt` hash (was unsalted SHA-256). Old SHA-256
+    hashes are rejected with a log message explaining how to reset (see Action.md A9).
+    The plain-text `DASHBOARD_PASSWORD` env var still works, now compared in constant time.
+  - The three Robinhood auth endpoints no longer return raw exception text to the browser; details
+    go to the server log only.
+- **Found and fixed an auth bypass CodeQL missed:** `/api/setup-password` and `/api/skip-password`
+  worked even when a password was already set, so anyone could POST to either and get logged in.
+  Both now return 403 unless no password exists (setup also works when you're logged in, to change
+  it). Skipping is refused in cloud mode.
+- Verified with Flask's test client: the bypasses return 403, logged-out API calls return 401,
+  right and wrong passwords behave correctly, and legacy hashes fail closed.
+
 ### 2026-11-29
 - **Merged SwingTrader → Trading-Bot.** SwingTrader's `TradingBot_Cloud.py` was a strict superset of
   `Trading_Bot_Dashboard.py` (forked 2025-12-21; the dashboard file had no changes after that), so it
@@ -146,7 +160,8 @@ Phases 0–2 are mechanical and low-risk. Phases 3–6 are where the project gai
 | S2 | 🔴 | S | **Protect `/api/shutdown`** with auth; in cloud mode, disable it. | Anyone who can reach the server can kill it. |
 | S3 | 🔴 | S | **Fix market hours for timezones.** Use `zoneinfo("America/New_York")`, skip weekends. | Uses server local time; Railway runs UTC, so the bot "opens" at 5:30 AM ET. No weekend check exists. |
 | S4 | 🔴 | S | **Stop storing the Robinhood token in `bot_settings.json`.** Keep it in env var / a gitignored `data/` file, and gitignore `bot_settings.json` (ship `bot_settings.example.json`). | The token grants brokerage access; settings files get committed, copied, and shared. `bot_settings.json` is currently tracked in git. |
-| S5 | 🔴 | S | **Proper password hashing**: `werkzeug.security.generate_password_hash` (salted, slow). Constant-time compare. | Unsalted SHA-256 is crackable in seconds with a GPU. |
+| S0 | ✅ | S | **Done 2026-11-29:** closed the auth bypass in `/api/setup-password` and `/api/skip-password`. | Anyone could reset the password or mark themselves logged in. |
+| S5 | ✅ | S | **Done 2026-11-29: proper password hashing**: `werkzeug.security.generate_password_hash` (salted, slow). Constant-time compare. | Unsalted SHA-256 is crackable in seconds with a GPU. |
 | S6 | 🟠 | S | **Stable `FLASK_SECRET_KEY`**: require it in cloud mode or persist a generated one in `data/`. | It's random per boot, so every redeploy logs everyone out. |
 | S7 | 🟠 | S | **Rate-limit `/api/login`** and the Robinhood auth endpoints (e.g. Flask-Limiter). | Unlimited password guessing today. |
 | S8 | 🟠 | S | **CSRF protection** on POST routes (Flask-WTF or a same-site token). | Start/stop/apply-strategy are cookie-authenticated POSTs. |

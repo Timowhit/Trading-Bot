@@ -74,7 +74,8 @@ import base64                  # For encoding tokens as strings
 from flask import Flask, render_template_string, jsonify, request, redirect, session  # Web framework
 import robin_stocks.robinhood as rh   # Robinhood API wrapper
 from dotenv import load_dotenv        # Loads .env file into environment variables
-import hashlib                        # For password hashing
+import hmac                           # For constant-time password comparison
+from werkzeug.security import generate_password_hash, check_password_hash  # Salted password hashing
 import secrets                        # For generating secure tokens
 
 # Load environment variables from .env file
@@ -406,8 +407,8 @@ def set_dashboard_password(password):
     Args:
         password: Plain text password to hash and store
     """
-    # Hash the password
-    password_hash = hashlib.sha256(password.encode()).hexdigest()
+    # Hash the password (salted, slow hash - safe against brute force)
+    password_hash = generate_password_hash(password)
     
     # Save to settings
     settings = load_settings()
@@ -431,13 +432,19 @@ def verify_password(password):
     if not stored_hash:
         return False
     
-    # Check if it's a plain text password from env (for convenience)
-    if len(stored_hash) != 64:  # Not a SHA-256 hash
-        return password == stored_hash
+    # Hashes created by set_dashboard_password() look like "scrypt:..." or "pbkdf2:..."
+    if stored_hash.startswith(('scrypt:', 'pbkdf2:')):
+        return check_password_hash(stored_hash, password)
     
-    # Compare hashes
-    password_hash = hashlib.sha256(password.encode()).hexdigest()
-    return password_hash == stored_hash
+    # Legacy unsalted SHA-256 hashes (older versions) are no longer accepted
+    if len(stored_hash) == 64 and all(c in '0123456789abcdef' for c in stored_hash):
+        print("⚠️ Dashboard password uses an outdated hash format and can't be verified.")
+        print("   Set the DASHBOARD_PASSWORD env var, or remove 'dashboard_password_hash'")
+        print("   from bot_settings.json and set a new password at /setup-password.")
+        return False
+    
+    # Otherwise it's a plain text password from the DASHBOARD_PASSWORD env var
+    return hmac.compare_digest(password.encode(), stored_hash.encode())
 
 
 def is_authenticated():
@@ -773,7 +780,14 @@ PASSWORD_SETUP_HTML = '''
         function skipPassword() {
             if (confirm('Are you sure? Without a password, anyone on your network can access the trading bot.')) {
                 fetch('/api/skip-password', { method: 'POST' })
-                    .then(() => window.location.href = '/');
+                    .then(r => r.json())
+                    .then(data => {
+                        if (data.success) {
+                            window.location.href = '/';
+                        } else {
+                            alert(data.message || 'Password setup cannot be skipped');
+                        }
+                    });
             }
         }
     </script>
@@ -4951,6 +4965,10 @@ def setup_password_page():
 @app.route('/api/setup-password', methods=['POST'])
 def api_setup_password():
     """API endpoint to set dashboard password."""
+    # Don't allow overwriting an existing password without being logged in
+    if is_auth_enabled() and not is_authenticated():
+        return jsonify({'success': False, 'message': 'A password is already set'}), 403
+    
     data = request.json
     password = data.get('password', '')
     
@@ -4967,6 +4985,9 @@ def api_setup_password():
 @app.route('/api/skip-password', methods=['POST'])
 def api_skip_password():
     """API endpoint to skip password setup (local use only)."""
+    # Skipping is only possible when no password exists, and never in cloud mode
+    if is_auth_enabled() or os.getenv('PORT') is not None:
+        return jsonify({'success': False, 'message': 'Password setup cannot be skipped'}), 403
     settings = load_settings()
     settings['password_skipped'] = True
     save_settings(settings)
@@ -5025,7 +5046,7 @@ def api_auth_robinhood():
         print(f"❌ Auth failed: {error_msg}")
         return jsonify({
             'success': False,
-            'error': error_msg
+            'error': 'Robinhood authentication failed. Check the server logs for details.'
         }), 500
 
 
@@ -5112,7 +5133,7 @@ def api_auth_robinhood_sms():
         print(f"❌ SMS auth failed: {error_msg}")
         return jsonify({
             'success': False,
-            'error': error_msg
+            'error': 'Robinhood authentication failed. Check the server logs for details.'
         }), 500
 
 
@@ -5174,7 +5195,7 @@ def api_auth_robinhood_sms_verify():
         print(f"❌ SMS verify failed: {error_msg}")
         return jsonify({
             'success': False,
-            'error': f'Verification failed: {error_msg}'
+            'error': 'Verification failed. Check the code and try again, or see the server logs.'
         }), 500
 
 

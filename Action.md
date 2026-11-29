@@ -64,6 +64,13 @@ items to the archive at the bottom.
       then run `python generate_token.py` locally for a fresh token.
 - **Why:** That file stores the token as plain base64, which is not encryption.
 
+### A9 🟡 Re-set your dashboard password if you set one before (only if it applies)
+- [ ] If you ever set a dashboard password through the web page (not the `DASHBOARD_PASSWORD` env
+      var), it was stored in an old, weak format that is no longer accepted. Login will fail. To fix,
+      either set `DASHBOARD_PASSWORD`, or delete the `dashboard_password_hash` line from
+      `bot_settings.json` and set a new password at `/setup-password`.
+- **Why:** PR #4 switched to salted password hashing (CodeQL security alert).
+
 ---
 
 ## Archive (done)
