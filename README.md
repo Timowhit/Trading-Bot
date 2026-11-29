@@ -147,6 +147,10 @@ sets it for you). In cloud mode there's no browser auto-open, the dashboard requ
 and the Robinhood session token is persisted.
 
 1. On your own computer, run `python scripts/generate_token.py`, approve the login on your phone, and copy the token.
+   It uses `ROBINHOOD_USERNAME`/`ROBINHOOD_PASSWORD` from your `.env` if they're set; otherwise it asks.
+   On Windows, run it from PowerShell or Command Prompt (Git Bash can't take a hidden password).
+   With the Render disk this step is optional: you can instead click **Connect Robinhood** on the
+   deployed dashboard, and the session is saved on the disk.
 2. In Render: **New → Blueprint**, pick this repo. Render reads [`render.yaml`](render.yaml) and creates the service.
 3. Fill in the secret variables Render asks for:
 

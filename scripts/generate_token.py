@@ -8,6 +8,10 @@ Then copy the generated token to your cloud host (e.g. Render).
 
 Usage:
     python scripts/generate_token.py
+
+Reads ROBINHOOD_USERNAME / ROBINHOOD_PASSWORD from the project's .env if they're
+set; otherwise asks for them. On Windows, run it from PowerShell or Command
+Prompt (Git Bash can't take hidden password input; use `winpty python ...` there).
 """
 
 import base64
@@ -17,6 +21,30 @@ import sys
 from importlib.metadata import PackageNotFoundError, version
 
 import robin_stocks.robinhood as rh
+from dotenv import load_dotenv
+
+# The project's .env (one folder up from scripts/)
+ENV_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), '.env')
+
+
+def hidden_input_works():
+    """
+    getpass needs a real console. Git Bash (MinTTY) on Windows, IDE output panes and
+    piped input don't provide one, so typing there never reaches the script.
+    """
+    if not sys.stdin.isatty():
+        return False
+    if os.name == 'nt' and (os.environ.get('MSYSTEM') or os.environ.get('TERM_PROGRAM') == 'mintty'):
+        return False
+    return True
+
+
+def ask_password():
+    if hidden_input_works():
+        print("(Your password stays hidden while you type. Type it and press Enter.)")
+        return getpass.getpass("Enter your Robinhood password: ").strip()
+    print("⚠️  This terminal can't hide typing, so your password WILL be visible on screen.")
+    return input("Enter your Robinhood password: ").strip()
 
 
 def check_robin_stocks_version():
@@ -46,9 +74,15 @@ def main():
     
     check_robin_stocks_version()
     
-    # Get credentials (the password isn't shown as you type)
-    username = input("Enter your Robinhood email: ").strip()
-    password = getpass.getpass("Enter your Robinhood password: ").strip()
+    # Use the credentials from .env when they're there, so nothing needs typing
+    load_dotenv(ENV_FILE, interpolate=False)
+    username = os.getenv('ROBINHOOD_USERNAME', '').strip()
+    password = os.getenv('ROBINHOOD_PASSWORD', '')
+    if username and password:
+        print(f"Using ROBINHOOD_USERNAME and ROBINHOOD_PASSWORD from {ENV_FILE}")
+    else:
+        username = username or input("Enter your Robinhood email: ").strip()
+        password = password or ask_password()
     
     print()
     print("📱 Logging in... CHECK YOUR PHONE for the approval notification!")
