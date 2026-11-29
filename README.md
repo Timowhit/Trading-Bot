@@ -101,31 +101,44 @@ The bot analyzes:
 
 ```text
 Trading-Bot/
-├── Trading_Bot_Dashboard.py   # Dashboard + bot loop (local + cloud mode)
-├── tradingbot/                # Core logic, testable on its own
-│   ├── market_clock.py        #   Eastern-time hours, weekends, NYSE holidays, early closes
+├── Trading_Bot_Dashboard.py   # Start here: dashboard + bot loop (local and cloud mode)
+├── tradingbot/                # Core trading logic, testable on its own
 │   ├── strategy.py            #   SMA mean-reversion signals
-│   ├── risk.py                #   limit prices, stop-loss/take-profit, PDT guard, daily loss limit
 │   ├── engine.py              #   signal + account → order decision (shared with backtests)
+│   ├── risk.py                #   limit prices, stop-loss/take-profit, PDT guard, daily loss limit
+│   ├── market_clock.py        #   Eastern-time hours, weekends, NYSE holidays, early closes
+│   ├── paper.py               #   simulated cash and positions for PAPER mode
+│   ├── storage.py             #   SQLite: trades, equity snapshots, recent prices
+│   ├── performance.py         #   return, win rate, drawdown, daily P/L
 │   ├── backtest.py            #   replay history: python -m tradingbot.backtest
 │   ├── secret_store.py        #   tokens/password hash in .bot_secrets.json
 │   └── web_security.py        #   login rate limit, cross-site request check
+├── templates/                 # Jinja pages (Journal, Performance); more move here over time
+├── static/                    # Shared CSS for those pages
+├── scripts/
+│   └── generate_token.py      # Creates a ROBINHOOD_TOKEN for cloud deploys
 ├── tests/                     # pytest suite (python -m pytest)
-├── generate_token.py          # Creates a ROBINHOOD_TOKEN for cloud deploys
+├── .github/workflows/         # Runs the tests on every pull request
 ├── render.yaml                # Render deployment blueprint
-├── index.html / trader.html / strategy.html   # Standalone page previews (not served yet)
-├── requirements.txt           # Python dependencies (requirements-dev.txt adds pytest)
 ├── run_dashboard.bat          # Windows launcher
+├── requirements.txt           # Python dependencies (requirements-dev.txt adds pytest)
 ├── .env.example               # Every environment variable, documented
-├── .env                       # Credentials (auto-created, never committed)
-├── bot_settings.json          # User settings (auto-created, no secrets)
-├── .bot_secrets.json          # Robinhood token, password hash, session key (auto-created, never committed)
+├── bot_settings.json          # Your settings (stocks, strategy, risk). No secrets.
 ├── Claude.md                  # Project status, roadmap and ideas backlog
 ├── Action.md                  # Open decisions / actions for the owner
 └── README.md                  # This file
 ```
 
-The move to a standard multi-module layout is under way. See [Claude.md §3](Claude.md#3-plan).
+Created automatically when the app runs, and never committed:
+
+| File | Holds |
+|---|---|
+| `.env` | Robinhood username and password (local mode) |
+| `.bot_secrets.json` | Robinhood session token, dashboard password hash, session key |
+| `bot_data.sqlite3` | Trade journal, equity history, recent prices, paper portfolio |
+
+The remaining pages still live as HTML strings inside `Trading_Bot_Dashboard.py`; moving them into
+`templates/` is the next restructure step. See [Claude.md §3](Claude.md#3-plan).
 
 ## ☁️ Cloud Deployment (Render)
 
@@ -133,7 +146,7 @@ The app switches to cloud mode automatically when the `PORT` environment variabl
 sets it for you). In cloud mode there's no browser auto-open, the dashboard requires a password,
 and the Robinhood session token is persisted.
 
-1. On your own computer, run `python generate_token.py`, approve the login on your phone, and copy the token.
+1. On your own computer, run `python scripts/generate_token.py`, approve the login on your phone, and copy the token.
 2. In Render: **New → Blueprint**, pick this repo. Render reads [`render.yaml`](render.yaml) and creates the service.
 3. Fill in the secret variables Render asks for:
 
@@ -175,6 +188,8 @@ The dashboard listens on this computer only. To open it from your phone on the s
 | Page | URL | Description |
 | ---- | --- | ----------- |
 | Dashboard | `/` | Main portfolio view with controls |
+| Journal | `/journal` | Every bot trade with the reason, P/L and CSV export |
+| Performance | `/performance` | Equity curve, daily P/L, win rate, drawdown, per-stock results |
 | Strategy Select | `/select-strategy` | Choose trading strategy |
 | Settings | `/settings` | Configure stocks and parameters |
 | Setup | `/setup` | Credential configuration |
@@ -264,7 +279,12 @@ With `trading_buffer = 0.02` (2%):
 
 ### Paper Trading Mode (Default)
 
-**The bot runs in paper trading mode.** Trades are logged but not executed.
+**The bot runs in paper trading mode.** Trades are simulated against a **paper portfolio**: simulated
+cash and positions saved in `bot_data.sqlite3`. A paper buy really "owns" the shares afterwards, so
+stop-losses, sells and P/L behave as they would with real orders. The paper portfolio starts with
+your real cash balance the first time the bot runs (or `paper_starting_cash` from
+`bot_settings.json`), and can be reset from the Performance page. Your real Robinhood holdings are
+shown on the dashboard but never traded.
 
 Before even considering live trading, backtest the strategy on real history:
 
@@ -359,6 +379,10 @@ python Trading_Bot_Dashboard.py
 | `/api/bot/halt` | POST | Kill switch: stop and stay stopped until resumed |
 | `/api/bot/resume` | POST | Clear a halt |
 | `/healthz` | GET | Health check (no login, no account data) |
+| `/api/journal` | GET | Trades (filters: `symbol`, `side`, `limit`) |
+| `/api/journal.csv` | GET | Trades as CSV |
+| `/api/performance` | GET | Stats and equity curve (`days` filter) |
+| `/api/paper/reset` | POST | Reset the paper portfolio (bot must be stopped) |
 | `/api/refresh` | GET | Refresh data from Robinhood |
 | `/api/setup/credentials` | POST | Save Robinhood credentials |
 | `/api/shutdown` | POST | Shut down the server (local mode only) |

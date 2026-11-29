@@ -7,7 +7,7 @@ When prompted, approve the login on your phone.
 Then copy the generated token to your cloud host (e.g. Render).
 
 Usage:
-    python generate_token.py
+    python scripts/generate_token.py
 """
 
 import os

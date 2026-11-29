@@ -13,14 +13,14 @@ items to the archive at the bottom.
 ## Open
 
 ### A2 🔴 Delete the SwingTrader repo (after A1)
-- [ ] Confirm the merged default branch contains `generate_token.py` and the cloud version of
+- [ ] Confirm the merged default branch contains `scripts/generate_token.py` and the cloud version of
       `Trading_Bot_Dashboard.py` (look for `IS_CLOUD`, `/auth-robinhood`, `/login`).
 - [ ] Delete `timowhit/swingtrader` on GitHub (Settings → Danger Zone), or archive it if you'd rather keep a read-only copy.
 - **Why:** All of SwingTrader's commits now live in Trading-Bot's history, so nothing is lost.
 
 ### A3 🔴 Move hosting from Railway to Render
 - [x] Merge PR #4 first (done). `render.yaml` deploys from the `Stock_market` branch.
-- [ ] On your computer: `python generate_token.py` → copy the token.
+- [ ] On your computer: `python scripts/generate_token.py` → copy the token.
 - [ ] Render dashboard → **New → Blueprint** → pick `Trading-Bot`. Check the plan and price Render
       shows before confirming. The blueprint asks for **Starter** (paid) + a 1 GB disk; see
       README "Cloud Deployment" for why the free plan doesn't suit a trading bot.
@@ -49,7 +49,7 @@ items to the archive at the bottom.
 ### A8 🟡 Rotate the Robinhood token (precaution)
 - [ ] If the SwingTrader app ever ran in the cloud with the token saved in `bot_settings.json`, or if
       that file was ever shared, log out all sessions in Robinhood (Account → Security → Devices),
-      then run `python generate_token.py` locally for a fresh token.
+      then run `python scripts/generate_token.py` locally for a fresh token.
 - **Why:** That file stores the token as plain base64, which is not encryption.
 
 ### A9 🟡 Re-set your dashboard password if you set one before (only if it applies)
@@ -61,7 +61,7 @@ items to the archive at the bottom.
 - **Why:** PR #4 switched to salted password hashing (CodeQL security alert).
 
 ### A10 🔴 Backtest the strategy on real history before any live trading
-- [ ] On your computer (logged in to Robinhood once via the app or `generate_token.py`):
+- [ ] On your computer (logged in to Robinhood once via the app or `scripts/generate_token.py`):
       `pip install -r requirements.txt` then
       `python -m tradingbot.backtest --symbols QQQ SPY --interval 5minute --span week`
 - [ ] Try a few settings, e.g. `--set trading_buffer=0.005 --set stop_loss_pct=0.03`, and
@@ -80,6 +80,14 @@ items to the archive at the bottom.
 - [ ] Nothing to change if you followed A3. The token and password hash now live in
       `/var/data/.bot_secrets.json` on the disk and move there automatically on first start.
 - [ ] Open the dashboard once and check that the market line shows the correct status in Eastern time.
+
+### A13 🟡 Let the paper portfolio run, then check the Performance page
+- [ ] After merging, start the bot (or let `AUTO_START_BOT` do it on Render). The paper portfolio
+      starts with your real cash balance. To pick an amount, set `"paper_starting_cash": 10000` in
+      `bot_settings.json` first, or use **Reset paper portfolio** on the Performance page.
+- [ ] After a week, look at `/performance` and `/journal`. Together with the backtest (A10), that
+      shows whether the strategy is worth keeping.
+- **Note:** trades logged before this update were never real positions, so the journal starts fresh.
 
 ---
 
