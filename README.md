@@ -99,14 +99,54 @@ The bot analyzes:
 
 ## 📁 Project Structure
 
-```python
-robinhood-trading-bot/
-├── Trading_Bot_Dashboard.py   # Main application (all-in-one)
+```text
+Trading-Bot/
+├── Trading_Bot_Dashboard.py   # Main application (all-in-one; local + cloud mode)
+├── generate_token.py          # Creates a ROBINHOOD_TOKEN for cloud deploys
+├── render.yaml                # Render deployment blueprint
+├── index.html / trader.html / strategy.html   # Standalone page previews (not served yet)
 ├── requirements.txt           # Python dependencies
-├── .env                       # Credentials (auto-created)
+├── run_dashboard.bat          # Windows launcher
+├── .env                       # Credentials (auto-created, never committed)
 ├── bot_settings.json          # User settings (auto-created)
+├── Claude.md                  # Project status, roadmap and ideas backlog
+├── Action.md                  # Open decisions / actions for the owner
 └── README.md                  # This file
 ```
+
+A move to a standard multi-module layout is planned. See [Claude.md §3](Claude.md#3-plan).
+
+## ☁️ Cloud Deployment (Render)
+
+The app switches to cloud mode automatically when the `PORT` environment variable is set (Render
+sets it for you). In cloud mode there's no browser auto-open, the dashboard requires a password,
+and the Robinhood session token is persisted.
+
+1. On your own computer, run `python generate_token.py`, approve the login on your phone, and copy the token.
+2. In Render: **New → Blueprint**, pick this repo. Render reads [`render.yaml`](render.yaml) and creates the service.
+3. Fill in the secret variables Render asks for:
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `DASHBOARD_PASSWORD` | **Yes** | Without it, anyone with the URL can open the dashboard |
+| `ROBINHOOD_USERNAME` / `ROBINHOOD_PASSWORD` | Yes | Robinhood login |
+| `ROBINHOOD_TOKEN` | Recommended | Token from step 1, avoids repeated 2FA |
+
+`render.yaml` also sets these for you:
+
+| Variable | Value | Purpose |
+|---|---|---|
+| `FLASK_SECRET_KEY` | auto-generated | Keeps you logged in across deploys |
+| `SETTINGS_FILE` | `/var/data/bot_settings.json` | Stores settings on the persistent disk |
+| `AUTO_START_BOT` | `true` | Starts the trading loop after every restart or deploy |
+| `PYTHON_VERSION` | `3.12.8` | Python version Render installs |
+
+**Plan:** the blueprint uses Render's paid **Starter** plan with a 1 GB disk. The free plan sleeps
+when nobody visits the site, which stops the bot mid-day, and it can't keep a disk. To try the free
+plan anyway, edit `render.yaml` as its comments describe.
+
+Render pings `/healthz` to check the service is up. You can point an uptime monitor at it too.
+You can also connect Robinhood from the browser at `/auth-robinhood` (SMS 2FA supported).
 
 ## 🖥️ Using the Dashboard
 
@@ -207,6 +247,8 @@ To enable live trading, uncomment the trade execution code in `Trading_Bot_Dashb
 ### Market Hours
 
 The bot only operates during market hours (9:30 AM - 4:00 PM ET). Outside these hours, it waits automatically.
+
+> ⚠️ Known issue: hours are checked against the **server's local clock**, with no weekend or holiday handling. On cloud hosts running UTC (including Render) the bot uses the wrong hours. A fix is planned (Claude.md §4.1 S3).
 
 ### Security
 
