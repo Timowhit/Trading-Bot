@@ -38,6 +38,13 @@ _Last updated: 2026-11-29 (paper portfolio, journal, performance)_
 
 ## 2. Activity log
 
+### 2026-11-29 (night): project cleanup
+- Deleted `index.html`, `trader.html`, `strategy.html`: line-for-line copies of the built-in Setup,
+  Dashboard and Strategy pages as of Jan 2026, never served and now out of date (still in git history).
+- Deleted the empty root `__init__.py` (nothing imported the repo root as a package).
+- Moved `generate_token.py` to `scripts/`; updated README, Action.md, `.env.example` and CI.
+- README project structure rewritten for the new layout.
+
 ### 2026-11-29 (night): paper portfolio, trade journal, performance page
 - **Fixed a paper-mode flaw:** paper trades never changed the real holdings the bot read, so it
   logged the same BUY on every check while a stock stayed below its band, and never sold. The bot now
