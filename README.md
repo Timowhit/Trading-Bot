@@ -101,20 +101,31 @@ The bot analyzes:
 
 ```text
 Trading-Bot/
-├── Trading_Bot_Dashboard.py   # Main application (all-in-one; local + cloud mode)
+├── Trading_Bot_Dashboard.py   # Dashboard + bot loop (local + cloud mode)
+├── tradingbot/                # Core logic, testable on its own
+│   ├── market_clock.py        #   Eastern-time hours, weekends, NYSE holidays, early closes
+│   ├── strategy.py            #   SMA mean-reversion signals
+│   ├── risk.py                #   limit prices, stop-loss/take-profit, PDT guard, daily loss limit
+│   ├── engine.py              #   signal + account → order decision (shared with backtests)
+│   ├── backtest.py            #   replay history: python -m tradingbot.backtest
+│   ├── secret_store.py        #   tokens/password hash in .bot_secrets.json
+│   └── web_security.py        #   login rate limit, cross-site request check
+├── tests/                     # pytest suite (python -m pytest)
 ├── generate_token.py          # Creates a ROBINHOOD_TOKEN for cloud deploys
 ├── render.yaml                # Render deployment blueprint
 ├── index.html / trader.html / strategy.html   # Standalone page previews (not served yet)
-├── requirements.txt           # Python dependencies
+├── requirements.txt           # Python dependencies (requirements-dev.txt adds pytest)
 ├── run_dashboard.bat          # Windows launcher
+├── .env.example               # Every environment variable, documented
 ├── .env                       # Credentials (auto-created, never committed)
-├── bot_settings.json          # User settings (auto-created)
+├── bot_settings.json          # User settings (auto-created, no secrets)
+├── .bot_secrets.json          # Robinhood token, password hash, session key (auto-created, never committed)
 ├── Claude.md                  # Project status, roadmap and ideas backlog
 ├── Action.md                  # Open decisions / actions for the owner
 └── README.md                  # This file
 ```
 
-A move to a standard multi-module layout is planned. See [Claude.md §3](Claude.md#3-plan).
+The move to a standard multi-module layout is under way. See [Claude.md §3](Claude.md#3-plan).
 
 ## ☁️ Cloud Deployment (Render)
 
@@ -156,6 +167,9 @@ You can also connect Robinhood from the browser at `/auth-robinhood` (SMS 2FA su
 http://127.0.0.1:5000
 ```
 
+The dashboard listens on this computer only. To open it from your phone on the same Wi-Fi, set
+`HOST=0.0.0.0` in `.env`, and set a dashboard password first.
+
 ### Available Pages
 
 | Page | URL | Description |
@@ -167,10 +181,26 @@ http://127.0.0.1:5000
 
 ### Dashboard Controls
 
+- **PAPER badge**: trades are simulated and logged only (live trading is off)
 - **▶ Start** - Start the trading bot
 - **■ Stop** - Stop the trading bot
 - **↻ Refresh** - Manually refresh portfolio data
-- **⚙ Settings** - Configure trading parameters
+- **⛔ Kill switch** - Stop the bot and keep it stopped, even after restarts, until you press **Resume**
+- **⚙ Settings** - Configure trading parameters and risk rules
+
+Under the header you'll see whether the market is open (in Eastern time), the next trading
+window, your day-trade count (for accounts under $25k) and when the bot last checked prices. Each
+stock's signal shows the price that would trigger the next buy or sell.
+
+### Risk Management (Settings page)
+
+| Setting | Default | What it does |
+|---|---|---|
+| Stop-loss | 5% | Sells a position this far below its average cost. No re-buying that stock until the next trading day. |
+| Take-profit | off | Sells a position this far above its average cost. |
+| Daily loss limit | 5% | Halts trading (until you press Resume) if equity drops this much from the first check of the day. |
+| Limit order offset | 0.1% | How far past the price limit orders go so they fill (minimum 1 cent). |
+| PDT guard | on | Under $25k, holds a position overnight rather than make a 4th day trade in 5 trading days. |
 
 ## ⚙️ Configuration
 
@@ -234,27 +264,38 @@ With `trading_buffer = 0.02` (2%):
 
 ### Paper Trading Mode (Default)
 
-**The bot runs in paper trading mode by default.** Trades are logged but not executed.
+**The bot runs in paper trading mode.** Trades are logged but not executed.
 
-To enable live trading, uncomment the trade execution code in `Trading_Bot_Dashboard.py`:
+Before even considering live trading, backtest the strategy on real history:
 
-```python
-# Find these sections and uncomment:
-# rh.orders.order_buy_limit(...)
-# rh.orders.order_sell_limit(...)
+```bash
+# Uses your saved Robinhood login
+python -m tradingbot.backtest --symbols QQQ SPY --interval 5minute --span week
+
+# Try other settings
+python -m tradingbot.backtest --symbols QQQ --set trading_buffer=0.005 --set stop_loss_pct=0.03
+
+# Or any CSV with timestamp,symbol,price columns
+python -m tradingbot.backtest --csv prices.csv
 ```
+
+The live order calls are commented out in `run_trading_bot` in `Trading_Bot_Dashboard.py`.
 
 ### Market Hours
 
-The bot only operates during market hours (9:30 AM - 4:00 PM ET). Outside these hours, it waits automatically.
-
-> ⚠️ Known issue: hours are checked against the **server's local clock**, with no weekend or holiday handling. On cloud hosts running UTC (including Render) the bot uses the wrong hours. A fix is planned (Claude.md §4.1 S3).
+The bot only trades during market hours (9:30 AM - 4:00 PM **Eastern**, whatever the server's time
+zone). It skips weekends and NYSE holidays, and stops at 1 PM on early-close days (July 3, the day
+after Thanksgiving, Christmas Eve). For an unscheduled closure, add the date to
+`extra_market_holidays` in `bot_settings.json`, e.g. `["2027-01-09"]`.
 
 ### Security
 
-- Credentials are stored locally in `.env`
-- Never commit `.env` to version control
-- The `.gitignore` file excludes sensitive files
+- Credentials are stored locally in `.env` (owner-only permissions); never commit it
+- The Robinhood session token, dashboard password hash and session key live in `.bot_secrets.json`
+  (owner-only, gitignored), never in `bot_settings.json`
+- Dashboard passwords are stored as salted scrypt hashes; 5 failed logins lock that address out for 15 minutes
+- Requests from other websites are rejected (CSRF protection)
+- In the cloud, the dashboard stays locked until `DASHBOARD_PASSWORD` is set
 
 ## 🛠️ Troubleshooting
 
@@ -315,9 +356,12 @@ python Trading_Bot_Dashboard.py
 | `/api/presets` | GET | Get all available presets |
 | `/api/bot/start` | POST | Start the trading bot |
 | `/api/bot/stop` | POST | Stop the trading bot |
+| `/api/bot/halt` | POST | Kill switch: stop and stay stopped until resumed |
+| `/api/bot/resume` | POST | Clear a halt |
+| `/healthz` | GET | Health check (no login, no account data) |
 | `/api/refresh` | GET | Refresh data from Robinhood |
 | `/api/setup/credentials` | POST | Save Robinhood credentials |
-| `/api/shutdown` | POST | Shutdown the server |
+| `/api/shutdown` | POST | Shut down the server (local mode only) |
 
 ## ⚖️ Disclaimer
 
@@ -336,3 +380,12 @@ MIT License - Feel free to modify and distribute.
 ## 🤝 Contributing
 
 Contributions are welcome! Please feel free to submit issues or pull requests.
+
+### Running the tests
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest
+```
+
+Tests also run automatically on every pull request (GitHub Actions).

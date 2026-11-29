@@ -1,6 +1,12 @@
 # Environment variables and credentials
 .env
 *.env
+!.env.example
+.bot_secrets.json
+.bot_secrets.json.tmp
+
+# Test cache
+.pytest_cache/
 
 # Python cache
 __pycache__/
