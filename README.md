@@ -116,7 +116,7 @@ Trading-Bot/
 ├── templates/                 # Jinja pages (Journal, Performance); more move here over time
 ├── static/                    # Shared CSS for those pages
 ├── scripts/
-│   └── generate_token.py      # Creates a ROBINHOOD_TOKEN for cloud deploys
+│   └── generate_token.py      # Optional: ROBINHOOD_TOKEN for hosts without a disk
 ├── tests/                     # pytest suite (python -m pytest)
 ├── .github/workflows/         # Runs the tests on every pull request
 ├── render.yaml                # Render deployment blueprint
@@ -146,15 +146,22 @@ The app switches to cloud mode automatically when the `PORT` environment variabl
 sets it for you). In cloud mode there's no browser auto-open, the dashboard requires a password,
 and the Robinhood session token is persisted.
 
-1. On your own computer, run `python scripts/generate_token.py`, approve the login on your phone, and copy the token.
-2. In Render: **New → Blueprint**, pick this repo. Render reads [`render.yaml`](render.yaml) and creates the service.
-3. Fill in the secret variables Render asks for:
+1. In Render: **New → Blueprint**, pick this repo. Render reads [`render.yaml`](render.yaml) and creates the service.
+2. Fill in the secret variables Render asks for (leave `ROBINHOOD_TOKEN` empty).
+3. Open the deployed dashboard, log in with `DASHBOARD_PASSWORD`, click **Connect Robinhood** and
+   approve on your phone. The session is saved on the disk, so it survives restarts and deploys.
+
+**Optional: `scripts/generate_token.py`.** Only needed if there's no persistent disk (e.g. the free
+plan), or if Robinhood won't approve a login coming from Render's servers. Run it on your own
+computer, approve on your phone, and paste the printed token into `ROBINHOOD_TOKEN` on Render. It
+uses `ROBINHOOD_USERNAME`/`ROBINHOOD_PASSWORD` from your `.env` if they're set; on Windows, run it
+from PowerShell or Command Prompt (Git Bash can't take a hidden password).
 
 | Variable | Required | Purpose |
 |---|---|---|
 | `DASHBOARD_PASSWORD` | **Yes** | Without it, anyone with the URL can open the dashboard |
 | `ROBINHOOD_USERNAME` / `ROBINHOOD_PASSWORD` | Yes | Robinhood login |
-| `ROBINHOOD_TOKEN` | Recommended | Token from step 1, avoids repeated 2FA |
+| `ROBINHOOD_TOKEN` | Optional | Only without a disk: token from `scripts/generate_token.py` |
 
 `render.yaml` also sets these for you:
 
