@@ -99,14 +99,39 @@ The bot analyzes:
 
 ## 📁 Project Structure
 
-```python
-robinhood-trading-bot/
-├── Trading_Bot_Dashboard.py   # Main application (all-in-one)
+```text
+Trading-Bot/
+├── Trading_Bot_Dashboard.py   # Main application (all-in-one; local + cloud mode)
+├── generate_token.py          # Creates a ROBINHOOD_TOKEN for cloud deploys
+├── index.html / trader.html / strategy.html   # Standalone page previews (not served yet)
 ├── requirements.txt           # Python dependencies
-├── .env                       # Credentials (auto-created)
+├── run_dashboard.bat          # Windows launcher
+├── .env                       # Credentials (auto-created, never committed)
 ├── bot_settings.json          # User settings (auto-created)
+├── Claude.md                  # Project status, roadmap and ideas backlog
+├── Action.md                  # Open decisions / actions for the owner
 └── README.md                  # This file
 ```
+
+A move to a standard multi-module layout is planned. See [Claude.md §3](Claude.md#3-plan).
+
+## ☁️ Cloud Deployment (Railway or similar)
+
+The app switches to cloud mode automatically when the `PORT` environment variable is set: no
+browser auto-open, password login, and Robinhood session-token persistence.
+
+1. On your own computer, run `python generate_token.py`, approve the login on your phone, and copy the token.
+2. Create a service from this repo with start command `python Trading_Bot_Dashboard.py`.
+3. Set these variables:
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `ROBINHOOD_USERNAME` / `ROBINHOOD_PASSWORD` | Yes | Robinhood login |
+| `ROBINHOOD_TOKEN` | Recommended | Token from step 1, avoids repeated 2FA |
+| `DASHBOARD_PASSWORD` | **Yes** | Without it, anyone with the URL can open the dashboard |
+| `FLASK_SECRET_KEY` | Recommended | Any long random string; keeps you logged in across redeploys |
+
+You can also connect Robinhood from the browser at `/auth-robinhood` (SMS 2FA supported).
 
 ## 🖥️ Using the Dashboard
 
@@ -207,6 +232,8 @@ To enable live trading, uncomment the trade execution code in `Trading_Bot_Dashb
 ### Market Hours
 
 The bot only operates during market hours (9:30 AM - 4:00 PM ET). Outside these hours, it waits automatically.
+
+> ⚠️ Known issue: hours are checked against the **server's local clock**, with no weekend or holiday handling. On cloud hosts running UTC the bot uses the wrong hours. A fix is planned (Claude.md §4.1 S3).
 
 ### Security
 
