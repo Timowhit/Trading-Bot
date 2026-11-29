@@ -325,13 +325,24 @@ after Thanksgiving, Christmas Eve). For an unscheduled closure, add the date to
 2. Restart the application
 3. Re-enter your credentials on the setup page
 
-### 2FA Issues
+### Connecting to Robinhood (2FA / device approval)
 
-If you use 2FA on Robinhood:
+Open the dashboard and click **Connect Robinhood**, then:
 
-1. The first login may prompt for a code in the terminal
-2. Enter the code from your authenticator app
-3. Session is cached for future logins
+1. Approve the notification in the Robinhood app ("Yes, that was me") within about 2 minutes, **or**
+2. If Robinhood texts or emails you a code instead, a code box appears on the page. Type it there.
+3. The session is saved, so you won't need to approve again until it expires (about 30 days).
+
+If you use an authenticator app, set `ROBINHOOD_MFA_CODE` only for a one-off login; codes expire in 30 seconds.
+
+### Error: `'detail'` when logging in
+
+Your installed `robin-stocks` is older than 3.1 and can't handle Robinhood's current login flow.
+Update the dependencies and try again:
+
+```bash
+pip install -r requirements.txt
+```
 
 ### Port Already in Use
 

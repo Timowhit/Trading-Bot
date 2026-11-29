@@ -38,6 +38,26 @@ _Last updated: 2026-11-29 (paper portfolio, journal, performance)_
 
 ## 2. Activity log
 
+### 2026-11-29 (late): fix Robinhood login error `'detail'`
+- **Cause:** `robin-stocks==3.0.6` only understood Robinhood's old MFA/SMS challenge responses. The current
+  login answers with a device-verification workflow (approve in the app, or an SMS/email code), which
+  3.0.6 didn't recognise, so it tried `data['detail']` → `KeyError: 'detail'` before you could tap Yes.
+  Affected the dashboard Connect button and `scripts/generate_token.py`.
+- Upgraded to `robin-stocks==3.4.0` (handles the workflow; same token file location; every `rh.*` call
+  the app uses still exists).
+- New `tradingbot/rh_auth.py`: logins run in a background thread; the Connect page polls progress.
+  3.4.0 reads SMS/email codes with `input()`, which would hang a web server, so those prompts now show
+  a code box on the Connect page instead. 3.4.0's "approve in app" wait has no timeout; ours gives up
+  after 3 minutes so you can retry.
+- Connect page rewritten around that flow (single Connect button; the code box appears when Robinhood
+  sends a code). The SMS endpoints remain as aliases.
+- Also fixed: `/api/auth-status` looked for the saved token in `bot_settings.json` (moved to the
+  secret store earlier); `/api/refresh` sent raw error text to the browser; the SMS route passed an
+  argument 3.4.0 no longer accepts; `generate_token.py` showed the password while typing.
+- The app and `generate_token.py` now warn at startup if robin-stocks older than 3.1 is installed.
+- Tests: 66 (11 new), including the real 3.4.0 login code run against a fake Robinhood for both the
+  SMS-code and app-approval flows; checked the Connect page in a browser end to end.
+
 ### 2026-11-29 (night): project cleanup
 - Deleted `index.html`, `trader.html`, `strategy.html`: line-for-line copies of the built-in Setup,
   Dashboard and Strategy pages as of Jan 2026, never served and now out of date (still in git history).

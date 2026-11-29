@@ -10,9 +10,27 @@ Usage:
     python scripts/generate_token.py
 """
 
-import os
 import base64
+import getpass
+import os
+import sys
+from importlib.metadata import PackageNotFoundError, version
+
 import robin_stocks.robinhood as rh
+
+
+def check_robin_stocks_version():
+    """robin-stocks before 3.1 can't handle Robinhood's device approval ('detail' error)."""
+    try:
+        installed = version('robin-stocks')
+    except PackageNotFoundError:
+        return
+    major_minor = tuple(int(p) for p in installed.split('.')[:2] if p.isdigit())
+    if major_minor < (3, 1):
+        print(f"❌ robin-stocks {installed} is too old for Robinhood's current login (you'd see an error: 'detail').")
+        print("   Update it, then run this again:")
+        print("     pip install -r requirements.txt")
+        sys.exit(1)
 
 # Token file location
 TOKEN_PATH = os.path.join(os.path.expanduser("~"), ".tokens", "robinhood.pickle")
@@ -26,13 +44,16 @@ def main():
     print("that you can use on your cloud host (no repeated 2FA needed).")
     print()
     
-    # Get credentials
+    check_robin_stocks_version()
+    
+    # Get credentials (the password isn't shown as you type)
     username = input("Enter your Robinhood email: ").strip()
-    password = input("Enter your Robinhood password: ").strip()
+    password = getpass.getpass("Enter your Robinhood password: ").strip()
     
     print()
     print("📱 Logging in... CHECK YOUR PHONE for the approval notification!")
-    print("   Tap 'Yes' when Robinhood asks if the login was you.")
+    print("   Tap 'Yes' when Robinhood asks if the login was you (you have about 2 minutes).")
+    print("   If Robinhood texts or emails a code instead, type it here when asked.")
     print()
     
     try:
@@ -78,12 +99,14 @@ def main():
                 print("⚠️ Token file not found at:", TOKEN_PATH)
                 
         else:
-            print("❌ Login failed - no result returned")
+            print("❌ Login failed. Check your email and password, approve the notification")
+            print("   in the Robinhood app within 2 minutes, and try again.")
             
     except Exception as e:
-        print(f"❌ Error: {e}")
+        print(f"❌ Error: {e!r}")
         print()
         print("Make sure you approved the login on your phone!")
+        print("If this keeps happening, run: pip install -r requirements.txt")
 
 if __name__ == '__main__':
     main()
