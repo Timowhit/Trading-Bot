@@ -126,7 +126,7 @@ if _settings_dir:
 SECRETS = SecretStore.next_to(SETTINGS_FILE)
 _moved_secrets = SECRETS.migrate_from_settings(SETTINGS_FILE)
 if _moved_secrets:
-    print(f"🔒 Moved {', '.join(_moved_secrets)} from {SETTINGS_FILE} to {SECRETS.path}")
+    print(f"🔒 Moved {len(_moved_secrets)} sensitive value(s) out of {SETTINGS_FILE} into the secret store")
 
 
 def _load_secret_key():
