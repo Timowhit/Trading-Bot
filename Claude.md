@@ -38,6 +38,19 @@ _Last updated: 2026-11-29 (paper portfolio, journal, performance)_
 
 ## 2. Activity log
 
+### 2026-11-29 (evening, later): saved session never used; server quit on navigation
+Found from the owner's local run log:
+- **Saved tokens never logged in.** Restoring `ROBINHOOD_TOKEN` (or the saved session) only wrote
+  `~/.tokens/robinhood.pickle`; robin_stocks reads that file only inside `login()`, so every check
+  failed with "load_account_profile can only be called when logged in". This was inherited from
+  SwingTrader, so the token approach never worked. Now the session is applied to robin_stocks
+  directly (`_activate_saved_session`) and verified. The existing session file is tried before
+  the env token, so a newer Connect Robinhood session isn't overwritten by an old token.
+- **Leaving the dashboard shut the server down.** A `beforeunload` beacon called `/api/shutdown`
+  unless the user clicked a plain link, so the Connect Robinhood button, redirects and F5 all killed
+  the server (and the bot). Removed from both pages; stop it with Ctrl+C or by closing the window.
+- Tests: 71 (5 new), including the real `load_account_profile` login guard after a restore.
+
 ### 2026-11-29 (late): fix Robinhood login error `'detail'`
 - **Cause:** `robin-stocks==3.0.6` only understood Robinhood's old MFA/SMS challenge responses. The current
   login answers with a device-verification workflow (approve in the app, or an SMS/email code), which

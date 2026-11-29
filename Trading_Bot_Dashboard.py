@@ -74,6 +74,7 @@ import base64                  # For encoding tokens as strings
 from flask import Flask, render_template, render_template_string, jsonify, request, redirect, session, Response  # Web framework
 import robin_stocks.robinhood as rh   # Robinhood API wrapper
 import robin_stocks.robinhood.authentication as rh_auth_module
+import robin_stocks.robinhood.helper as rh_helper   # session/login state (used to load a saved session)
 from dotenv import load_dotenv        # Loads .env file into environment variables
 import hmac                           # For constant-time password comparison
 from werkzeug.security import generate_password_hash, check_password_hash  # Salted password hashing
@@ -276,10 +277,39 @@ def _on_robinhood_login():
 RH_LOGIN = RobinhoodLogin(rh.authentication.login, rh_auth_module, on_success=_on_robinhood_login)
 
 
+def _activate_saved_session():
+    """
+    Load the saved session file (~/.tokens/robinhood.pickle) into robin_stocks and check it works.
+
+    Writing the file isn't enough: robin_stocks only reads it inside login(), and calling
+    login() with an expired session starts a fresh login (a phone prompt). So the token is
+    applied directly here and verified with a harmless read.
+    """
+    if not os.path.exists(RH_TOKEN_PATH):
+        return False
+    try:
+        with open(RH_TOKEN_PATH, 'rb') as f:
+            data = pickle.load(f)
+        rh_helper.update_session('Authorization', f"{data['token_type']} {data['access_token']}")
+        rh_helper.set_login_state(True)
+        profile = rh.profiles.load_account_profile()
+        if profile and profile.get('url'):
+            return True
+        print("ℹ️ Saved Robinhood session was rejected (probably expired)")
+    except Exception as e:
+        print(f"ℹ️ Saved Robinhood session couldn't be used: {e}")
+    rh_helper.set_login_state(False)
+    rh_helper.update_session('Authorization', None)
+    return False
+
+
 def try_restore_session():
     """
     Try to restore a session from saved token WITHOUT triggering 2FA.
     Returns True if session is valid, False otherwise.
+    
+    Order: the session file already on disk (e.g. from Connect Robinhood), then the token
+    from ROBINHOOD_TOKEN / the secret store.
     """
     global _rh_logged_in
     
@@ -287,19 +317,17 @@ def try_restore_session():
     if _rh_logged_in:
         return True
     
-    # Try to restore token
-    restore_rh_token_from_settings()
+    if _activate_saved_session():
+        print("✅ Restored Robinhood session is valid")
+        _rh_logged_in = True
+        return True
     
-    # Check if the restored token works
-    try:
-        profile = rh.profiles.load_account_profile()
-        if profile and profile.get('url'):
-            print("✅ Restored session is valid")
-            _rh_logged_in = True
-            return True
-    except Exception as e:
-        print(f"ℹ️ No valid session: {e}")
+    if restore_rh_token_from_settings() and _activate_saved_session():
+        print("✅ Robinhood session from saved token is valid")
+        _rh_logged_in = True
+        return True
     
+    print("ℹ️ No valid Robinhood session. Click Connect Robinhood to log in.")
     return False
 
 
@@ -321,18 +349,9 @@ def login_robinhood_with_persistence():
         if not username or not password:
             raise ValueError("Missing ROBINHOOD_USERNAME or ROBINHOOD_PASSWORD environment variables")
         
-        # Try to restore existing token first
-        restore_rh_token_from_settings()
-        
-        # Check if restored token is valid
-        try:
-            profile = rh.profiles.load_account_profile()
-            if profile and profile.get('url'):
-                print("✅ Using restored Robinhood session")
-                _rh_logged_in = True
-                return True
-        except Exception as e:
-            print(f"⚠️ Restored token check failed: {e}")
+        # Try the saved session / token (never triggers 2FA)
+        if try_restore_session():
+            return True
         
         # Don't automatically try fresh login - it triggers 2FA
         # User should go to /auth-robinhood to authenticate
@@ -3832,22 +3851,8 @@ DASHBOARD_HTML = '''
                 .catch(err => console.log('Service Worker registration failed:', err));
         }
         
-        // Track if we're navigating within the app (not closing)
-        let isNavigating = false;
-        
-        // Mark internal links as navigation (not closing)
-        document.querySelectorAll('a').forEach(link => {
-            link.addEventListener('click', () => { isNavigating = true; });
-        });
-        
-        // Shutdown server when page is closed (but not when navigating)
-        window.addEventListener('beforeunload', function() {
-            if (!isNavigating) {
-                // Use sendBeacon for reliable delivery during page unload
-                navigator.sendBeacon('/api/shutdown', '');
-            }
-        });
-    </script>
+        // Closing or leaving this page doesn't stop the server: the bot keeps trading in the
+        // background. Stop it with Ctrl+C or by closing its console window.    </script>
 </body>
 </html>
 '''
@@ -4964,18 +4969,6 @@ SETTINGS_HTML = '''
             }
         }
         
-        // Track navigation
-        let isNavigating = false;
-        document.querySelectorAll('a').forEach(link => {
-            link.addEventListener('click', () => { isNavigating = true; });
-        });
-        
-        window.addEventListener('beforeunload', function() {
-            if (!isNavigating) {
-                navigator.sendBeacon('/api/shutdown', '');
-            }
-        });
-        
         // Initialize
         loadSettings();
     </script>
@@ -6044,7 +6037,7 @@ if __name__ == '__main__':
         
         print()
         print("Press Ctrl+C to stop the server.")
-        print("Closing the browser tab will also stop the server.")
+        print("Closing the browser tab does NOT stop the bot; close this window to stop it.")
     
     print("=" * 60)
     
