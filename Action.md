@@ -70,9 +70,11 @@ items to the archive at the bottom.
   Real history is the only way to know whether it's worth keeping.
 - **Answer:** paste the output here →
 
-### A11 🟡 Reinstall requirements after pulling (Windows especially)
+### A11 🔴 Reinstall requirements after pulling (fixes the `'detail'` login error)
 - [ ] After pulling the latest `Stock_market`, run `pip install -r requirements.txt`.
-- **Why:** The new market clock needs the `tzdata` package on Windows. Without it the app stops at startup.
+- **Why:** `robin-stocks` must be 3.4.0. Older versions fail Robinhood's login with `'detail'`
+  (the app and `scripts/generate_token.py` now warn about this at startup). The market clock also needs
+  the `tzdata` package on Windows. On Render, the next deploy installs both automatically.
 - **Also new:** the local dashboard now listens on this computer only. To use it from your phone on
   the same Wi-Fi, set `HOST=0.0.0.0` in `.env` (and set a dashboard password first).
 
