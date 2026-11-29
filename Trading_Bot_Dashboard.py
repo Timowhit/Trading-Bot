@@ -77,20 +77,33 @@ from dotenv import load_dotenv        # Loads .env file into environment variabl
 import hmac                           # For constant-time password comparison
 from werkzeug.security import generate_password_hash, check_password_hash  # Salted password hashing
 import secrets                        # For generating secure tokens
+from werkzeug.middleware.proxy_fix import ProxyFix  # Correct client IP/scheme behind a cloud proxy
+
+# Core trading logic lives in the tradingbot/ package (testable without Flask)
+from tradingbot.market_clock import MarketClock
+from tradingbot.strategy import TradingStrategy
+from tradingbot.engine import decide
+from tradingbot.risk import PDTGuard, DailyLossGuard
+from tradingbot.secret_store import SecretStore, SECRET_KEYS
+from tradingbot.web_security import LoginRateLimiter, same_origin
 
 # Load environment variables from .env file
 # This reads ROBINHOOD_USERNAME and ROBINHOOD_PASSWORD from .env
-load_dotenv()
+load_dotenv(interpolate=False)  # values are read literally (passwords may contain $)
 
 # Initialize Flask web application
 # Flask handles all the web routes and serves the dashboard
 app = Flask(__name__)
 
-# Secret key for session management (auto-generated if not in .env)
-app.secret_key = os.getenv('FLASK_SECRET_KEY', secrets.token_hex(32))
+# Cloud mode is on whenever the host sets PORT (Render, Railway, ...)
+IS_CLOUD = os.getenv('PORT') is not None
 
-# Session configuration
-app.config['SESSION_COOKIE_SECURE'] = False  # Set to True if using HTTPS
+# Behind a cloud proxy, trust one hop of X-Forwarded-For/Proto for client IP and https
+if IS_CLOUD:
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
+
+# Session configuration (the secret key is set below, once the secret store exists)
+app.config['SESSION_COOKIE_SECURE'] = IS_CLOUD  # Cloud hosts serve https
 app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 app.config['PERMANENT_SESSION_LIFETIME'] = 86400  # 24 hours
@@ -107,6 +120,29 @@ SETTINGS_FILE = os.getenv('SETTINGS_FILE', 'bot_settings.json')
 _settings_dir = os.path.dirname(SETTINGS_FILE)
 if _settings_dir:
     os.makedirs(_settings_dir, exist_ok=True)
+
+# Sensitive values (Robinhood token, password hash, session key) live in a separate,
+# owner-only file next to the settings file - never in bot_settings.json
+SECRETS = SecretStore.next_to(SETTINGS_FILE)
+_moved_secrets = SECRETS.migrate_from_settings(SETTINGS_FILE)
+if _moved_secrets:
+    print(f"🔒 Moved {', '.join(_moved_secrets)} from {SETTINGS_FILE} to {SECRETS.path}")
+
+
+def _load_secret_key():
+    """FLASK_SECRET_KEY env var, else a key generated once and kept in the secret store."""
+    key = os.getenv('FLASK_SECRET_KEY') or SECRETS.get('flask_secret_key')
+    if not key:
+        key = secrets.token_hex(32)
+        SECRETS.set('flask_secret_key', key)
+    return key
+
+
+# Stable across restarts, so logins survive redeploys
+app.secret_key = _load_secret_key()
+
+# Failed-login limiter for the dashboard password
+login_limiter = LoginRateLimiter(max_failures=5, window_seconds=15 * 60)
 
 # Track if we're already logged into Robinhood this session
 _rh_logged_in = False
@@ -145,13 +181,11 @@ def save_rh_token_to_settings():
             # Encode as base64 string for JSON storage
             token_b64 = base64.b64encode(token_data).decode('utf-8')
             
-            # Save to settings
-            settings = _load_settings_simple()
-            settings['rh_token'] = token_b64
-            settings['rh_token_saved_at'] = dt.datetime.now().isoformat()
-            _save_settings_simple(settings)
+            # Save to the secret store (not bot_settings.json)
+            SECRETS.set('rh_token', token_b64)
+            SECRETS.set('rh_token_saved_at', dt.datetime.now().isoformat())
             
-            print("✅ Robinhood session token saved to settings")
+            print("✅ Robinhood session token saved")
             return True
     except Exception as e:
         print(f"⚠️ Failed to save RH token: {e}")
@@ -168,11 +202,10 @@ def restore_rh_token_from_settings():
         token_b64 = os.getenv('ROBINHOOD_TOKEN')
         source = 'environment variable'
         
-        # Fall back to settings file
+        # Fall back to the secret store
         if not token_b64:
-            settings = _load_settings_simple()
-            token_b64 = settings.get('rh_token')
-            source = 'settings file'
+            token_b64 = SECRETS.get('rh_token')
+            source = 'secret store'
         
         if token_b64:
             # Decode from base64
@@ -396,12 +429,8 @@ def get_dashboard_password():
     if password:
         return password
     
-    # Check settings file
-    try:
-        settings = load_settings()
-        return settings.get('dashboard_password_hash')
-    except:
-        return None
+    # Check the secret store
+    return SECRETS.get('dashboard_password_hash')
 
 
 def set_dashboard_password(password):
@@ -414,11 +443,8 @@ def set_dashboard_password(password):
     # Hash the password (salted, slow hash - safe against brute force)
     password_hash = generate_password_hash(password)
     
-    # Save to settings
-    settings = load_settings()
-    settings['dashboard_password_hash'] = password_hash
-    save_settings(settings)
-    
+    # Save to the secret store
+    SECRETS.set('dashboard_password_hash', password_hash)
     return password_hash
 
 
@@ -463,6 +489,9 @@ def require_auth(f):
     def decorated_function(*args, **kwargs):
         # Check if auth is enabled
         if not is_auth_enabled():
+            # In the cloud, a dashboard without a password is open to the whole internet
+            if IS_CLOUD:
+                return cloud_locked_response()
             return f(*args, **kwargs)
         
         # Check if authenticated
@@ -475,11 +504,49 @@ def require_auth(f):
     return decorated_function
 
 
+CLOUD_LOCKED_HTML = '''<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard Locked</title>
+<style>
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0f0f1a;
+       color: #e0e0e0; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 16px; }
+.box { max-width: 480px; background: #1a1a2e; border: 1px solid #2d2d44; border-radius: 16px; padding: 32px; }
+h1 { margin-top: 0; font-size: 1.4rem; }
+code { background: #0f0f1a; padding: 2px 6px; border-radius: 4px; color: #00d4ff; }
+ol { padding-left: 20px; line-height: 1.7; }
+</style></head><body><div class="box">
+<h1>🔒 Dashboard locked</h1>
+<p>This bot is running in the cloud with no dashboard password, so it is locked to keep
+strangers out of your brokerage account.</p>
+<ol>
+<li>Open your host's settings (Render: your service → <b>Environment</b>).</li>
+<li>Add <code>DASHBOARD_PASSWORD</code> with a strong password.</li>
+<li>Save and redeploy, then reload this page.</li>
+</ol>
+</div></body></html>'''
+
+
+def cloud_locked_response():
+    """Response for every protected route when a cloud deploy has no password."""
+    if request.is_json or request.path.startswith('/api/'):
+        return jsonify({'error': 'Set the DASHBOARD_PASSWORD environment variable to unlock this dashboard',
+                        'locked': True}), 503
+    return render_template_string(CLOUD_LOCKED_HTML), 503
+
+
 def is_auth_enabled():
     """Check if authentication is enabled (password is set)."""
     # Check for DASHBOARD_PASSWORD in env or settings
     password = get_dashboard_password()
     return password is not None and password != ''
+
+
+@app.before_request
+def reject_cross_site_writes():
+    """CSRF protection: state-changing requests must come from this site's own pages."""
+    if request.method in ('POST', 'PUT', 'PATCH', 'DELETE'):
+        if not same_origin(request.headers.get('Origin'), request.headers.get('Referer'), request.host):
+            return jsonify({'success': False, 'error': 'Cross-site request blocked'}), 403
 
 
 # Login page HTML
@@ -1246,16 +1313,28 @@ def check_credentials_exist():
     Returns:
         bool: True if credentials are configured, False otherwise
     """
+    # Cloud hosts provide credentials as environment variables, with no .env file
+    if os.getenv('ROBINHOOD_USERNAME') and os.getenv('ROBINHOOD_PASSWORD'):
+        return True
+    
     if not os.path.exists(ENV_FILE_PATH):
         return False
     
     # Reload environment variables to get fresh values
-    load_dotenv(override=True)
+    load_dotenv(ENV_FILE_PATH, override=True, interpolate=False)
     
     username = os.getenv('ROBINHOOD_USERNAME')
     password = os.getenv('ROBINHOOD_PASSWORD')
     
     return bool(username and password)
+
+
+def _dotenv_quote(value):
+    """
+    Single-quote a value for .env. python-dotenv reads single-quoted values literally
+    (no $VAR expansion); only backslash and single quote need escaping.
+    """
+    return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
 
 
 def save_credentials(username, password):
@@ -1266,12 +1345,14 @@ def save_credentials(username, password):
         username: Robinhood username/email
         password: Robinhood password
     """
-    with open(ENV_FILE_PATH, 'w') as f:
-        f.write(f"ROBINHOOD_USERNAME={username}\n")
-        f.write(f"ROBINHOOD_PASSWORD={password}\n")
+    # Owner-only permissions: this file holds your brokerage password
+    fd = os.open(ENV_FILE_PATH, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, 'w') as f:
+        f.write(f"ROBINHOOD_USERNAME={_dotenv_quote(username)}\n")
+        f.write(f"ROBINHOOD_PASSWORD={_dotenv_quote(password)}\n")
     
     # Reload environment variables
-    load_dotenv(override=True)
+    load_dotenv(ENV_FILE_PATH, override=True, interpolate=False)
 
 
 # ============================================================================
@@ -2619,7 +2700,14 @@ def load_settings():
         'market_close_hour': Config.MARKET_CLOSE_HOUR,     # Market closes at 4:00 PM
         'market_close_minute': Config.MARKET_CLOSE_MINUTE,
         'save_graphs': Config.SAVE_GRAPHS,                 # Save trading graphs
-        'verbose_logging': Config.VERBOSE_LOGGING          # Show detailed logging
+        'verbose_logging': Config.VERBOSE_LOGGING,         # Show detailed logging
+        # Risk management
+        'limit_offset_pct': 0.001,     # Limit orders 0.1% through the market (min 1 cent)
+        'stop_loss_pct': 0.05,         # Sell if a position falls 5% below its avg cost (0 = off)
+        'take_profit_pct': 0.0,        # Sell if a position rises this much above avg cost (0 = off)
+        'max_daily_loss_pct': 0.05,    # Halt trading if equity drops 5% in a day (0 = off)
+        'pdt_guard': True,             # Block the 4th day trade in 5 days on accounts under $25k
+        'extra_market_holidays': [],   # Extra 'YYYY-MM-DD' dates the market is closed
     }
     
     # Try to load saved settings from JSON file (overrides defaults)
@@ -2739,140 +2827,44 @@ def add_trade_log(stock, action, shares, price):
 # TRADING STRATEGY - Simple Moving Average (SMA) based strategy
 # ============================================================================
 
-class TradingStrategy:
-    """
-    Simple SMA-based trading strategy.
-    
-    This strategy:
-    1. Tracks price history for each stock
-    2. Calculates a Simple Moving Average (SMA)
-    3. Generates signals based on price deviation from SMA:
-       - BUY when price drops below SMA by more than the buffer
-       - SELL when price rises above SMA by more than the buffer
-       - HOLD otherwise
-    
-    The idea is to buy when stocks dip below their average (potentially undervalued)
-    and sell when they rise above their average (potentially overvalued).
-    """
-    
-    def __init__(self, stocks, sma_window=12, trading_buffer=0.002):
-        """
-        Initialize the trading strategy.
-        
-        Args:
-            stocks: List of stock symbols to track
-            sma_window: Number of data points for SMA (default 12)
-            trading_buffer: Percentage deviation to trigger trades (default 0.2%)
-        """
-        self.stocks = stocks
-        self.sma_window = sma_window           # How many prices to average
-        self.trading_buffer = trading_buffer   # How far from SMA to trigger trade
-        # Dictionary to store price history for each stock
-        self.price_history = {stock: [] for stock in stocks}
-        self.runtime = 0  # Tracks how many iterations the bot has run
-    
-    def get_trade_signal(self, stock, current_price):
-        """
-        Get trading signal for a stock based on current price.
-        
-        This is the core trading logic:
-        1. Add current price to history
-        2. Calculate SMA if we have enough data
-        3. Compare current price to SMA
-        4. Return appropriate signal
-        
-        Args:
-            stock: Stock symbol
-            current_price: Current price of the stock
-            
-        Returns:
-            str: 'BUY', 'SELL', 'HOLD', or 'WAIT'
-        """
-        # Add new price to history
-        self.price_history[stock].append(current_price)
-        
-        # Trim history to prevent memory growth (keep 2x window size)
-        if len(self.price_history[stock]) > self.sma_window * 2:
-            self.price_history[stock] = self.price_history[stock][-self.sma_window * 2:]
-        
-        # Need enough data points before we can calculate a meaningful SMA
-        if len(self.price_history[stock]) < self.sma_window:
-            return 'WAIT'  # Not enough data yet
-        
-        # Calculate Simple Moving Average (average of last N prices)
-        prices = self.price_history[stock][-self.sma_window:]
-        sma = sum(prices) / len(prices)
-        
-        # Calculate how far current price is from SMA (as a ratio)
-        # ratio > 1 means price is above SMA
-        # ratio < 1 means price is below SMA
-        ratio = current_price / sma if sma > 0 else 1.0
-        
-        # Generate signal based on ratio vs buffer
-        if ratio < (1 - self.trading_buffer):
-            # Price is below SMA by more than buffer - potential buying opportunity
-            return 'BUY'
-        elif ratio > (1 + self.trading_buffer):
-            # Price is above SMA by more than buffer - potential selling opportunity
-            return 'SELL'
-        else:
-            # Price is near SMA - hold current position
-            return 'HOLD'
-    
-    def get_status(self, stock):
-        """
-        Get current status/metrics for a stock.
-        
-        Used by the dashboard to display SMA and ratio values.
-        
-        Args:
-            stock: Stock symbol
-            
-        Returns:
-            dict: Contains 'sma', 'price_sma_ratio', and 'prices_collected'
-        """
-        prices = self.price_history[stock]
-        
-        if len(prices) >= self.sma_window:
-            # Calculate SMA from the most recent window of prices
-            sma = sum(prices[-self.sma_window:]) / self.sma_window
-            current = prices[-1] if prices else 0
-            ratio = current / sma if sma > 0 else 1.0
-        else:
-            # Not enough data - use average of what we have
-            sma = sum(prices) / len(prices) if prices else 0
-            current = prices[-1] if prices else 0
-            ratio = 1.0  # Neutral ratio until we have enough data
-        
-        return {
-            'sma': sma,
-            'price_sma_ratio': ratio,
-            'prices_collected': len(prices)
-        }
-    
-    def increment_runtime(self):
-        """Increment the runtime counter (called after each iteration)."""
-        self.runtime += 1
+# TradingStrategy now lives in tradingbot/strategy.py (imported at the top of this file)
 
 
 # ============================================================================
 # TRADING BOT LOOP - Main bot logic that runs in a background thread
 # ============================================================================
 
+def make_market_clock(settings):
+    """Market clock in Eastern time, using the bot's configured trading window."""
+    try:
+        open_time = dt.time(int(settings.get('market_open_hour', 9)), int(settings.get('market_open_minute', 30)))
+        close_time = dt.time(int(settings.get('market_close_hour', 16)), int(settings.get('market_close_minute', 0)))
+    except (TypeError, ValueError):
+        open_time, close_time = dt.time(9, 30), dt.time(16, 0)
+    return MarketClock(open_time, close_time, settings.get('extra_market_holidays') or [])
+
+
+def _save_pdt_state(guard):
+    settings = load_settings()
+    settings['pdt_state'] = guard.to_state()
+    save_settings(settings)
+
+
 def run_trading_bot():
     """
     Main trading bot loop - runs in a background thread.
     
     This function:
-    1. Logs into Robinhood
-    2. Loads settings
+    1. Checks the Robinhood login
+    2. Loads settings and risk rules
     3. Enters main loop:
-       a. Check if market is open
+       a. Check if the market is open (Eastern time, weekends, NYSE holidays)
        b. Get current prices and holdings
-       c. Calculate trading signals
-       d. Execute trades (if enabled)
-       e. Update dashboard state
-       f. Wait for next check interval
+       c. Check the daily loss limit (halts trading if hit)
+       d. Get a signal per stock and turn it into an order decision
+          (stop-loss, take-profit, PDT guard, re-entry cooldown)
+       e. Log the trade (live order calls are disabled - paper mode)
+       f. Update dashboard state and wait for the next check
     4. Continues until stop_bot_event is set
     """
     print("=" * 60)
@@ -2881,10 +2873,10 @@ def run_trading_bot():
     
     try:
         # ----------------------------------------------------------------
-        # STEP 1: Login to Robinhood
+        # STEP 1: Check Robinhood login
         # ----------------------------------------------------------------
-        username = os.getenv('ROBINHOOD_USERNAME')  # From .env file
-        password = os.getenv('ROBINHOOD_PASSWORD')  # From .env file
+        username = os.getenv('ROBINHOOD_USERNAME')
+        password = os.getenv('ROBINHOOD_PASSWORD')
         
         if not username or not password:
             print("ERROR: Missing credentials in .env file")
@@ -2904,85 +2896,76 @@ def run_trading_bot():
             return
         
         print("✓ Login verified!")
+        with state_lock:
+            bot_state['error'] = None
         
         # ----------------------------------------------------------------
-        # STEP 2: Load settings
+        # STEP 2: Load settings and risk rules
         # ----------------------------------------------------------------
         settings = load_settings()
-        
-        # Get stocks to monitor (use Config defaults if none configured)
         stocks = settings['stocks'] if settings['stocks'] else Config.STOCKS.copy()
         
-        # Trading parameters
         trading_buffer = settings.get('trading_buffer', 0.002)
         sma_window = settings.get('sma_window', 12)
-        max_cash_per_stock = settings.get('max_cash_per_stock', 0.15)
-        min_shares_to_buy = settings.get('min_shares_to_buy', 3)
-        check_interval = settings.get('check_interval', 30)
+        check_interval = int(settings.get('check_interval', 30))
         
-        # Market hours
-        market_open_hour = settings.get('market_open_hour', 9)
-        market_open_minute = settings.get('market_open_minute', 30)
-        market_close_hour = settings.get('market_close_hour', 16)
-        market_close_minute = settings.get('market_close_minute', 0)
+        clock = make_market_clock(settings)
+        pdt_guard = PDTGuard(clock, settings.get('pdt_state'), enabled=settings.get('pdt_guard', True))
+        loss_guard = DailyLossGuard(settings.get('max_daily_loss_pct', 0.0))
+        stopped_out = {}   # symbol -> date of its last stop-loss (no re-entry that day)
         
         print(f"Monitoring stocks: {', '.join(stocks)}")
-        print(f"Trading buffer: {trading_buffer}")
-        print(f"SMA window: {sma_window}")
+        print(f"Trading buffer: {trading_buffer} | SMA window: {sma_window}")
+        print(f"Stop-loss: {settings.get('stop_loss_pct')} | Take-profit: {settings.get('take_profit_pct')} | "
+              f"Daily loss limit: {settings.get('max_daily_loss_pct')} | PDT guard: {pdt_guard.enabled}")
         
         # ----------------------------------------------------------------
         # STEP 3: Initialize trading strategy
         # ----------------------------------------------------------------
         strategy = TradingStrategy(stocks, sma_window, trading_buffer)
-        
-        iteration = 0  # Counter for logging
+        iteration = 0
         
         # ----------------------------------------------------------------
         # STEP 4: Main trading loop
         # ----------------------------------------------------------------
-        while not stop_bot_event.is_set():  # Continue until stop signal
+        while not stop_bot_event.is_set():
             
-            # Check if market is currently open
-            time_now = dt.datetime.now().time()
-            market_open = dt.time(market_open_hour, market_open_minute, 0)
-            market_close = dt.time(market_close_hour, market_close_minute, 0)
+            market = clock.status()
+            with state_lock:
+                bot_state['market'] = market
             
-            if not (market_open < time_now < market_close):
-                # Market is closed - wait and check again
-                print(f"Market closed. Waiting... (opens {market_open}, closes {market_close})")
-                # Check for stop signal every 10 seconds while waiting
-                for _ in range(6):  # 6 x 10 seconds = 1 minute
+            if not market['open']:
+                print(f"Market closed ({market['reason']}). Next open: {market.get('next_open_label')}")
+                # Check for stop signal every 10 seconds, re-check the clock each minute
+                for _ in range(6):
                     if stop_bot_event.is_set():
                         break
                     time.sleep(10)
-                continue  # Go back to start of loop
+                continue
             
             iteration += 1
-            print(f"\n--- Iteration {iteration} at {dt.datetime.now().strftime('%H:%M:%S')} ---")
+            now_et = MarketClock.now()
+            today = now_et.date()
+            print(f"\n--- Iteration {iteration} at {now_et.strftime('%H:%M:%S')} ET ---")
             
             try:
                 # --------------------------------------------------------
                 # Get account information from Robinhood
                 # --------------------------------------------------------
                 profile = rh.account.build_user_profile()
-                cash = float(profile.get('cash', 0))      # Available cash
-                equity = float(profile.get('equity', 0))  # Total portfolio value
+                cash = float(profile.get('cash', 0))
+                equity = float(profile.get('equity', 0))
                 
-                # Get current prices for all monitored stocks
                 prices_list = rh.stocks.get_latest_price(stocks)
                 
-                # Get current holdings (what stocks we own)
                 rh_holdings = rh.account.build_holdings()
-                holdings = {}       # {stock: quantity}
-                bought_prices = {}  # {stock: average_buy_price}
-                
+                holdings = {}
+                bought_prices = {}
                 for stock in stocks:
                     try:
-                        # Try to get holding info for this stock
-                        holdings[stock] = int(float(rh_holdings[stock]['quantity']))
+                        holdings[stock] = float(rh_holdings[stock]['quantity'])
                         bought_prices[stock] = float(rh_holdings[stock]['average_buy_price'])
-                    except (KeyError, TypeError):
-                        # We don't own this stock
+                    except (KeyError, TypeError, ValueError):
                         holdings[stock] = 0
                         bought_prices[stock] = 0
                 
@@ -2990,89 +2973,95 @@ def run_trading_bot():
                 print(f"Holdings: {holdings}")
                 
                 # --------------------------------------------------------
+                # Daily loss limit: halt for good (until resumed) if hit
+                # --------------------------------------------------------
+                tripped, loss_message = loss_guard.check(equity, today)
+                if tripped:
+                    halt_trading(loss_message)
+                    break
+                
+                # --------------------------------------------------------
                 # Process each stock
                 # --------------------------------------------------------
-                signals_dict = {}   # Store signals for dashboard
-                sma_dict = {}       # Store SMA values for dashboard
-                ratios_dict = {}    # Store ratios for dashboard
-                price_dict = {}     # Store prices for dashboard
+                signals_dict = {}
+                sma_dict = {}
+                ratios_dict = {}
+                price_dict = {}
+                triggers_dict = {}
+                decisions_dict = {}
                 
                 for i, stock in enumerate(stocks):
                     try:
-                        # Get current price (convert from string to float)
                         price = float(prices_list[i]) if prices_list[i] else 0
                         price_dict[stock] = price
                         print(f"\n{stock}: ${price:.2f}")
                         
-                        # Get trading signal from strategy
                         signal = strategy.get_trade_signal(stock, price)
-                        print(f"  Signal: {signal}")
-                        
-                        # Store for dashboard
-                        signals_dict[stock] = signal
                         status = strategy.get_status(stock)
+                        signals_dict[stock] = signal
                         sma_dict[stock] = status['sma']
                         ratios_dict[stock] = status['price_sma_ratio']
+                        triggers_dict[stock] = {'buy_below': status['buy_below'],
+                                                'sell_above': status['sell_above'],
+                                                'prices_collected': status['prices_collected'],
+                                                'needed': sma_window}
+                        print(f"  Signal: {signal}")
                         
-                        # ------------------------------------------------
-                        # Execute trades based on signal
-                        # ------------------------------------------------
-                        if signal == 'BUY':
-                            # Calculate how many shares we can afford
-                            max_investment = cash * max_cash_per_stock  # e.g., 15% of cash
-                            shares_to_buy = int(max_investment / price) if price > 0 else 0
+                        decision = decide(signal, price, holdings[stock], bought_prices[stock], cash, settings,
+                                          allow_buy=stopped_out.get(stock) != today)
+                        
+                        # PDT guard: don't let a same-day sell flag the account
+                        if decision.action == 'SELL':
+                            allowed, pdt_message = pdt_guard.sell_allowed(stock, equity, today)
+                            if not allowed:
+                                print(f"  ⚠️ {pdt_message}")
+                                decision.action, decision.reason = None, pdt_message
+                        
+                        decisions_dict[stock] = decision.reason
+                        
+                        if decision.action == 'BUY':
+                            print(f"🟢 BUY: {stock} - {decision.shares} shares @ ${decision.limit} ({decision.reason})")
+                            add_trade_log(stock, 'BUY', decision.shares, decision.limit)
+                            pdt_guard.record_buy(stock, today)
+                            _save_pdt_state(pdt_guard)
+                            cash -= decision.shares * decision.limit
                             
-                            # Only buy if we can afford minimum shares AND don't already own any
-                            if shares_to_buy >= min_shares_to_buy and holdings[stock] == 0:
-                                # Add $0.10 to price for limit order (ensures execution)
-                                buy_price = round(price + 0.10, 2)
-                                print(f"🟢 BUY: {stock} - {shares_to_buy} shares @ ${buy_price}")
-                                
-                                # Log the trade for dashboard display
-                                add_trade_log(stock, 'BUY', shares_to_buy, buy_price)
-                                
-                                # ============================================
-                                # UNCOMMENT BELOW FOR LIVE TRADING:
-                                # WARNING: This will execute real trades!
-                                # ============================================
-                                # rh.orders.order_buy_limit(
-                                #     symbol=stock,
-                                #     quantity=shares_to_buy,
-                                #     limitPrice=buy_price,
-                                #     timeInForce='gfd'  # Good for day
-                                # )
+                            # ============================================
+                            # LIVE TRADING IS DISABLED (paper mode).
+                            # Before enabling, backtest the strategy
+                            # (python -m tradingbot.backtest --help).
+                            # ============================================
+                            # rh.orders.order_buy_limit(
+                            #     symbol=stock,
+                            #     quantity=decision.shares,
+                            #     limitPrice=decision.limit,
+                            #     timeInForce='gfd'
+                            # )
                         
-                        elif signal == 'SELL':
-                            # Only sell if we actually own shares
-                            if holdings[stock] > 0:
-                                # Subtract $0.10 from price for limit order
-                                sell_price = round(price - 0.10, 2)
-                                print(f"🔴 SELL: {stock} - {holdings[stock]} shares @ ${sell_price}")
-                                
-                                # Log the trade for dashboard display
-                                add_trade_log(stock, 'SELL', holdings[stock], sell_price)
-                                
-                                # ============================================
-                                # UNCOMMENT BELOW FOR LIVE TRADING:
-                                # WARNING: This will execute real trades!
-                                # ============================================
-                                # rh.orders.order_sell_limit(
-                                #     symbol=stock,
-                                #     quantity=holdings[stock],
-                                #     limitPrice=sell_price,
-                                #     timeInForce='gfd'  # Good for day
-                                # )
+                        elif decision.action == 'SELL':
+                            print(f"🔴 SELL: {stock} - {decision.shares} shares @ ${decision.limit} ({decision.reason})")
+                            add_trade_log(stock, 'SELL', decision.shares, decision.limit)
+                            pdt_guard.record_sell(stock, today)
+                            _save_pdt_state(pdt_guard)
+                            if decision.reason.startswith('Stop-loss'):
+                                stopped_out[stock] = today
+                            
+                            # LIVE TRADING IS DISABLED (paper mode).
+                            # rh.orders.order_sell_limit(
+                            #     symbol=stock,
+                            #     quantity=decision.shares,
+                            #     limitPrice=decision.limit,
+                            #     timeInForce='gfd'
+                            # )
                         
-                        else:  # HOLD or WAIT
-                            if holdings[stock] > 0:
-                                print(f"  Holding {holdings[stock]} shares")
+                        elif holdings[stock] > 0:
+                            print(f"  Holding {holdings[stock]} shares")
                         
-                        # Print additional info
                         print(f"  SMA: ${status['sma']:.2f}, Ratio: {status['price_sma_ratio']:.4f}")
                     
                     except Exception as e:
                         print(f"Error processing {stock}: {e}")
-                        continue  # Skip to next stock
+                        continue
                 
                 # --------------------------------------------------------
                 # Update dashboard with latest data
@@ -3086,6 +3075,12 @@ def run_trading_bot():
                     cash=cash,
                     equity=equity
                 )
+                with state_lock:
+                    bot_state['triggers'] = triggers_dict
+                    bot_state['decisions'] = decisions_dict
+                    bot_state['pdt'] = {'day_trades_in_window': pdt_guard.day_trades_in_window(today),
+                                        'limit': 3, 'applies': pdt_guard.enabled and equity < 25_000}
+                    bot_state['last_tick'] = now_et.isoformat(timespec='seconds')
                 
                 strategy.increment_runtime()
             
@@ -3098,7 +3093,6 @@ def run_trading_bot():
             # Wait for next check interval
             # --------------------------------------------------------
             print(f"\nWaiting {check_interval} seconds...")
-            # Check for stop signal every second during wait
             for _ in range(check_interval):
                 if stop_bot_event.is_set():
                     break
@@ -3110,9 +3104,6 @@ def run_trading_bot():
         traceback.print_exc()
     
     finally:
-        # ----------------------------------------------------------------
-        # Cleanup when bot stops (either normally or due to error)
-        # ----------------------------------------------------------------
         print("\n" + "=" * 60)
         print("TRADING BOT STOPPED")
         print("=" * 60)
@@ -3194,6 +3185,27 @@ DASHBOARD_HTML = '''
         }
         .status-running { background: #00c853; color: #000; }
         .status-stopped { background: #ff5252; color: #fff; }
+        .status-halted { background: #ff9100; color: #000; }
+        
+        /* Trading mode badge (PAPER / LIVE) */
+        .mode-badge { padding: 8px 14px; border-radius: 20px; font-weight: 700; font-size: 0.8rem; letter-spacing: 0.05em; }
+        .mode-paper { background: #1e3a5f; color: #7cc4ff; border: 1px solid #2f6aa3; }
+        .mode-live { background: #5f1e1e; color: #ffb3b3; border: 1px solid #a32f2f; }
+        
+        /* Market status line and halt banner */
+        .market-line { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center;
+                       margin: -10px 0 20px; color: #9aa0b4; font-size: 0.9rem; }
+        .market-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+        .market-dot.open { background: #00c853; }
+        .market-dot.closed { background: #6b6f80; }
+        .halt-banner { display: none; background: #3d2400; border: 1px solid #ff9100; color: #ffd8a8;
+                       padding: 14px 18px; border-radius: 12px; margin-bottom: 20px; }
+        .halt-banner strong { color: #ffb74d; }
+        .halt-banner .btn { margin-left: 12px; padding: 6px 14px; }
+        .btn-kill { background: #3a1010; color: #ff8a80; border: 1px solid #ff5252; }
+        .btn-kill:hover { background: #ff5252; color: #fff; }
+        .btn-resume { background: #ff9100; color: #000; }
+        .signal-hint { display: block; font-size: 0.75rem; color: #8a8fa3; font-weight: 400; margin-top: 2px; }
         
         /* Control buttons container */
         .controls { display: flex; gap: 10px; flex-wrap: wrap; }
@@ -3301,16 +3313,32 @@ DASHBOARD_HTML = '''
         <header>
             <h1>🤖 Trading Bot Dashboard</h1>
             <div class="controls">
-                <!-- Status badge shows RUNNING or STOPPED -->
+                <!-- PAPER = orders are simulated and logged only; LIVE = real orders -->
+                <span id="modeBadge" class="mode-badge mode-paper" title="Orders are simulated and logged only. No real trades are placed.">PAPER</span>
+                <!-- Status badge shows RUNNING, STOPPED or HALTED -->
                 <span id="statusBadge" class="status-badge status-stopped">STOPPED</span>
                 <!-- Control buttons -->
                 <button id="startBtn" class="btn btn-start" onclick="startBot()">▶ Start</button>
                 <button id="stopBtn" class="btn btn-stop" onclick="stopBot()" disabled>■ Stop</button>
                 <button class="btn btn-refresh" onclick="refreshData()">↻ Refresh</button>
+                <button id="killBtn" class="btn btn-kill" onclick="killSwitch()" title="Stop the bot and keep it stopped, even after restarts, until you resume">⛔ Kill switch</button>
                 <a href="/settings" class="btn btn-settings">⚙ Settings</a>
                 <button class="btn btn-logout" onclick="logout()" title="Logout">🚪</button>
             </div>
         </header>
+        
+        <!-- Market status, PDT counter and last bot tick -->
+        <div class="market-line">
+            <span><span id="marketDot" class="market-dot closed"></span><span id="marketText">Market status loading…</span></span>
+            <span id="pdtText"></span>
+            <span id="tickText"></span>
+        </div>
+        
+        <!-- Shown when trading is halted (kill switch or daily loss limit) -->
+        <div id="haltBanner" class="halt-banner">
+            <strong>⛔ Trading halted.</strong> <span id="haltReason"></span>
+            <button class="btn btn-resume" onclick="resumeTrading()">Resume</button>
+        </div>
         
         <!-- Summary cards row -->
         <div class="grid">
@@ -3430,12 +3458,19 @@ DASHBOARD_HTML = '''
                 badge.className = 'status-badge status-running';
                 startBtn.disabled = true;
                 stopBtn.disabled = false;
+            } else if (data.halted) {
+                badge.textContent = 'HALTED';
+                badge.className = 'status-badge status-halted';
+                startBtn.disabled = true;
+                stopBtn.disabled = true;
             } else {
                 badge.textContent = 'STOPPED';
                 badge.className = 'status-badge status-stopped';
                 startBtn.disabled = false;
                 stopBtn.disabled = true;
             }
+            
+            updateMarketLine(data);
             
             // Update summary cards
             document.getElementById('equity').textContent = formatMoney(data.equity);
@@ -3456,6 +3491,61 @@ DASHBOARD_HTML = '''
             
             // Update timestamp
             document.getElementById('lastUpdate').textContent = data.last_update || 'Never';
+        }
+        
+        /**
+         * Mode badge, market status, PDT counter, last tick and halt banner
+         */
+        function updateMarketLine(data) {
+            const mode = document.getElementById('modeBadge');
+            const live = data.mode === 'LIVE';
+            mode.textContent = live ? 'LIVE' : 'PAPER';
+            mode.className = 'mode-badge ' + (live ? 'mode-live' : 'mode-paper');
+            mode.title = live ? 'Real orders are being placed with Robinhood.'
+                              : 'Orders are simulated and logged only. No real trades are placed.';
+            
+            const m = data.market || {};
+            document.getElementById('marketDot').className = 'market-dot ' + (m.open ? 'open' : 'closed');
+            let text;
+            if (m.open) {
+                const closes = m.closes_at ? new Date(m.closes_at).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) : '';
+                text = 'Market open' + (closes ? ' · bot stops at ' + closes : '') + (m.early_close ? ' (early close)' : '');
+            } else {
+                text = 'Market closed · ' + (m.reason || '') + (m.next_open_label ? ' · next window ' + m.next_open_label : '');
+            }
+            document.getElementById('marketText').textContent = text;
+            
+            const pdt = data.pdt;
+            document.getElementById('pdtText').textContent = (pdt && pdt.applies)
+                ? `Day trades: ${pdt.day_trades_in_window}/${pdt.limit} in 5 days` : '';
+            document.getElementById('tickText').textContent = data.last_tick
+                ? 'Last bot check: ' + new Date(data.last_tick).toLocaleTimeString() : '';
+            
+            const banner = document.getElementById('haltBanner');
+            if (data.halted) {
+                document.getElementById('haltReason').textContent =
+                    `${data.halted.reason} (${new Date(data.halted.at).toLocaleString()})`;
+                banner.style.display = 'block';
+            } else {
+                banner.style.display = 'none';
+            }
+            document.getElementById('killBtn').disabled = !!data.halted;
+        }
+        
+        /**
+         * Plain-language explanation of what would trigger the next trade
+         */
+        function signalHint(data, stock) {
+            const t = (data.triggers || {})[stock];
+            const reason = (data.decisions || {})[stock];
+            if (!t) return '';
+            if (t.prices_collected < t.needed) {
+                return `Collecting prices ${t.prices_collected}/${t.needed}`;
+            }
+            const held = ((data.holdings_info || {})[stock] || {}).quantity > 0;
+            let hint = held ? `Sells above ${formatMoney(t.sell_above)}` : `Buys below ${formatMoney(t.buy_below)}`;
+            if (reason && !['Holding', 'No signal'].includes(reason)) hint += ' · ' + reason;
+            return hint;
         }
         
         /**
@@ -3505,7 +3595,7 @@ DASHBOARD_HTML = '''
                     <td>${formatMoney(price)}</td>
                     <td>${formatMoney(info.equity)}</td>
                     <td class="${pctClass}">${formatPercent(info.percent_change)}</td>
-                    <td class="${getSignalClass(signal)}">${signal || '-'}</td>
+                    <td class="${getSignalClass(signal)}">${signal || '-'}<span class="signal-hint">${escapeHtml(signalHint(data, stock))}</span></td>
                     <td>${sma ? formatMoney(sma) : '-'}</td>
                     <td>${ratio ? ratio.toFixed(4) : '-'}</td>
                 </tr>`;
@@ -3607,6 +3697,34 @@ DASHBOARD_HTML = '''
         /**
          * Stop the trading bot
          */
+        async function killSwitch() {
+            if (!confirm('Kill switch: stop the bot and keep it stopped, even after restarts, until you press Resume?')) return;
+            try {
+                const response = await fetch('/api/bot/halt', { method: 'POST' });
+                const data = await response.json();
+                if (!data.success) alert(data.message || 'Failed to halt trading');
+                setTimeout(fetchStatus, 1000);
+            } catch (e) {
+                alert('Error halting trading');
+            }
+        }
+        
+        async function resumeTrading() {
+            if (!confirm('Clear the halt? The bot stays stopped until you press Start.')) return;
+            try {
+                const response = await fetch('/api/bot/resume', { method: 'POST' });
+                const data = await response.json();
+                if (!data.success) alert(data.message || 'Failed to resume');
+                fetchStatus();
+            } catch (e) {
+                alert('Error resuming');
+            }
+        }
+        
+        function escapeHtml(text) {
+            return String(text).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+        }
+        
         async function stopBot() {
             try {
                 const response = await fetch('/api/bot/stop', { method: 'POST' });
@@ -4349,6 +4467,70 @@ SETTINGS_HTML = '''
                 </div>
             </div>
             
+            <!-- Risk Management -->
+            <div class="card">
+                <h2>🛡 Risk Management</h2>
+                <p class="card-description">
+                    Safety rules applied to every trade. Set a percentage to 0 to turn that rule off.
+                </p>
+                
+                <div class="form-group">
+                    <label>Stop-Loss</label>
+                    <div class="input-with-suffix">
+                        <input type="number" id="stopLossPct" step="0.5" min="0" max="50" value="5">
+                        <span class="input-suffix">% below avg cost</span>
+                    </div>
+                    <div class="help-text">
+                        Sells a position once it falls this far below what you paid. After a stop-loss,
+                        the bot won't buy that stock again until the next trading day.
+                    </div>
+                </div>
+                
+                <div class="form-group">
+                    <label>Take-Profit</label>
+                    <div class="input-with-suffix">
+                        <input type="number" id="takeProfitPct" step="0.5" min="0" max="500" value="0">
+                        <span class="input-suffix">% above avg cost</span>
+                    </div>
+                    <div class="help-text">Sells a position once it gains this much. 0 = only sell on the SMA signal.</div>
+                </div>
+                
+                <div class="form-group">
+                    <label>Daily Loss Limit</label>
+                    <div class="input-with-suffix">
+                        <input type="number" id="maxDailyLossPct" step="0.5" min="0" max="50" value="5">
+                        <span class="input-suffix">% of equity</span>
+                    </div>
+                    <div class="help-text">
+                        If your account drops this much from its value at the first check of the day, the bot
+                        halts and stays halted (even after restarts) until you press Resume on the dashboard.
+                    </div>
+                </div>
+                
+                <div class="form-group">
+                    <label>Limit Order Offset</label>
+                    <div class="input-with-suffix">
+                        <input type="number" id="limitOffsetPct" step="0.05" min="0" max="5" value="0.1">
+                        <span class="input-suffix">%</span>
+                    </div>
+                    <div class="help-text">
+                        How far past the current price limit orders are placed so they fill (minimum 1 cent).
+                        A percentage works the same for a $10 stock and a $500 one.
+                    </div>
+                </div>
+                
+                <div class="form-group">
+                    <label>
+                        <input type="checkbox" id="pdtGuard" checked>
+                        Pattern Day Trader guard
+                    </label>
+                    <div class="help-text">
+                        Accounts under $25,000 are restricted for 90 days after 4 day trades in 5 trading days.
+                        When on, the bot holds a position overnight rather than make that 4th day trade.
+                    </div>
+                </div>
+            </div>
+            
             <!-- Timing Settings -->
             <div class="card">
                 <h2>⏱ Timing & Frequency</h2>
@@ -4563,6 +4745,12 @@ SETTINGS_HTML = '''
             document.getElementById('marketOpenMinute').value = settings.market_open_minute || 30;
             document.getElementById('marketCloseHour').value = settings.market_close_hour || 15;
             document.getElementById('marketCloseMinute').value = settings.market_close_minute || 59;
+            const pct = (v, d) => +(((v ?? d) * 100).toFixed(2));
+            document.getElementById('stopLossPct').value = pct(settings.stop_loss_pct, 0.05);
+            document.getElementById('takeProfitPct').value = pct(settings.take_profit_pct, 0);
+            document.getElementById('maxDailyLossPct').value = pct(settings.max_daily_loss_pct, 0.05);
+            document.getElementById('limitOffsetPct').value = pct(settings.limit_offset_pct, 0.001);
+            document.getElementById('pdtGuard').checked = settings.pdt_guard !== false;
         }
         
         // Get current form values
@@ -4579,6 +4767,11 @@ SETTINGS_HTML = '''
                 market_open_minute: parseInt(document.getElementById('marketOpenMinute').value),
                 market_close_hour: parseInt(document.getElementById('marketCloseHour').value),
                 market_close_minute: parseInt(document.getElementById('marketCloseMinute').value),
+                stop_loss_pct: (parseFloat(document.getElementById('stopLossPct').value) || 0) / 100,
+                take_profit_pct: (parseFloat(document.getElementById('takeProfitPct').value) || 0) / 100,
+                max_daily_loss_pct: (parseFloat(document.getElementById('maxDailyLossPct').value) || 0) / 100,
+                limit_offset_pct: (parseFloat(document.getElementById('limitOffsetPct').value) || 0) / 100,
+                pdt_guard: document.getElementById('pdtGuard').checked,
                 custom_presets: customPresets
             };
         }
@@ -4598,7 +4791,7 @@ SETTINGS_HTML = '''
                 if (result.success) {
                     showMessage('success', '✓ Settings saved successfully!');
                 } else {
-                    showMessage('error', 'Failed to save settings');
+                    showMessage('error', result.message || 'Failed to save settings');
                 }
             } catch (e) {
                 console.error('Error saving settings:', e);
@@ -4801,6 +4994,10 @@ def dashboard():
     On first visit (session), redirects to strategy selection.
     Otherwise returns the dashboard HTML.
     """
+    # In the cloud, never serve anything without a dashboard password
+    if IS_CLOUD and not is_auth_enabled():
+        return cloud_locked_response()
+
     # Check if credentials exist, redirect to setup if not
     if not check_credentials_exist():
         return redirect('/setup')
@@ -4832,7 +5029,30 @@ def setup_page():
     URL: http://127.0.0.1:5000/setup
     Shown when .env file is missing or incomplete.
     """
+    blocked = credential_setup_blocked()
+    if blocked:
+        return blocked
     return render_template_string(SETUP_HTML)
+
+
+def credential_setup_blocked():
+    """
+    Who may write Robinhood credentials to .env:
+    - locally: anyone before credentials exist (first run), afterwards only a logged-in user
+    - cloud: nobody - credentials come from the host's environment variables
+    Returns an error response, or None if allowed.
+    """
+    if IS_CLOUD:
+        if not is_auth_enabled():
+            return cloud_locked_response()
+        return jsonify({'success': False,
+                        'message': "In cloud mode, set ROBINHOOD_USERNAME and ROBINHOOD_PASSWORD "
+                                   "in your host's environment variables"}), 403
+    if check_credentials_exist() and is_auth_enabled() and not is_authenticated():
+        if request.path.startswith('/api/'):
+            return jsonify({'success': False, 'message': 'Log in to change credentials'}), 401
+        return redirect('/login')
+    return None
 
 
 @app.route('/api/setup/credentials', methods=['POST'])
@@ -4843,10 +5063,19 @@ def save_credentials_api():
     URL: http://127.0.0.1:5000/api/setup/credentials (POST only)
     Receives username and password from the setup form and saves to .env file.
     """
+    blocked = credential_setup_blocked()
+    if blocked:
+        return blocked
+
     try:
-        data = request.json
-        username = data.get('username', '').strip()
-        password = data.get('password', '')
+        data = request.json or {}
+        username = str(data.get('username', '')).strip()
+        password = str(data.get('password', ''))
+
+        # Line breaks or other control characters would let a value add extra lines
+        # (e.g. DASHBOARD_PASSWORD=...) to the .env file
+        if any(ord(ch) < 32 or ord(ch) == 127 for ch in username + password):
+            return jsonify({'success': False, 'message': 'Credentials contain invalid characters'}), 400
         
         if not username or not password:
             return jsonify({'success': False, 'message': 'Username and password are required'})
@@ -4855,9 +5084,10 @@ def save_credentials_api():
         save_credentials(username, password)
         
         return jsonify({'success': True, 'message': 'Credentials saved successfully'})
-    
+
     except Exception as e:
-        return jsonify({'success': False, 'message': str(e)})
+        print(f"❌ Failed to save credentials: {e}")
+        return jsonify({'success': False, 'message': 'Could not save credentials. See the server log.'}), 500
 
 
 @app.route('/api/check-credentials')
@@ -4939,14 +5169,22 @@ def login_page():
 @app.route('/api/login', methods=['POST'])
 def api_login():
     """API endpoint to authenticate user."""
-    data = request.json
+    client = request.remote_addr or 'unknown'
+    wait = login_limiter.retry_after(client)
+    if wait:
+        return jsonify({'success': False,
+                        'message': f'Too many failed attempts. Try again in {wait // 60 + 1} minutes.'}), 429
+    
+    data = request.json or {}
     password = data.get('password', '')
     
     if verify_password(password):
+        login_limiter.reset(client)
         session['authenticated'] = True
         session.permanent = True
         return jsonify({'success': True})
     else:
+        login_limiter.record_failure(client)
         return jsonify({'success': False, 'message': 'Invalid password'})
 
 
@@ -4963,6 +5201,9 @@ def setup_password_page():
     # Only show if no password is set
     if is_auth_enabled():
         return redirect('/login')
+    # In the cloud, the first stranger to find the URL must not get to pick the password
+    if IS_CLOUD:
+        return cloud_locked_response()
     return render_template_string(PASSWORD_SETUP_HTML)
 
 
@@ -4972,6 +5213,9 @@ def api_setup_password():
     # Don't allow overwriting an existing password without being logged in
     if is_auth_enabled() and not is_authenticated():
         return jsonify({'success': False, 'message': 'A password is already set'}), 403
+    # In the cloud the password comes from the DASHBOARD_PASSWORD env var
+    if IS_CLOUD and not is_auth_enabled():
+        return cloud_locked_response()
     
     data = request.json
     password = data.get('password', '')
@@ -5320,8 +5564,41 @@ def get_status():
     Returns JSON with all current bot state data.
     Called by dashboard JavaScript to update the display.
     """
+    settings = load_settings()
     with state_lock:
-        return jsonify(bot_state)
+        data = dict(bot_state)
+    data['mode'] = 'PAPER'   # Live order calls are disabled in run_trading_bot
+    data['market'] = make_market_clock(settings).status()
+    data['halted'] = settings.get('trading_halted')
+    data['pdt'] = bot_state.get('pdt')
+    data['risk'] = {k: settings.get(k) for k in
+                    ('stop_loss_pct', 'take_profit_pct', 'max_daily_loss_pct', 'limit_offset_pct', 'pdt_guard')}
+    return jsonify(data)
+
+
+# Settings the bot manages itself; the settings page can't overwrite them
+PROTECTED_SETTINGS = ('trading_halted', 'pdt_state')
+
+
+def validate_risk_settings(settings):
+    """Return an error message if a risk setting is out of range, else None."""
+    limits = {
+        'limit_offset_pct': (0, 0.05),
+        'stop_loss_pct': (0, 0.5),
+        'take_profit_pct': (0, 5),
+        'max_daily_loss_pct': (0, 0.5),
+        'max_cash_per_stock': (0, 1),
+    }
+    for key, (low, high) in limits.items():
+        try:
+            value = float(settings.get(key, 0))
+        except (TypeError, ValueError):
+            return f'{key} must be a number'
+        if not low <= value <= high:
+            return f'{key} must be between {low} and {high}'
+        settings[key] = value
+    settings['pdt_guard'] = bool(settings.get('pdt_guard', True))
+    return None
 
 
 @app.route('/api/settings', methods=['GET', 'POST'])
@@ -5335,9 +5612,22 @@ def handle_settings():
     POST: Saves new settings from JSON body
     """
     if request.method == 'GET':
-        return jsonify(load_settings())
+        settings = load_settings()
+        for key in SECRET_KEYS + PROTECTED_SETTINGS:
+            settings.pop(key, None)
+        return jsonify(settings)
     else:
-        settings = request.json
+        incoming = request.json
+        if not isinstance(incoming, dict):
+            return jsonify({'success': False, 'message': 'Expected a JSON object'}), 400
+        # Merge into existing settings; secrets and bot-managed state can't be set from the browser
+        settings = load_settings()
+        for key, value in incoming.items():
+            if key not in SECRET_KEYS and key not in PROTECTED_SETTINGS:
+                settings[key] = value
+        error = validate_risk_settings(settings)
+        if error:
+            return jsonify({'success': False, 'message': error}), 400
         save_settings(settings)
         return jsonify({'success': True})
 
@@ -5351,9 +5641,8 @@ def start_bot():
     URL: http://127.0.0.1:5000/api/bot/start (POST only)
     Starts the bot in a background thread if not already running.
     """
-    if not start_bot_thread():
-        return jsonify({'success': False, 'message': 'Bot is already running'})
-    return jsonify({'success': True, 'message': 'Bot started'})
+    started, message = start_bot_thread()
+    return jsonify({'success': started, 'message': message})
 
 
 def start_bot_thread():
@@ -5361,14 +5650,18 @@ def start_bot_thread():
     Start the trading bot in a background thread.
     
     Returns:
-        bool: False if the bot was already running, True if it was started
+        (bool, str): whether it started, and a message for the user
     """
     global bot_thread, stop_bot_event
+    
+    halted = load_settings().get('trading_halted')
+    if halted:
+        return False, f"Trading is halted: {halted.get('reason')}. Resume it from the dashboard first."
     
     # Check-and-set under one lock so two callers can't both start it
     with state_lock:
         if bot_state['running']:
-            return False
+            return False, 'Bot is already running'
         bot_state['running'] = True
     
     # Clear any previous stop signal
@@ -5377,7 +5670,34 @@ def start_bot_thread():
     # Start bot in background thread (daemon=True means it dies when main program exits)
     bot_thread = threading.Thread(target=run_trading_bot, daemon=True)
     bot_thread.start()
-    return True
+    return True, 'Bot started'
+
+
+def halt_trading(reason):
+    """Kill switch: stop the bot and keep it stopped (even across restarts) until resumed."""
+    settings = load_settings()
+    settings['trading_halted'] = {'at': dt.datetime.now().isoformat(timespec='seconds'), 'reason': reason}
+    save_settings(settings)
+    stop_bot_event.set()
+    print(f"🛑 TRADING HALTED: {reason}")
+
+
+@app.route('/api/bot/halt', methods=['POST'])
+@require_auth
+def halt_bot():
+    """Kill switch endpoint. Note: open Robinhood orders are not cancelled (live trading is off)."""
+    halt_trading('Kill switch pressed on the dashboard')
+    return jsonify({'success': True, 'message': 'Trading halted'})
+
+
+@app.route('/api/bot/resume', methods=['POST'])
+@require_auth
+def resume_bot():
+    """Clear a halt so the bot can be started again."""
+    settings = load_settings()
+    settings.pop('trading_halted', None)
+    save_settings(settings)
+    return jsonify({'success': True, 'message': 'Halt cleared. You can start the bot again.'})
 
 
 @app.route('/healthz')
@@ -5411,13 +5731,18 @@ def stop_bot():
 
 
 @app.route('/api/shutdown', methods=['POST'])
+@require_auth
 def shutdown_server():
     """
     API endpoint to shut down the entire Flask server.
     
     URL: http://127.0.0.1:5000/api/shutdown (POST only)
     Called when browser tab is closed to terminate the program.
+    Disabled in the cloud, where the host manages the process.
     """
+    if IS_CLOUD:
+        return jsonify({'success': False, 'message': 'Shutdown is disabled in cloud mode'}), 403
+    
     # Stop the trading bot first if running
     global stop_bot_event
     stop_bot_event.set()
@@ -5493,7 +5818,7 @@ def refresh_data():
         holdings_info = {}
         for stock in all_stocks:
             try:
-                holdings[stock] = int(float(rh_holdings[stock]['quantity']))
+                holdings[stock] = float(rh_holdings[stock]['quantity'])
                 holdings_info[stock] = {
                     'quantity': holdings[stock],
                     'avg_price': float(rh_holdings[stock]['average_buy_price']),
@@ -5622,9 +5947,7 @@ def refresh_data():
 
 # Server port - uses PORT env variable for cloud platforms (Render, Railway, etc.)
 PORT = int(os.getenv('PORT', 5000))
-
-# Detect if running in cloud (PORT env var is set by cloud platforms)
-IS_CLOUD = os.getenv('PORT') is not None
+# (IS_CLOUD is defined near the top of this file, next to the Flask app setup)
 
 
 def open_browser():
@@ -5722,9 +6045,12 @@ if __name__ == '__main__':
     # Optionally start the bot on boot, so restarts and redeploys don't leave it stopped
     if os.getenv('AUTO_START_BOT', '').lower() in ('1', 'true', 'yes'):
         print("▶️  AUTO_START_BOT is on - starting trading bot")
-        start_bot_thread()
+        started, message = start_bot_thread()
+        if not started:
+            print(f"   Not started: {message}")
     
     # Run Flask web server
-    # host='0.0.0.0' allows access from other devices on network
-    # debug=False because we're running our own threads
-    app.run(host='0.0.0.0', port=PORT, debug=False)
+    # Locally, listen on this computer only; set HOST=0.0.0.0 to allow other devices
+    # on your network. Cloud hosts need 0.0.0.0. debug=False because we run our own threads.
+    host = os.getenv('HOST', '0.0.0.0' if IS_CLOUD else '127.0.0.1')
+    app.run(host=host, port=PORT, debug=False)

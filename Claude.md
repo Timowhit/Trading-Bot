@@ -14,29 +14,58 @@ Anything that needs *your* input lives in [Action.md](Action.md).
 **How to update this file:** add a dated line to the activity log, move ideas between
 backlog → plan → done, and keep Status short enough to read in 30 seconds.
 
-**Priority key:** 🔴 P0 must fix before real money · 🟠 P1 high value · 🟡 P2 nice to have · ⚪ P3 someday
+**Priority key:** 🔴 P0 must fix before real money · 🟠 P1 high value · 🟡 P2 nice to have · ⚪ P3 someday · ✅ done · ◐ partly done
 **Effort key:** S < 1 hr · M a few hours · L a day+ · XL multi-day
 
 ---
 
 ## 1. Status
 
-_Last updated: 2026-11-29_
+_Last updated: 2026-11-29 (after Phase 0)_
 
 | Area | State |
 |---|---|
-| Hosting | Moving Railway → Render. `render.yaml` blueprint added (Starter plan + disk). Waiting on you (Action.md A3). |
+| Hosting | Render blueprint merged (PR #4). Deploy steps in Action.md A3. |
 | Repos | SwingTrader merged into Trading-Bot with full history (branch `claude/eager-hamilton-xmobjb`). SwingTrader can be deleted once the PR is merged. |
 | Runs? | ✅ App starts; `/`, `/login`, `/setup`, `/api/status`, `/manifest.json` respond (smoke-tested 2026-11-29). |
-| Live trading | ❌ Off. Buy/sell calls are commented out (`Trading_Bot_Dashboard.py` ~line 3020 / 3041). It is effectively a paper/signal dashboard. |
-| Strategy proven? | ❌ No backtest exists. SMA(12) at a 30 s interval = ~6-minute mean reversion. |
-| Tests | ❌ None. |
-| Code shape | One 5,684-line file; roughly half is HTML/CSS/JS held in Python strings. |
-| Biggest risks | Open dashboard when no password set, wrong market hours on UTC servers, plain token storage. See §4.1. |
+| Live trading | ❌ Off on purpose (paper mode, shown by the PAPER badge). Order calls are commented out in `run_trading_bot`. |
+| Strategy proven? | ❌ Not yet. A backtester now exists (`python -m tradingbot.backtest`); run it on real history before going live. |
+| Tests | ✅ 42 pytest tests (market clock, risk, engine, backtest, app security); CI on every PR. |
+| Code shape | Trading logic moved into the `tradingbot/` package; the dashboard file is still large (mostly HTML strings). |
+| Biggest risks | Unproven strategy; Robinhood API is unofficial and can change. All P0 safety items in §4.1 are done. |
 
 ---
 
 ## 2. Activity log
+
+### 2026-11-29 (evening): Phase 0 safety fixes + first backlog items
+New `tradingbot/` package (tested without Flask):
+- `market_clock.py`: Eastern-time hours, weekends, NYSE holidays (rule-based), 1 PM early closes,
+  next-open time. Fixes trading at the wrong hours on UTC servers (S3, T11).
+- `risk.py`: percentage limit offsets (T4), stop-loss/take-profit (T5), PDT guard (T2),
+  daily loss limit (S11).
+- `engine.py`: `decide()` turns a signal into an order decision. Both the bot and the backtester
+  use it. After a stop-loss, no re-entry on that symbol until the next trading day: the backtest
+  showed the bot otherwise re-buys a falling stock and gets stopped out repeatedly.
+- `strategy.py`: SMA strategy moved out unchanged (plus trigger prices for the UI).
+- `backtest.py`: `python -m tradingbot.backtest --csv … | --symbols QQQ --span week`, with
+  `--set key=value` overrides (T1).
+- `secret_store.py`: token, password hash and session key now live in owner-only `.bot_secrets.json`;
+  migrated automatically out of `bot_settings.json` (S4, S6).
+- `web_security.py`: login rate limit (S7), cross-site request check (S8).
+
+Dashboard app:
+- Cloud deploy without a password is locked: every page asks you to set `DASHBOARD_PASSWORD` (S1).
+- `/api/shutdown` needs login and is off in the cloud (S2). Secure cookies in the cloud (S9).
+  Local mode listens on this computer only unless `HOST=0.0.0.0` (S10).
+- Kill switch + Resume; a halt survives restarts and blocks `AUTO_START_BOT` (S11).
+- Found and fixed: settings API leaked and accepted secrets (S15), credential setup could be
+  abused to inject a dashboard password (S16), cloud deploys always redirected to `/setup` (S17),
+  fractional shares displayed as 0.
+- UI: PAPER badge, market line (open/closed, reason, next window), PDT counter, last bot check,
+  halted banner, per-stock "Buys below $X / Sells above $Y" hints, Risk Management settings card.
+- Tooling: 42 pytest tests, GitHub Actions workflow, `.env.example`, `tzdata` (needed on Windows).
+- Verified in a headless browser: login, dashboard, kill switch → HALTED → resume, settings save.
 
 ### 2026-11-29 (later): switch hosting to Render
 - Added `render.yaml` (Blueprint): Python web service, `python Trading_Bot_Dashboard.py`, Starter plan,
@@ -102,7 +131,7 @@ A standard Flask "application factory" layout. Each folder has one job:
 
 ```
 Trading-Bot/
-├── app/
+├── tradingbot/              # (named tradingbot/, not app/: app is the Flask object's name)
 │   ├── __init__.py            # create_app(): wires config, blueprints, background engine
 │   ├── config.py              # Settings dataclass: defaults ← bot_settings.json ← env vars
 │   ├── auth/
@@ -153,13 +182,13 @@ only.
 
 | Phase | Work | Effort | Result |
 |---|---|---|---|
-| **0. Safety fixes** | P0 items in §4.1 inside the current file | M | Safe to leave running in the cloud |
-| **1. Skeleton + config** | Create `app/`, `create_app()`, move config/settings loading, `data/` folder, `.env.example` | M | New entry point `run.py`; old file becomes a shim |
+| **0. Safety fixes** ✅ | P0 items in §4.1 inside the current file | M | Safe to leave running in the cloud |
+| **1. Skeleton + config** | Create `tradingbot/`, `create_app()`, move config/settings loading, `data/` folder, `.env.example` | M | New entry point `run.py`; old file becomes a shim |
 | **2. Templates out** | Move every `*_HTML` string to `templates/`, shared `base.html`, CSS/JS to `static/`; fold in the 3 Jan preview pages | M | Same pages, ~50% less Python |
 | **3. Broker seam** | `Broker` interface; move all `rh.*` calls into `broker/robinhood.py`; add `PaperBroker` | L | Paper trading mode that actually simulates fills |
-| **4. Strategy + engine** | Split strategy, presets, regime detection, loop, market clock, risk | L | Unit tests for the trading brain |
+| **4. Strategy + engine** ◐ (strategy, clock, risk, engine moved) | Split strategy, presets, regime detection, loop, market clock, risk | L | Unit tests for the trading brain |
 | **5. Storage** | SQLite for trades/equity/signals; history survives restarts | M | Real P/L charts, trade journal |
-| **6. Backtester** | Replay historical bars through strategy + PaperBroker; metrics page | L | Answers "does this strategy make money?" |
+| **6. Backtester** ◐ (CLI done, page not yet) | Replay historical bars through strategy + PaperBroker; metrics page | L | Answers "does this strategy make money?" |
 | **7. Live trading gate** | Live orders behind explicit opt-in + risk limits + kill switch | M | Real trading, safely |
 
 Phases 0–2 are mechanical and low-risk. Phases 3–6 are where the project gains real capability.
@@ -172,37 +201,40 @@ Phases 0–2 are mechanical and low-risk. Phases 3–6 are where the project gai
 
 | # | Pri | Effort | Idea | Why |
 |---|---|---|---|---|
-| S1 | 🔴 | S | **Require a dashboard password in cloud mode.** Refuse to start (or lock to `/setup-password`) when `PORT` is set and no password exists. | `require_auth` currently lets *everything* through when no password is set. A public Railway URL becomes an open portfolio viewer and bot controller. |
-| S2 | 🔴 | S | **Protect `/api/shutdown`** with auth; in cloud mode, disable it. | Anyone who can reach the server can kill it. |
-| S3 | 🔴 | S | **Fix market hours for timezones.** Use `zoneinfo("America/New_York")`, skip weekends. | Uses server local time; cloud hosts (Render) run UTC, so the bot "opens" at 5:30 AM ET. No weekend check exists. |
-| S4 | 🔴 | S | **Stop storing the Robinhood token in `bot_settings.json`.** Keep it in env var / a gitignored `data/` file, and gitignore `bot_settings.json` (ship `bot_settings.example.json`). | The token grants brokerage access; settings files get committed, copied, and shared. `bot_settings.json` is currently tracked in git. |
+| S1 | ✅ | S | **Done 2026-11-29:** **Require a dashboard password in cloud mode.** Refuse to start (or lock to `/setup-password`) when `PORT` is set and no password exists. | `require_auth` currently lets *everything* through when no password is set. A public Railway URL becomes an open portfolio viewer and bot controller. |
+| S2 | ✅ | S | **Done 2026-11-29:** **Protect `/api/shutdown`** with auth; in cloud mode, disable it. | Anyone who can reach the server can kill it. |
+| S3 | ✅ | S | **Done 2026-11-29:** **Fix market hours for timezones.** Use `zoneinfo("America/New_York")`, skip weekends. | Uses server local time; cloud hosts (Render) run UTC, so the bot "opens" at 5:30 AM ET. No weekend check exists. |
+| S4 | ✅ | S | **Done 2026-11-29:** **Stop storing the Robinhood token in `bot_settings.json`.** Keep it in env var / a gitignored `data/` file, and gitignore `bot_settings.json` (ship `bot_settings.example.json`). | The token grants brokerage access; settings files get committed, copied, and shared. `bot_settings.json` is currently tracked in git. |
 | S0 | ✅ | S | **Done 2026-11-29:** closed the auth bypass in `/api/setup-password` and `/api/skip-password`. | Anyone could reset the password or mark themselves logged in. |
 | S5 | ✅ | S | **Done 2026-11-29: proper password hashing**: `werkzeug.security.generate_password_hash` (salted, slow). Constant-time compare. | Unsalted SHA-256 is crackable in seconds with a GPU. |
-| S6 | 🟠 | S | **Stable `FLASK_SECRET_KEY`**: require it in cloud mode or persist a generated one in `data/`. | It's random per boot, so every redeploy logs everyone out. |
-| S7 | 🟠 | S | **Rate-limit `/api/login`** and the Robinhood auth endpoints (e.g. Flask-Limiter). | Unlimited password guessing today. |
-| S8 | 🟠 | S | **CSRF protection** on POST routes (Flask-WTF or a same-site token). | Start/stop/apply-strategy are cookie-authenticated POSTs. |
-| S9 | 🟠 | S | **Secure cookies** in cloud: `SESSION_COOKIE_SECURE`, `HTTPONLY`, `SAMESITE=Lax`. | Standard hardening. |
-| S10 | 🟠 | S | **Bind to `127.0.0.1` in local mode.** | Binds `0.0.0.0`, so anyone on your Wi-Fi can open the dashboard. |
-| S11 | 🟠 | M | **Kill switch + daily loss limit**: one button that cancels open orders, stops the bot, and logs why; auto-trip at −X% day. | Must exist before live trading. |
+| S6 | ✅ | S | **Done 2026-11-29:** **Stable `FLASK_SECRET_KEY`**: require it in cloud mode or persist a generated one in `data/`. | It's random per boot, so every redeploy logs everyone out. |
+| S7 | ✅ | S | **Done 2026-11-29:** **Rate-limit `/api/login`** and the Robinhood auth endpoints (e.g. Flask-Limiter). | Unlimited password guessing today. |
+| S8 | ✅ | S | **Done 2026-11-29:** **CSRF protection** on POST routes (Flask-WTF or a same-site token). | Start/stop/apply-strategy are cookie-authenticated POSTs. |
+| S9 | ✅ | S | **Done 2026-11-29:** **Secure cookies** in cloud: `SESSION_COOKIE_SECURE`, `HTTPONLY`, `SAMESITE=Lax`. | Standard hardening. |
+| S10 | ✅ | S | **Done 2026-11-29:** **Bind to `127.0.0.1` in local mode.** | Binds `0.0.0.0`, so anyone on your Wi-Fi can open the dashboard. |
+| S11 | ✅ | M | **Done 2026-11-29:** **Kill switch + daily loss limit**: one button that cancels open orders, stops the bot, and logs why; auto-trip at −X% day. | Must exist before live trading. |
 | S12 | 🟠 | M | **Audit log** of every setting change, start/stop, and order (who, when, from what IP). | Needed to debug "why did it buy that?" |
 | S13 | 🟡 | S | **Dependency pinning + `pip-audit`** in CI. | Flask 3.0.0 / dotenv 1.0.0 are aging pins. |
+| S15 | ✅ | S | **Done 2026-11-29:** settings API no longer sends the Robinhood token or password hash to the browser, and no longer accepts them (or bot-managed state) from it. Saves now merge instead of replacing the file. | `POST /api/settings` could plant a pickled token that the app loads on restart, which is code execution. Saving settings also used to wipe the stored token and password. |
+| S16 | ✅ | S | **Done 2026-11-29:** credential setup locked. After first run only a logged-in user can change Robinhood credentials; disabled in cloud; line breaks rejected; `.env` written quoted with owner-only permissions; `$` no longer expanded. | Anyone could overwrite `.env` and inject `DASHBOARD_PASSWORD=...` to log in. |
+| S17 | ✅ | S | **Done 2026-11-29:** cloud credential detection. Credentials from environment variables count, so `/` no longer bounces cloud users to the setup page. | Every cloud deploy redirected to `/setup`. |
 | S14 | 🟡 | M | **Optional TOTP 2FA** for the dashboard itself. | Brokerage control deserves more than a password. |
 
 ### 4.2 📈 Trading engine & strategy
 
 | # | Pri | Effort | Idea | Why |
 |---|---|---|---|---|
-| T1 | 🔴 | L | **Backtester** (Phase 6): replay historical bars, report return, max drawdown, win rate, Sharpe, trades/day vs. buy-and-hold SPY. | Nothing currently shows the strategy works. This is the single most important feature. |
-| T2 | 🔴 | M | **Pattern Day Trader guard.** Count day trades over rolling 5 sessions; block the 4th if equity < $25k. | A 6-minute mean-reversion strategy will trip PDT almost immediately and can restrict the account for 90 days. |
+| T1 | ◐ | L | **Partly done 2026-11-29** (CLI backtester done; Sharpe and walk-forward not yet.) **Backtester** (Phase 6): replay historical bars, report return, max drawdown, win rate, Sharpe, trades/day vs. buy-and-hold SPY. | Nothing currently shows the strategy works. This is the single most important feature. |
+| T2 | ✅ | M | **Done 2026-11-29:** **Pattern Day Trader guard.** Count day trades over rolling 5 sessions; block the 4th if equity < $25k. | A 6-minute mean-reversion strategy will trip PDT almost immediately and can restrict the account for 90 days. |
 | T3 | 🟠 | M | **Real paper trading** via `PaperBroker`: simulated cash, positions, fills, slippage. | Today "paper" just means "logged a line". You can't see what P/L would have been. |
-| T4 | 🟠 | S | **Percentage-based limit offsets** instead of a fixed ±$0.10. | $0.10 is 0.01% on QQQ but 1%+ on a $10 stock. |
-| T5 | 🟠 | M | **Stop-loss and take-profit per position** (fixed %, ATR-based, or trailing). | No exit except "price went above SMA". A falling stock is held indefinitely. |
+| T4 | ✅ | S | **Done 2026-11-29:** **Percentage-based limit offsets** instead of a fixed ±$0.10. | $0.10 is 0.01% on QQQ but 1%+ on a $10 stock. |
+| T5 | ✅ | M | **Done 2026-11-29:** **Stop-loss and take-profit per position** (fixed %, ATR-based, or trailing). | No exit except "price went above SMA". A falling stock is held indefinitely. |
 | T6 | 🟠 | M | **Persist price history** (or warm up from Robinhood historicals on start). | SMA history lives in memory, so every restart means ~6 minutes of `WAIT`. |
 | T7 | 🟠 | M | **Order lifecycle tracking**: pending → filled/partial/cancelled; cancel stale limits at close. | Needed for live trading; currently fire-and-forget. |
 | T8 | 🟠 | M | **Real swing mode.** Daily bars, multi-day holds, signals once per day near close. Pick: rename the project or add the mode. | The repo was called SwingTrader but trades on 6-minute windows. Swing timeframes also avoid PDT. |
 | T9 | 🟡 | M | **Strategy plug-ins**: RSI reversion, MACD trend, Bollinger bands, dual-SMA crossover, DCA. Same interface, selectable per preset. | Presets today only tune one strategy's knobs. |
 | T10 | 🟡 | S | **Scale in/out** instead of all-in/all-out (currently buys only when holding 0 and sells the whole position). | Smoother risk. |
-| T11 | 🟡 | S | **NYSE holiday + half-day calendar** (`pandas_market_calendars` or `exchange_calendars`). | Avoids running on Thanksgiving, closing early on half days. |
+| T11 | ✅ | S | **Done 2026-11-29:** **NYSE holiday + half-day calendar** (`pandas_market_calendars` or `exchange_calendars`). | Avoids running on Thanksgiving, closing early on half days. |
 | T12 | 🟡 | M | **Walk-forward / parameter sweep** in the backtester, with an overfitting warning. | Stops "best preset" being fitted to noise. |
 | T13 | ⚪ | L | **Options strategies** (covered calls, cash-secured puts). The app already *reads* options. | Natural next step for a Robinhood audience. |
 | T14 | ⚪ | M | **Fractional shares / dollar-based orders.** | `min_shares_to_buy` blocks expensive stocks on small accounts. |
@@ -215,7 +247,7 @@ Phases 0–2 are mechanical and low-risk. Phases 3–6 are where the project gai
 | P2 | 🟠 | M | **Performance page** | Equity curve, daily P/L calendar heatmap, drawdown chart, bot vs. SPY benchmark. |
 | P3 | 🟠 | L | **Backtest lab** | Pick symbols, dates, strategy, preset → run → charts + metrics; "apply these settings" button. |
 | P4 | 🟠 | M | **Per-symbol detail** | Price chart with SMA band, buy/sell markers, current signal and distance to trigger. |
-| P5 | 🟠 | S | **Health / status page** | Robinhood session age and expiry, last loop tick, last error, market open/closed, next open. Doubles as an uptime-monitor endpoint (`/healthz`). |
+| P5 | ◐ | S | **Partly done 2026-11-29** (`/healthz`, market status line and last-check time on the dashboard; no token-expiry view yet.) **Health / status page** | Robinhood session age and expiry, last loop tick, last error, market open/closed, next open. Doubles as an uptime-monitor endpoint (`/healthz`). |
 | P6 | 🟡 | M | **Notifications** | Email / Telegram / Discord / web push on trades, errors, token expiring, daily summary. |
 | P7 | 🟡 | S | **Watchlist manager** | Add/remove tickers with validation (ticker exists, tradable, price, avg volume). |
 | P8 | 🟡 | M | **Onboarding wizard** | One flow: credentials → 2FA → dashboard password → pick preset → paper mode on. Replaces today's 4 separate setup pages. |
@@ -228,15 +260,15 @@ Phases 0–2 are mechanical and low-risk. Phases 3–6 are where the project gai
 | # | Pri | Effort | Idea |
 |---|---|---|---|
 | U1 | 🟠 | M | **One shared layout** (`base.html`): nav bar, theme, footer. Pages currently each carry their own copy-pasted CSS. |
-| U2 | 🟠 | S | **Always-visible mode badge**: `PAPER` (blue) / `LIVE` (red) / `STOPPED` (grey) in the header. The single most important thing to know at a glance. |
-| U3 | 🟠 | S | **Confirmations for risky actions**: start live, apply preset, kill switch. Show a diff of what changes. |
-| U4 | 🟠 | S | **Explain the signal**: "BUY triggers if QQQ < $481.20 (−0.4% from SMA)". Today ratios like `0.9987` mean little to most users. |
+| U2 | ✅ | S | **Done 2026-11-29:** **Always-visible mode badge**: `PAPER` (blue) / `LIVE` (red) / `STOPPED` (grey) in the header. The single most important thing to know at a glance. |
+| U3 | ◐ | S | **Partly done 2026-11-29** (Confirmation on kill switch and resume; not yet on presets.) **Confirmations for risky actions**: start live, apply preset, kill switch. Show a diff of what changes. |
+| U4 | ✅ | S | **Done 2026-11-29:** **Explain the signal**: "BUY triggers if QQQ < $481.20 (−0.4% from SMA)". Today ratios like `0.9987` mean little to most users. |
 | U5 | 🟡 | M | **Real charts** (lightweight-charts or Chart.js): sparklines in the holdings table, full chart on symbol pages. |
 | U6 | 🟡 | S | **Light/dark theme** that follows the OS, with a toggle. |
 | U7 | 🟡 | S | **Mobile-first tables**: holdings collapse to cards on phones. Matters because the PWA is installable. |
-| U8 | 🟡 | S | **Empty/loading/error states** everywhere: skeleton loaders, "market closed, next open Mon 9:30 ET", "not connected to Robinhood → Connect". |
+| U8 | ◐ | S | **Partly done 2026-11-29** (Market-closed state with next open time; loading skeletons not yet.) **Empty/loading/error states** everywhere: skeleton loaders, "market closed, next open Mon 9:30 ET", "not connected to Robinhood → Connect". |
 | U9 | 🟡 | S | **Replace polling** with Server-Sent Events for live status. Quicker updates, fewer Robinhood calls. |
-| U10 | 🟡 | S | **Plain-language settings** with tooltips and sensible bounds (e.g. buffer 0.1–5%), plus a "reset to preset" button. |
+| U10 | ◐ | S | **Partly done 2026-11-29** (Risk settings have plain-language help and range checks; older fields unchanged.) **Plain-language settings** with tooltips and sensible bounds (e.g. buffer 0.1–5%), plus a "reset to preset" button. |
 | U11 | ⚪ | S | **Accessibility pass**: colour isn't the only buy/sell cue, keyboard nav, contrast. |
 
 ### 4.5 🧭 Product & marketing pivots
@@ -276,19 +308,21 @@ own risk" disclaimers.
 
 | # | Pri | Effort | Idea |
 |---|---|---|---|
-| D1 | 🟠 | S | `pytest` suite starting with strategy, market clock, risk, and auth-required routes. |
-| D2 | 🟠 | S | GitHub Actions: ruff lint + tests on every PR. |
+| D1 | ✅ | S | **Done 2026-11-29:** `pytest` suite starting with strategy, market clock, risk, and auth-required routes. |
+| D2 | ◐ | S | **Partly done 2026-11-29** (Tests run on every PR; no linter yet.) GitHub Actions: ruff lint + tests on every PR. |
 | D3 | 🟡 | S | Replace `print` with `logging` (levels, rotating file in `data/`, JSON in cloud). |
 | D4 | 🟡 | S | `Procfile` + `gunicorn` for cloud (Flask's dev server isn't meant for production). |
-| D5 | 🟡 | S | `.env.example` documenting every env var: `ROBINHOOD_USERNAME`, `ROBINHOOD_PASSWORD`, `ROBINHOOD_TOKEN`, `ROBINHOOD_MFA_CODE`, `DASHBOARD_PASSWORD`, `FLASK_SECRET_KEY`, `PORT`. |
+| D5 | ✅ | S | **Done 2026-11-29:** `.env.example` documenting every env var: `ROBINHOOD_USERNAME`, `ROBINHOOD_PASSWORD`, `ROBINHOOD_TOKEN`, `ROBINHOOD_MFA_CODE`, `DASHBOARD_PASSWORD`, `FLASK_SECRET_KEY`, `PORT`. |
 | D6 | ⚪ | M | Dockerfile for one-command self-hosting. |
 
 ---
 
 ## 5. Requests
 
-Open questions for the owner. The full checklist with context is in [Action.md](Action.md).
+Open questions for the owner. The full checklist is in [Action.md](Action.md).
 
-1. Approve the plan: Phase 0 (safety fixes) next, then Phases 1–2?
-2. Project direction: personal tool only, or heading toward something others use (affects M1–M6)?
-3. Keep the ~6-minute intraday strategy, add a true swing (daily) mode, or both? (T8)
+1. Run a backtest on real Robinhood history (Action.md A10) and share the numbers. That decides
+   whether the strategy is worth keeping, tuning, or replacing (T8/T9).
+2. Project direction: personal tool only (the repo description suggests so) or for others (§4.5)?
+3. Next batch: proposed **P1 trade journal + P2 performance page** on top of SQLite (Phase 5),
+   then templates (Phase 2). OK, or something else first?
