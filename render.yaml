@@ -40,5 +40,6 @@ services:
         sync: false
       - key: ROBINHOOD_PASSWORD
         sync: false
+      # Optional: leave empty. Only needed without a disk (see README)
       - key: ROBINHOOD_TOKEN
         sync: false

@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """
-Robinhood Token Generator
-=========================
+Robinhood Token Generator (optional)
+====================================
+Only needed for a cloud host WITHOUT a persistent disk (e.g. Render's free plan),
+or if Robinhood won't approve a login coming from your host's servers. With a
+disk, use "Connect Robinhood" on the deployed dashboard instead.
+
 Run this script LOCALLY on your computer to authenticate with Robinhood.
 When prompted, approve the login on your phone.
 Then copy the generated token to your cloud host (e.g. Render).

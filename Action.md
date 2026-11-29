@@ -20,13 +20,13 @@ items to the archive at the bottom.
 
 ### A3 🔴 Move hosting from Railway to Render
 - [x] Merge PR #4 first (done). `render.yaml` deploys from the `Stock_market` branch.
-- [ ] On your computer: `python scripts/generate_token.py` → copy the token.
 - [ ] Render dashboard → **New → Blueprint** → pick `Trading-Bot`. Check the plan and price Render
       shows before confirming. The blueprint asks for **Starter** (paid) + a 1 GB disk; see
       README "Cloud Deployment" for why the free plan doesn't suit a trading bot.
-- [ ] Enter `DASHBOARD_PASSWORD`, `ROBINHOOD_USERNAME`, `ROBINHOOD_PASSWORD`, `ROBINHOOD_TOKEN`
-      when Render asks. Copy the values from Railway → Variables if you had them there.
-- [ ] Open the Render URL, log in, and check that the dashboard loads your Robinhood data.
+- [ ] Enter `DASHBOARD_PASSWORD`, `ROBINHOOD_USERNAME` and `ROBINHOOD_PASSWORD` when Render asks.
+      Leave `ROBINHOOD_TOKEN` empty (only needed without a disk; see README).
+- [ ] Open the Render URL, log in, click **Connect Robinhood** and approve on your phone. Check that
+      the dashboard then loads your Robinhood data.
 - [ ] Then delete the Railway project, so two copies of the bot aren't running against one account.
 - **Why:** You chose Render. Railway's deploy also points at SwingTrader, which you're deleting.
 - **Answer:** Starter (paid, always on) or free (sleeps)? →
