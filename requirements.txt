@@ -1,5 +1,5 @@
 flask==3.0.0
-robin-stocks==3.0.6
+robin-stocks==3.4.0
 python-dotenv==1.0.0
 pandas>=2.0.0
 tzdata>=2024.1
