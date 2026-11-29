@@ -68,10 +68,14 @@ import datetime as dt          # For timestamps and market hours checking
 import json                    # For saving/loading settings to JSON file
 import time                    # For sleep delays between checks
 import webbrowser              # For auto-opening dashboard in browser
+import pickle                  # For serializing Robinhood session tokens
+import base64                  # For encoding tokens as strings
 
-from flask import Flask, render_template_string, jsonify, request, redirect  # Web framework
+from flask import Flask, render_template_string, jsonify, request, redirect, session  # Web framework
 import robin_stocks.robinhood as rh   # Robinhood API wrapper
 from dotenv import load_dotenv        # Loads .env file into environment variables
+import hashlib                        # For password hashing
+import secrets                        # For generating secure tokens
 
 # Load environment variables from .env file
 # This reads ROBINHOOD_USERNAME and ROBINHOOD_PASSWORD from .env
@@ -81,8 +85,1136 @@ load_dotenv()
 # Flask handles all the web routes and serves the dashboard
 app = Flask(__name__)
 
+# Secret key for session management (auto-generated if not in .env)
+app.secret_key = os.getenv('FLASK_SECRET_KEY', secrets.token_hex(32))
+
+# Session configuration
+app.config['SESSION_COOKIE_SECURE'] = False  # Set to True if using HTTPS
+app.config['SESSION_COOKIE_HTTPONLY'] = True
+app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+app.config['PERMANENT_SESSION_LIFETIME'] = 86400  # 24 hours
+
 # Path to the .env file (same directory as this script)
 ENV_FILE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), '.env')
+
+# Path to Robinhood's pickle token file
+RH_TOKEN_PATH = os.path.join(os.path.expanduser("~"), ".tokens", "robinhood.pickle")
+
+# Settings file for persistence
+SETTINGS_FILE = 'bot_settings.json'
+
+# Track if we're already logged into Robinhood this session
+_rh_logged_in = False
+_rh_login_lock = threading.Lock()
+
+
+# ============================================================================
+# ROBINHOOD SESSION PERSISTENCE - Prevents 2FA on every restart
+# ============================================================================
+
+def _load_settings_simple():
+    """Simple settings loader that doesn't depend on Config class."""
+    try:
+        with open(SETTINGS_FILE, 'r') as f:
+            return json.load(f)
+    except:
+        return {}
+
+
+def _save_settings_simple(settings):
+    """Simple settings saver."""
+    with open(SETTINGS_FILE, 'w') as f:
+        json.dump(settings, f, indent=2)
+
+
+def save_rh_token_to_settings():
+    """
+    Save Robinhood session token to settings file for persistence.
+    This allows the session to survive Railway restarts.
+    """
+    try:
+        if os.path.exists(RH_TOKEN_PATH):
+            with open(RH_TOKEN_PATH, 'rb') as f:
+                token_data = f.read()
+            
+            # Encode as base64 string for JSON storage
+            token_b64 = base64.b64encode(token_data).decode('utf-8')
+            
+            # Save to settings
+            settings = _load_settings_simple()
+            settings['rh_token'] = token_b64
+            settings['rh_token_saved_at'] = dt.datetime.now().isoformat()
+            _save_settings_simple(settings)
+            
+            print("✅ Robinhood session token saved to settings")
+            return True
+    except Exception as e:
+        print(f"⚠️ Failed to save RH token: {e}")
+    return False
+
+
+def restore_rh_token_from_settings():
+    """
+    Restore Robinhood session token from environment variable or settings file.
+    Priority: ROBINHOOD_TOKEN env var > settings file
+    """
+    try:
+        # First, check for token in environment variable (preferred for cloud)
+        token_b64 = os.getenv('ROBINHOOD_TOKEN')
+        source = 'environment variable'
+        
+        # Fall back to settings file
+        if not token_b64:
+            settings = _load_settings_simple()
+            token_b64 = settings.get('rh_token')
+            source = 'settings file'
+        
+        if token_b64:
+            # Decode from base64
+            token_data = base64.b64decode(token_b64)
+            
+            # Ensure directory exists
+            token_dir = os.path.dirname(RH_TOKEN_PATH)
+            os.makedirs(token_dir, exist_ok=True)
+            
+            # Write token file
+            with open(RH_TOKEN_PATH, 'wb') as f:
+                f.write(token_data)
+            
+            print(f"✅ Robinhood session token restored from {source}")
+            return True
+        else:
+            print("ℹ️ No saved Robinhood token found")
+            
+    except Exception as e:
+        print(f"⚠️ Failed to restore RH token: {e}")
+    return False
+
+
+def is_rh_logged_in():
+    """Check if we're currently logged into Robinhood."""
+    global _rh_logged_in
+    
+    if _rh_logged_in:
+        return True
+    
+    # Try a simple API call to check if session is valid
+    try:
+        profile = rh.profiles.load_account_profile()
+        if profile and profile.get('url'):
+            _rh_logged_in = True
+            return True
+    except:
+        pass
+    
+    return False
+
+
+def _mfa_input_handler(prompt):
+    """
+    Custom input handler for 2FA that reads from environment variable.
+    This replaces the built-in input() during login to work in cloud environments.
+    """
+    print(f"📱 MFA Prompt: {prompt}")
+    
+    # Check if there's a code-based MFA code provided
+    mfa_code = os.getenv('ROBINHOOD_MFA_CODE', '').strip()
+    
+    if mfa_code:
+        print(f"   Using MFA code from ROBINHOOD_MFA_CODE environment variable")
+        return mfa_code
+    
+    print("=" * 60)
+    print("🔐 ROBINHOOD 2FA REQUIRED")
+    print("=" * 60)
+    print()
+    print("Please go to your dashboard and click 'Connect Robinhood'")
+    print("to authenticate with your phone.")
+    print("=" * 60)
+    
+    # Raise error to stop the hanging input()
+    raise Exception("2FA required - use /auth-robinhood page to authenticate")
+
+
+def try_restore_session():
+    """
+    Try to restore a session from saved token WITHOUT triggering 2FA.
+    Returns True if session is valid, False otherwise.
+    """
+    global _rh_logged_in
+    
+    # Already logged in?
+    if _rh_logged_in:
+        return True
+    
+    # Try to restore token
+    restore_rh_token_from_settings()
+    
+    # Check if the restored token works
+    try:
+        profile = rh.profiles.load_account_profile()
+        if profile and profile.get('url'):
+            print("✅ Restored session is valid")
+            _rh_logged_in = True
+            return True
+    except Exception as e:
+        print(f"ℹ️ No valid session: {e}")
+    
+    return False
+
+
+def login_robinhood_fresh():
+    """
+    Login to Robinhood with fresh credentials. 
+    This WILL trigger 2FA - only call when user explicitly wants to authenticate.
+    Includes retry mechanism to give user time to approve on phone.
+    """
+    global _rh_logged_in
+    
+    username = os.getenv('ROBINHOOD_USERNAME')
+    password = os.getenv('ROBINHOOD_PASSWORD')
+    
+    if not username or not password:
+        raise ValueError("Missing ROBINHOOD_USERNAME or ROBINHOOD_PASSWORD environment variables")
+    
+    print("🔐 Logging into Robinhood...")
+    print("   📱 Check your phone and tap 'Yes' when prompted!")
+    
+    # Try multiple times to give user time to approve
+    max_attempts = 3
+    
+    for attempt in range(1, max_attempts + 1):
+        try:
+            print(f"   Attempt {attempt}/{max_attempts}...")
+            
+            # Attempt login - this will trigger phone approval
+            login_result = rh.authentication.login(
+                username,
+                password,
+                store_session=True,
+                expiresIn=86400*30  # 30 day token
+            )
+            
+            if login_result:
+                _rh_logged_in = True
+                
+                # Save the token
+                time.sleep(0.5)
+                save_rh_token_to_settings()
+                print("✅ Login successful! Token saved.")
+                return True
+            else:
+                print(f"   Attempt {attempt} returned None, retrying...")
+                
+        except Exception as e:
+            error_str = str(e).lower()
+            print(f"   Attempt {attempt} error: {e}")
+            
+            # If it's a challenge/2FA related error, wait and retry
+            if attempt < max_attempts:
+                if 'challenge' in error_str or 'mfa' in error_str or 'verification' in error_str:
+                    print(f"   Waiting 10 seconds for phone approval... (attempt {attempt + 1} coming)")
+                    time.sleep(10)
+                    continue
+                else:
+                    # For other errors, wait briefly and retry
+                    time.sleep(2)
+                    continue
+            else:
+                raise
+    
+    raise Exception("Login failed after multiple attempts. Make sure you approved on your phone.")
+
+
+def login_robinhood_with_persistence():
+    """
+    Login to Robinhood - tries saved token first, then fresh login.
+    NOTE: Fresh login will trigger 2FA!
+    """
+    global _rh_logged_in
+    
+    with _rh_login_lock:
+        # Check if already logged in
+        if is_rh_logged_in():
+            return True
+        
+        username = os.getenv('ROBINHOOD_USERNAME')
+        password = os.getenv('ROBINHOOD_PASSWORD')
+        
+        if not username or not password:
+            raise ValueError("Missing ROBINHOOD_USERNAME or ROBINHOOD_PASSWORD environment variables")
+        
+        # Try to restore existing token first
+        restore_rh_token_from_settings()
+        
+        # Check if restored token is valid
+        try:
+            profile = rh.profiles.load_account_profile()
+            if profile and profile.get('url'):
+                print("✅ Using restored Robinhood session")
+                _rh_logged_in = True
+                return True
+        except Exception as e:
+            print(f"⚠️ Restored token check failed: {e}")
+        
+        # Don't automatically try fresh login - it triggers 2FA
+        # User should go to /auth-robinhood to authenticate
+        raise Exception("No valid session - please authenticate via /auth-robinhood")
+
+
+def ensure_logged_in():
+    """
+    Check if logged in, try to restore session, but DON'T trigger 2FA.
+    Returns True if logged in, False otherwise.
+    """
+    # First check if already logged in
+    if is_rh_logged_in():
+        return True
+    
+    # Try to restore session from saved token
+    return try_restore_session()
+
+
+# ============================================================================
+# AUTHENTICATION SYSTEM - Protects the dashboard for cloud deployment
+# ============================================================================
+
+def get_dashboard_password():
+    """
+    Get the dashboard access password from environment or settings.
+    
+    Returns:
+        str or None: The hashed password, or None if not set
+    """
+    # Check environment variable first
+    password = os.getenv('DASHBOARD_PASSWORD')
+    if password:
+        return password
+    
+    # Check settings file
+    try:
+        settings = load_settings()
+        return settings.get('dashboard_password_hash')
+    except:
+        return None
+
+
+def set_dashboard_password(password):
+    """
+    Set a new dashboard password.
+    
+    Args:
+        password: Plain text password to hash and store
+    """
+    # Hash the password
+    password_hash = hashlib.sha256(password.encode()).hexdigest()
+    
+    # Save to settings
+    settings = load_settings()
+    settings['dashboard_password_hash'] = password_hash
+    save_settings(settings)
+    
+    return password_hash
+
+
+def verify_password(password):
+    """
+    Verify a password against the stored hash.
+    
+    Args:
+        password: Plain text password to verify
+        
+    Returns:
+        bool: True if password matches
+    """
+    stored_hash = get_dashboard_password()
+    if not stored_hash:
+        return False
+    
+    # Check if it's a plain text password from env (for convenience)
+    if len(stored_hash) != 64:  # Not a SHA-256 hash
+        return password == stored_hash
+    
+    # Compare hashes
+    password_hash = hashlib.sha256(password.encode()).hexdigest()
+    return password_hash == stored_hash
+
+
+def is_authenticated():
+    """Check if the current session is authenticated."""
+    return session.get('authenticated', False)
+
+
+def require_auth(f):
+    """Decorator to require authentication for a route."""
+    from functools import wraps
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        # Check if auth is enabled
+        if not is_auth_enabled():
+            return f(*args, **kwargs)
+        
+        # Check if authenticated
+        if not is_authenticated():
+            if request.is_json or request.path.startswith('/api/'):
+                return jsonify({'error': 'Authentication required', 'authenticated': False}), 401
+            return redirect('/login')
+        
+        return f(*args, **kwargs)
+    return decorated_function
+
+
+def is_auth_enabled():
+    """Check if authentication is enabled (password is set)."""
+    # Check for DASHBOARD_PASSWORD in env or settings
+    password = get_dashboard_password()
+    return password is not None and password != ''
+
+
+# Login page HTML
+LOGIN_HTML = '''
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login - Trading Bot</title>
+    <meta name="theme-color" content="#00d4ff">
+    <link rel="manifest" href="/manifest.json">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            color: #e0e0e0;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .login-container {
+            max-width: 400px;
+            width: 100%;
+        }
+        .card {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 16px;
+            padding: 40px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        h1 {
+            font-size: 1.8rem;
+            text-align: center;
+            margin-bottom: 10px;
+            background: linear-gradient(90deg, #00d4ff, #00ff88);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .subtitle {
+            text-align: center;
+            color: #888;
+            margin-bottom: 30px;
+            font-size: 0.9rem;
+        }
+        .form-group {
+            margin-bottom: 20px;
+        }
+        label {
+            display: block;
+            margin-bottom: 8px;
+            color: #888;
+            font-size: 0.9rem;
+        }
+        input[type="password"] {
+            width: 100%;
+            padding: 14px 16px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 8px;
+            background: rgba(0, 0, 0, 0.3);
+            color: #fff;
+            font-size: 1rem;
+        }
+        input:focus {
+            outline: none;
+            border-color: #00d4ff;
+        }
+        .btn {
+            width: 100%;
+            padding: 14px;
+            border: none;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            background: linear-gradient(90deg, #00d4ff, #00ff88);
+            color: #000;
+            transition: all 0.3s;
+        }
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(0, 212, 255, 0.3);
+        }
+        .error-msg {
+            background: rgba(255, 82, 82, 0.1);
+            border: 1px solid rgba(255, 82, 82, 0.3);
+            color: #ff5252;
+            padding: 12px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            display: none;
+            text-align: center;
+        }
+        .error-msg.show { display: block; }
+    </style>
+</head>
+<body>
+    <div class="login-container">
+        <div class="card">
+            <h1>🔐 Trading Bot</h1>
+            <p class="subtitle">Enter your dashboard password</p>
+            
+            <div id="errorMsg" class="error-msg">Invalid password</div>
+            
+            <form onsubmit="login(event)">
+                <div class="form-group">
+                    <label>Password</label>
+                    <input type="password" id="password" placeholder="Enter password" required autofocus>
+                </div>
+                <button type="submit" class="btn">🚀 Login</button>
+            </form>
+        </div>
+    </div>
+    
+    <script>
+        async function login(e) {
+            e.preventDefault();
+            const password = document.getElementById('password').value;
+            const errorMsg = document.getElementById('errorMsg');
+            
+            try {
+                const response = await fetch('/api/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ password })
+                });
+                
+                const result = await response.json();
+                
+                if (result.success) {
+                    window.location.href = '/';
+                } else {
+                    errorMsg.textContent = result.message || 'Invalid password';
+                    errorMsg.classList.add('show');
+                    document.getElementById('password').value = '';
+                }
+            } catch (err) {
+                errorMsg.textContent = 'Connection error';
+                errorMsg.classList.add('show');
+            }
+        }
+    </script>
+</body>
+</html>
+'''
+
+# Password setup page HTML (shown when no password is set for cloud deployment)
+PASSWORD_SETUP_HTML = '''
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Setup Password - Trading Bot</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            color: #e0e0e0;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .container { max-width: 450px; width: 100%; }
+        .card {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 16px;
+            padding: 40px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        h1 {
+            font-size: 1.8rem;
+            text-align: center;
+            margin-bottom: 10px;
+            background: linear-gradient(90deg, #00d4ff, #00ff88);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .subtitle { text-align: center; color: #888; margin-bottom: 25px; }
+        .warning {
+            background: rgba(255, 152, 0, 0.1);
+            border: 1px solid rgba(255, 152, 0, 0.3);
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 25px;
+            color: #ffb74d;
+            font-size: 0.9rem;
+        }
+        .form-group { margin-bottom: 20px; }
+        label { display: block; margin-bottom: 8px; color: #888; }
+        input {
+            width: 100%;
+            padding: 14px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 8px;
+            background: rgba(0, 0, 0, 0.3);
+            color: #fff;
+            font-size: 1rem;
+        }
+        input:focus { outline: none; border-color: #00d4ff; }
+        .btn {
+            width: 100%;
+            padding: 14px;
+            border: none;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            background: linear-gradient(90deg, #00d4ff, #00ff88);
+            color: #000;
+        }
+        .btn-skip {
+            background: rgba(255,255,255,0.1);
+            color: #888;
+            margin-top: 10px;
+        }
+        .error-msg {
+            background: rgba(255, 82, 82, 0.1);
+            color: #ff5252;
+            padding: 12px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="card">
+            <h1>🔐 Secure Your Dashboard</h1>
+            <p class="subtitle">Set a password to protect your trading bot</p>
+            
+            <div class="warning">
+                <strong>⚠️ Cloud Deployment Detected</strong><br>
+                Your bot appears to be accessible from the internet. 
+                Setting a password is strongly recommended to prevent unauthorized access.
+            </div>
+            
+            <div id="errorMsg" class="error-msg"></div>
+            
+            <form onsubmit="setupPassword(event)">
+                <div class="form-group">
+                    <label>Create Password</label>
+                    <input type="password" id="password" placeholder="Enter a strong password" required>
+                </div>
+                <div class="form-group">
+                    <label>Confirm Password</label>
+                    <input type="password" id="confirmPassword" placeholder="Confirm password" required>
+                </div>
+                <button type="submit" class="btn">🔒 Set Password & Continue</button>
+                <button type="button" class="btn btn-skip" onclick="skipPassword()">
+                    Skip (Local Network Only)
+                </button>
+            </form>
+        </div>
+    </div>
+    
+    <script>
+        async function setupPassword(e) {
+            e.preventDefault();
+            const password = document.getElementById('password').value;
+            const confirm = document.getElementById('confirmPassword').value;
+            const errorMsg = document.getElementById('errorMsg');
+            
+            if (password.length < 6) {
+                errorMsg.textContent = 'Password must be at least 6 characters';
+                errorMsg.style.display = 'block';
+                return;
+            }
+            
+            if (password !== confirm) {
+                errorMsg.textContent = 'Passwords do not match';
+                errorMsg.style.display = 'block';
+                return;
+            }
+            
+            try {
+                const response = await fetch('/api/setup-password', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ password })
+                });
+                
+                const result = await response.json();
+                if (result.success) {
+                    window.location.href = '/';
+                }
+            } catch (err) {
+                errorMsg.textContent = 'Error setting password';
+                errorMsg.style.display = 'block';
+            }
+        }
+        
+        function skipPassword() {
+            if (confirm('Are you sure? Without a password, anyone on your network can access the trading bot.')) {
+                fetch('/api/skip-password', { method: 'POST' })
+                    .then(() => window.location.href = '/');
+            }
+        }
+    </script>
+</body>
+</html>
+'''
+
+
+# Authentication page HTML - for connecting to Robinhood via phone approval
+AUTH_ROBINHOOD_HTML = '''
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Connect Robinhood - Trading Bot</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            color: #e0e0e0;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .container { max-width: 500px; width: 100%; }
+        .card {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 16px;
+            padding: 40px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            text-align: center;
+        }
+        h1 {
+            font-size: 1.8rem;
+            margin-bottom: 10px;
+            background: linear-gradient(90deg, #00d4ff, #00ff88);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .subtitle { color: #888; margin-bottom: 30px; }
+        .phone-icon { font-size: 4rem; margin-bottom: 20px; }
+        .status {
+            padding: 20px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+        }
+        .status-waiting {
+            background: rgba(255, 193, 7, 0.1);
+            border: 1px solid rgba(255, 193, 7, 0.3);
+            color: #ffc107;
+        }
+        .status-success {
+            background: rgba(0, 200, 83, 0.1);
+            border: 1px solid rgba(0, 200, 83, 0.3);
+            color: #00c853;
+        }
+        .status-error {
+            background: rgba(255, 82, 82, 0.1);
+            border: 1px solid rgba(255, 82, 82, 0.3);
+            color: #ff5252;
+        }
+        .btn {
+            padding: 14px 30px;
+            border: none;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            margin: 5px;
+        }
+        .btn-primary {
+            background: linear-gradient(90deg, #00d4ff, #00ff88);
+            color: #000;
+        }
+        .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 5px 20px rgba(0, 212, 255, 0.3); }
+        .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+        .btn-secondary {
+            background: rgba(255, 255, 255, 0.1);
+            color: #fff;
+            text-decoration: none;
+            display: inline-block;
+        }
+        .spinner {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 2px solid rgba(0,0,0,0.3);
+            border-radius: 50%;
+            border-top-color: #000;
+            animation: spin 1s linear infinite;
+            margin-right: 10px;
+            vertical-align: middle;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .steps {
+            text-align: left;
+            background: rgba(0, 0, 0, 0.2);
+            padding: 20px;
+            border-radius: 8px;
+            margin: 20px 0;
+        }
+        .steps li { margin: 10px 0; padding-left: 10px; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="card">
+            <div class="phone-icon">📱</div>
+            <h1>Connect Robinhood</h1>
+            <p class="subtitle">Authenticate to start trading</p>
+            
+            <div id="statusBox" class="status hidden"></div>
+            
+            <div id="instructions">
+                <div class="steps">
+                    <p><strong>When you click Connect:</strong></p>
+                    <ol>
+                        <li>Robinhood will send a notification to your phone</li>
+                        <li>Open Robinhood app and tap <strong>"Yes, that was me"</strong></li>
+                        <li>Return here - you'll be redirected to the dashboard</li>
+                    </ol>
+                </div>
+                
+                <p style="color: #888; font-size: 0.9rem; margin-top: 15px;">
+                    💡 Tip: Open your Robinhood app BEFORE clicking Connect
+                </p>
+            </div>
+            
+            <div id="buttons">
+                <button id="connectBtn" class="btn btn-primary" onclick="startAuth()">
+                    🔐 Connect to Robinhood
+                </button>
+                <br><br>
+                <button id="smsBtn" class="btn btn-secondary" onclick="startAuthSMS()" style="font-size: 0.85rem;">
+                    📱 Use SMS Code Instead
+                </button>
+                <br><br>
+                <a href="/" class="btn btn-secondary">← Back to Dashboard</a>
+            </div>
+            
+            <div id="smsForm" class="hidden" style="margin-top: 20px;">
+                <p style="margin-bottom: 15px;">Enter the code sent to your phone:</p>
+                <input type="text" id="smsCode" placeholder="6-digit code" maxlength="6" 
+                       style="padding: 12px; font-size: 1.2rem; text-align: center; width: 150px; 
+                              background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.2); 
+                              border-radius: 8px; color: #fff;">
+                <br><br>
+                <button class="btn btn-primary" onclick="submitSMSCode()">Submit Code</button>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        async function startAuth() {
+            const btn = document.getElementById('connectBtn');
+            const statusBox = document.getElementById('statusBox');
+            const instructions = document.getElementById('instructions');
+            
+            // Show waiting state
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner"></span> Connecting...';
+            
+            statusBox.className = 'status status-waiting';
+            statusBox.innerHTML = `
+                📱 <strong>Check your phone NOW!</strong><br><br>
+                <div style="font-size: 1.2em;">Open Robinhood app and tap <strong>"Yes, that was me"</strong></div>
+                <br>
+                <div style="opacity: 0.8;">Waiting up to 30 seconds for approval...</div>
+                <div style="opacity: 0.6; margin-top: 10px;">If you don't see a notification, open the Robinhood app</div>
+            `;
+            statusBox.classList.remove('hidden');
+            
+            instructions.classList.add('hidden');
+            
+            try {
+                const response = await fetch('/api/auth-robinhood', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    statusBox.className = 'status status-success';
+                    statusBox.innerHTML = '✅ <strong>Connected!</strong><br>' + data.message + '<br><br>Redirecting to dashboard...';
+                    
+                    btn.innerHTML = '✅ Connected!';
+                    
+                    // Redirect to dashboard after 2 seconds
+                    setTimeout(() => {
+                        window.location.href = '/?skip_strategy=1';
+                    }, 2000);
+                } else {
+                    throw new Error(data.error || 'Authentication failed');
+                }
+                
+            } catch (error) {
+                statusBox.className = 'status status-error';
+                statusBox.innerHTML = `
+                    ❌ <strong>Failed:</strong> ${error.message}<br><br>
+                    <strong>Tips:</strong><br>
+                    • Make sure you tapped "Yes" on your phone<br>
+                    • Try opening the Robinhood app first, then click Try Again<br>
+                    • Check if you have notifications enabled for Robinhood
+                `;
+                
+                btn.disabled = false;
+                btn.innerHTML = '🔄 Try Again';
+                instructions.classList.remove('hidden');
+            }
+        }
+        
+        // Check if already authenticated
+        async function checkStatus() {
+            try {
+                const response = await fetch('/api/auth-status');
+                const data = await response.json();
+                
+                if (data.logged_in) {
+                    document.getElementById('statusBox').className = 'status status-success';
+                    document.getElementById('statusBox').innerHTML = '✅ Already connected to Robinhood!';
+                    document.getElementById('statusBox').classList.remove('hidden');
+                    document.getElementById('connectBtn').innerHTML = '✅ Already Connected';
+                    document.getElementById('connectBtn').disabled = true;
+                    document.getElementById('instructions').classList.add('hidden');
+                }
+            } catch (e) {
+                console.error('Status check failed:', e);
+            }
+        }
+        
+        // Start SMS-based authentication
+        async function startAuthSMS() {
+            const btn = document.getElementById('smsBtn');
+            const statusBox = document.getElementById('statusBox');
+            const instructions = document.getElementById('instructions');
+            const smsForm = document.getElementById('smsForm');
+            
+            btn.disabled = true;
+            btn.innerHTML = 'Sending SMS...';
+            
+            statusBox.className = 'status status-waiting';
+            statusBox.innerHTML = '📱 Requesting SMS code...';
+            statusBox.classList.remove('hidden');
+            
+            try {
+                const response = await fetch('/api/auth-robinhood-sms', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+                
+                const data = await response.json();
+                
+                if (data.needs_code) {
+                    statusBox.innerHTML = '📱 <strong>SMS sent!</strong><br>Enter the code below:';
+                    instructions.classList.add('hidden');
+                    document.getElementById('buttons').classList.add('hidden');
+                    smsForm.classList.remove('hidden');
+                    document.getElementById('smsCode').focus();
+                } else if (data.success) {
+                    statusBox.className = 'status status-success';
+                    statusBox.innerHTML = '✅ <strong>Connected!</strong><br>Redirecting...';
+                    setTimeout(() => window.location.href = '/?skip_strategy=1', 2000);
+                } else {
+                    throw new Error(data.error || 'Failed to send SMS');
+                }
+            } catch (error) {
+                statusBox.className = 'status status-error';
+                statusBox.innerHTML = '❌ ' + error.message;
+                btn.disabled = false;
+                btn.innerHTML = '📱 Use SMS Code Instead';
+            }
+        }
+        
+        // Submit SMS code
+        async function submitSMSCode() {
+            const code = document.getElementById('smsCode').value.trim();
+            const statusBox = document.getElementById('statusBox');
+            
+            if (code.length !== 6) {
+                statusBox.className = 'status status-error';
+                statusBox.innerHTML = '❌ Please enter a 6-digit code';
+                return;
+            }
+            
+            statusBox.className = 'status status-waiting';
+            statusBox.innerHTML = '🔐 Verifying code...';
+            
+            try {
+                const response = await fetch('/api/auth-robinhood-sms-verify', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ code: code })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    statusBox.className = 'status status-success';
+                    statusBox.innerHTML = '✅ <strong>Connected!</strong><br>Redirecting...';
+                    setTimeout(() => window.location.href = '/?skip_strategy=1', 2000);
+                } else {
+                    throw new Error(data.error || 'Invalid code');
+                }
+            } catch (error) {
+                statusBox.className = 'status status-error';
+                statusBox.innerHTML = '❌ ' + error.message + '<br>Try again or request a new code.';
+                document.getElementById('smsCode').value = '';
+                document.getElementById('smsCode').focus();
+            }
+        }
+        
+        checkStatus();
+    </script>
+</body>
+</html>
+'''
+
+
+# ============================================================================
+# PWA (Progressive Web App) SUPPORT - Makes the app installable on mobile
+# ============================================================================
+
+# Web App Manifest - tells the browser how to install the app
+PWA_MANIFEST = '''{
+    "name": "Robinhood Trading Bot",
+    "short_name": "TradingBot",
+    "description": "Real-time portfolio monitoring and automated trading",
+    "start_url": "/",
+    "display": "standalone",
+    "background_color": "#1a1a2e",
+    "theme_color": "#00d4ff",
+    "orientation": "any",
+    "icons": [
+        {
+            "src": "/icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "any maskable"
+        },
+        {
+            "src": "/icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any maskable"
+        }
+    ]
+}'''
+
+# Service Worker for offline support and caching
+SERVICE_WORKER_JS = '''
+const CACHE_NAME = 'trading-bot-v1';
+const urlsToCache = [
+    '/',
+    '/settings',
+    '/select-strategy'
+];
+
+// Install event - cache essential files
+self.addEventListener('install', event => {
+    event.waitUntil(
+        caches.open(CACHE_NAME)
+            .then(cache => cache.addAll(urlsToCache))
+    );
+    self.skipWaiting();
+});
+
+// Activate event - clean up old caches
+self.addEventListener('activate', event => {
+    event.waitUntil(
+        caches.keys().then(cacheNames => {
+            return Promise.all(
+                cacheNames.map(cacheName => {
+                    if (cacheName !== CACHE_NAME) {
+                        return caches.delete(cacheName);
+                    }
+                })
+            );
+        })
+    );
+    self.clients.claim();
+});
+
+// Fetch event - network first, then cache
+self.addEventListener('fetch', event => {
+    // Skip non-GET requests and API calls
+    if (event.request.method !== 'GET' || event.request.url.includes('/api/')) {
+        return;
+    }
+    
+    event.respondWith(
+        fetch(event.request)
+            .then(response => {
+                // Clone and cache successful responses
+                if (response.status === 200) {
+                    const responseClone = response.clone();
+                    caches.open(CACHE_NAME).then(cache => {
+                        cache.put(event.request, responseClone);
+                    });
+                }
+                return response;
+            })
+            .catch(() => {
+                // If network fails, try cache
+                return caches.match(event.request);
+            })
+    );
+});
+'''
+
+# Generate a simple SVG icon (robot emoji style)
+def generate_icon_svg(size):
+    """Generate a simple trading bot icon as SVG."""
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" viewBox="0 0 100 100">
+    <defs>
+        <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" style="stop-color:#1a1a2e"/>
+            <stop offset="100%" style="stop-color:#16213e"/>
+        </linearGradient>
+        <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" style="stop-color:#00d4ff"/>
+            <stop offset="100%" style="stop-color:#00ff88"/>
+        </linearGradient>
+    </defs>
+    <rect width="100" height="100" rx="20" fill="url(#bg)"/>
+    <rect x="25" y="20" width="50" height="40" rx="8" fill="url(#accent)"/>
+    <rect x="30" y="25" width="15" height="10" rx="2" fill="#1a1a2e"/>
+    <rect x="55" y="25" width="15" height="10" rx="2" fill="#1a1a2e"/>
+    <rect x="35" y="45" width="30" height="5" rx="2" fill="#1a1a2e"/>
+    <rect x="20" y="65" width="60" height="20" rx="5" fill="url(#accent)"/>
+    <rect x="30" y="70" width="10" height="10" rx="2" fill="#1a1a2e"/>
+    <rect x="45" y="70" width="10" height="10" rx="2" fill="#1a1a2e"/>
+    <rect x="60" y="70" width="10" height="10" rx="2" fill="#1a1a2e"/>
+</svg>'''
 
 
 # ============================================================================
@@ -529,8 +1661,19 @@ def detect_market_condition(use_cache=True):
         
         print("Fetching market data from Robinhood...")
         
-        # Login to Robinhood
-        rh.authentication.login(username, password, store_session=True)
+        # Check if logged in (don't trigger 2FA)
+        if not ensure_logged_in():
+            return {
+                'condition': 'stagnant',
+                'confidence': 50,
+                'spy_change': 0,
+                'weekly_change': 0,
+                'vix_level': 20,
+                'spy_price': 0,
+                'error': 'Not logged in - please authenticate via /auth-robinhood',
+                'needs_auth': True,
+                'detected_at': dt.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+            }
         
         # Get SPY data for market direction
         spy_quote = rh.stocks.get_stock_quote_by_symbol('SPY')
@@ -1420,9 +2563,6 @@ bot_state = {
 # This ensures data integrity when the bot thread and web thread access the same data
 state_lock = threading.Lock()
 
-# File where user settings are saved (stocks to watch, trading parameters, etc.)
-SETTINGS_FILE = 'bot_settings.json'
-
 # Thread reference for the trading bot (so we can check if it's running)
 bot_thread = None
 
@@ -1733,11 +2873,19 @@ def run_trading_bot():
             print("Required: ROBINHOOD_USERNAME and ROBINHOOD_PASSWORD")
             with state_lock:
                 bot_state['running'] = False
+                bot_state['error'] = 'Missing credentials'
             return
         
-        # Login with session storage (won't need 2FA every time)
-        rh.authentication.login(username, password, store_session=True)
-        print("✓ Login successful!")
+        # Check if logged in (don't trigger 2FA here)
+        if not ensure_logged_in():
+            print("ERROR: Not logged into Robinhood")
+            print("Please authenticate via /auth-robinhood first")
+            with state_lock:
+                bot_state['running'] = False
+                bot_state['error'] = 'Not authenticated - go to /auth-robinhood to connect'
+            return
+        
+        print("✓ Login verified!")
         
         # ----------------------------------------------------------------
         # STEP 2: Load settings
@@ -1970,8 +3118,17 @@ DASHBOARD_HTML = '''
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
     <title>Trading Bot Dashboard</title>
+    
+    <!-- PWA Meta Tags -->
+    <meta name="theme-color" content="#00d4ff">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="TradingBot">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="apple-touch-icon" href="/icon-192.png">
+    
     <style>
         /* ============================================================
            CSS STYLES - Dark theme with gradient background
@@ -2043,6 +3200,8 @@ DASHBOARD_HTML = '''
         .btn-refresh:hover { background: #42a5f5; transform: translateY(-2px); }
         .btn-settings { background: #9c27b0; color: #fff; }
         .btn-settings:hover { background: #ab47bc; transform: translateY(-2px); }
+        .btn-logout { background: rgba(255,255,255,0.1); color: #888; padding: 8px 12px; }
+        .btn-logout:hover { background: rgba(255,82,82,0.2); color: #ff5252; }
         .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
         
         /* Grid layout for cards */
@@ -2131,6 +3290,7 @@ DASHBOARD_HTML = '''
                 <button id="stopBtn" class="btn btn-stop" onclick="stopBot()" disabled>■ Stop</button>
                 <button class="btn btn-refresh" onclick="refreshData()">↻ Refresh</button>
                 <a href="/settings" class="btn btn-settings">⚙ Settings</a>
+                <button class="btn btn-logout" onclick="logout()" title="Logout">🚪</button>
             </div>
         </header>
         
@@ -2453,13 +3613,65 @@ DASHBOARD_HTML = '''
             btn.disabled = true;
             
             try {
-                await fetch('/api/refresh');  // Fetch fresh data from Robinhood
-                await fetchStatus();           // Update dashboard
+                const response = await fetch('/api/refresh');
+                const data = await response.json();
+                
+                if (response.status === 401 && data.needs_auth) {
+                    // Show auth required message
+                    showMfaError(data.error);
+                } else if (data.success === false) {
+                    console.error('Refresh failed:', data.error);
+                } else {
+                    // Success - update dashboard
+                    await fetchStatus();
+                    hideMfaError();
+                }
             } catch (e) {
                 console.error('Error refreshing:', e);
             } finally {
                 btn.textContent = '↻ Refresh';
                 btn.disabled = false;
+            }
+        }
+        
+        /**
+         * Show MFA required error banner
+         */
+        function showMfaError(message) {
+            let banner = document.getElementById('mfaBanner');
+            if (!banner) {
+                banner = document.createElement('div');
+                banner.id = 'mfaBanner';
+                banner.style.cssText = 'background: linear-gradient(90deg, #ff6b35, #f7c59f); color: #000; padding: 20px; border-radius: 12px; margin-bottom: 20px; text-align: center;';
+                banner.innerHTML = `
+                    <h3 style="margin: 0 0 10px 0;">🔐 Robinhood Connection Required</h3>
+                    <p style="margin: 0 0 15px 0;">You need to authenticate with Robinhood to view your portfolio.</p>
+                    <a href="/auth-robinhood" style="display: inline-block; background: #000; color: #fff; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: 600;">
+                        📱 Connect Robinhood
+                    </a>
+                    <p style="margin: 15px 0 0 0; font-size: 0.85em; opacity: 0.8;">
+                        You'll approve the login on your phone - no codes needed!
+                    </p>
+                `;
+                document.querySelector('.container').insertBefore(banner, document.querySelector('.grid'));
+            }
+        }
+        
+        /**
+         * Hide MFA error banner
+         */
+        function hideMfaError() {
+            const banner = document.getElementById('mfaBanner');
+            if (banner) banner.remove();
+        }
+        
+        /**
+         * Logout and redirect to login page
+         */
+        async function logout() {
+            if (confirm('Are you sure you want to logout?')) {
+                await fetch('/api/logout', { method: 'POST' });
+                window.location.href = '/login';
             }
         }
         
@@ -2470,6 +3682,13 @@ DASHBOARD_HTML = '''
         setInterval(() => {
             if (autoRefresh) fetchStatus();
         }, refreshInterval);
+        
+        // Register Service Worker for PWA
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('/sw.js')
+                .then(reg => console.log('Service Worker registered'))
+                .catch(err => console.log('Service Worker registration failed:', err));
+        }
         
         // Track if we're navigating within the app (not closing)
         let isNavigating = false;
@@ -3560,24 +4779,26 @@ def dashboard():
     URL: http://127.0.0.1:5000/
     
     If credentials are not configured, redirects to the setup page.
+    If authentication is enabled and not logged in, redirects to login.
     On first visit (session), redirects to strategy selection.
-    Otherwise returns the dashboard HTML which shows portfolio status,
-    holdings, options, and trade controls.
+    Otherwise returns the dashboard HTML.
     """
     # Check if credentials exist, redirect to setup if not
     if not check_credentials_exist():
         return redirect('/setup')
     
+    # Check authentication - if password is set, require login
+    if is_auth_enabled() and not is_authenticated():
+        return redirect('/login')
+    
     # Check if user wants to skip strategy selection
     skip_strategy = request.args.get('skip_strategy', '0')
     
     # Check if this is a fresh session that should show strategy selection
-    # Use a simple flag in bot_state to track if strategy was already selected this session
     with state_lock:
         strategy_shown = bot_state.get('strategy_shown_this_session', False)
     
     if not strategy_shown and skip_strategy != '1':
-        # Mark that we're showing strategy selection
         with state_lock:
             bot_state['strategy_shown_this_session'] = True
         return redirect('/select-strategy')
@@ -3632,7 +4853,351 @@ def check_credentials_api():
     return jsonify({'configured': check_credentials_exist()})
 
 
+# ============================================================================
+# PWA ROUTES - Manifest, Service Worker, and Icons
+# ============================================================================
+
+@app.route('/manifest.json')
+def pwa_manifest():
+    """Serve the PWA manifest file."""
+    return app.response_class(
+        response=PWA_MANIFEST,
+        status=200,
+        mimetype='application/manifest+json'
+    )
+
+
+@app.route('/sw.js')
+def service_worker():
+    """Serve the service worker JavaScript."""
+    return app.response_class(
+        response=SERVICE_WORKER_JS,
+        status=200,
+        mimetype='application/javascript'
+    )
+
+
+@app.route('/icon-192.png')
+def icon_192():
+    """Serve 192x192 app icon."""
+    import io
+    try:
+        # Try to use cairosvg if available for better quality
+        import cairosvg
+        svg_data = generate_icon_svg(192)
+        png_data = cairosvg.svg2png(bytestring=svg_data.encode())
+        return app.response_class(response=png_data, status=200, mimetype='image/png')
+    except ImportError:
+        # Fallback: serve SVG with PNG mimetype (works in most cases)
+        svg_data = generate_icon_svg(192)
+        return app.response_class(response=svg_data, status=200, mimetype='image/svg+xml')
+
+
+@app.route('/icon-512.png')
+def icon_512():
+    """Serve 512x512 app icon."""
+    try:
+        import cairosvg
+        svg_data = generate_icon_svg(512)
+        png_data = cairosvg.svg2png(bytestring=svg_data.encode())
+        return app.response_class(response=png_data, status=200, mimetype='image/png')
+    except ImportError:
+        svg_data = generate_icon_svg(512)
+        return app.response_class(response=svg_data, status=200, mimetype='image/svg+xml')
+
+
+# ============================================================================
+# AUTHENTICATION ROUTES
+# ============================================================================
+
+@app.route('/login')
+def login_page():
+    """Login page for authenticated access."""
+    if is_authenticated():
+        return redirect('/')
+    return render_template_string(LOGIN_HTML)
+
+
+@app.route('/api/login', methods=['POST'])
+def api_login():
+    """API endpoint to authenticate user."""
+    data = request.json
+    password = data.get('password', '')
+    
+    if verify_password(password):
+        session['authenticated'] = True
+        session.permanent = True
+        return jsonify({'success': True})
+    else:
+        return jsonify({'success': False, 'message': 'Invalid password'})
+
+
+@app.route('/api/logout', methods=['POST'])
+def api_logout():
+    """API endpoint to log out."""
+    session.clear()
+    return jsonify({'success': True})
+
+
+@app.route('/setup-password')
+def setup_password_page():
+    """Page to set up dashboard password."""
+    # Only show if no password is set
+    if is_auth_enabled():
+        return redirect('/login')
+    return render_template_string(PASSWORD_SETUP_HTML)
+
+
+@app.route('/api/setup-password', methods=['POST'])
+def api_setup_password():
+    """API endpoint to set dashboard password."""
+    data = request.json
+    password = data.get('password', '')
+    
+    if len(password) < 6:
+        return jsonify({'success': False, 'message': 'Password too short'})
+    
+    set_dashboard_password(password)
+    session['authenticated'] = True
+    session.permanent = True
+    
+    return jsonify({'success': True})
+
+
+@app.route('/api/skip-password', methods=['POST'])
+def api_skip_password():
+    """API endpoint to skip password setup (local use only)."""
+    settings = load_settings()
+    settings['password_skipped'] = True
+    save_settings(settings)
+    session['authenticated'] = True
+    return jsonify({'success': True})
+
+
+@app.route('/auth-robinhood')
+@require_auth
+def auth_robinhood_page():
+    """Page to authenticate with Robinhood (approve on phone)."""
+    return render_template_string(AUTH_ROBINHOOD_HTML)
+
+
+@app.route('/api/auth-robinhood', methods=['POST'])
+@require_auth
+def api_auth_robinhood():
+    """
+    API endpoint to trigger Robinhood authentication.
+    User must approve on their phone when prompted.
+    """
+    global _rh_logged_in
+    
+    username = os.getenv('ROBINHOOD_USERNAME')
+    password = os.getenv('ROBINHOOD_PASSWORD')
+    
+    if not username or not password:
+        return jsonify({
+            'success': False,
+            'error': 'ROBINHOOD_USERNAME and ROBINHOOD_PASSWORD environment variables are required'
+        }), 400
+    
+    # Check if already logged in
+    if is_rh_logged_in():
+        return jsonify({
+            'success': True,
+            'message': 'Already logged in to Robinhood'
+        })
+    
+    try:
+        print("=" * 60)
+        print("🔐 ROBINHOOD AUTHENTICATION STARTED")
+        print("   Waiting for user to approve on phone...")
+        print("=" * 60)
+        
+        # Use the fresh login function that triggers 2FA
+        login_robinhood_fresh()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Successfully authenticated with Robinhood! Token saved.'
+        })
+            
+    except Exception as e:
+        error_msg = str(e)
+        print(f"❌ Auth failed: {error_msg}")
+        return jsonify({
+            'success': False,
+            'error': error_msg
+        }), 500
+
+
+# Store pending SMS challenge info
+_sms_challenge = {}
+
+@app.route('/api/auth-robinhood-sms', methods=['POST'])
+@require_auth
+def api_auth_robinhood_sms():
+    """
+    API endpoint to trigger SMS-based Robinhood authentication.
+    """
+    global _sms_challenge
+    
+    username = os.getenv('ROBINHOOD_USERNAME')
+    password = os.getenv('ROBINHOOD_PASSWORD')
+    
+    if not username or not password:
+        return jsonify({
+            'success': False,
+            'error': 'ROBINHOOD_USERNAME and ROBINHOOD_PASSWORD environment variables are required'
+        }), 400
+    
+    # Check if already logged in
+    if is_rh_logged_in():
+        return jsonify({
+            'success': True,
+            'message': 'Already logged in to Robinhood'
+        })
+    
+    try:
+        print("=" * 60)
+        print("🔐 ROBINHOOD SMS AUTHENTICATION")
+        print("   Requesting SMS code...")
+        print("=" * 60)
+        
+        # Try login with SMS challenge
+        # robin_stocks will raise an exception with challenge info
+        try:
+            login_result = rh.authentication.login(
+                username,
+                password,
+                store_session=True,
+                expiresIn=86400*30,
+                by_sms=True
+            )
+            
+            # If we get here without exception, we're logged in
+            if login_result:
+                global _rh_logged_in
+                _rh_logged_in = True
+                save_rh_token_to_settings()
+                return jsonify({
+                    'success': True,
+                    'message': 'Successfully authenticated!'
+                })
+                
+        except Exception as e:
+            error_str = str(e)
+            print(f"SMS auth response: {error_str}")
+            
+            # Check if SMS was sent (challenge issued)
+            if 'sms' in error_str.lower() or 'challenge' in error_str.lower():
+                _sms_challenge = {
+                    'username': username,
+                    'password': password,
+                    'timestamp': time.time()
+                }
+                return jsonify({
+                    'success': False,
+                    'needs_code': True,
+                    'message': 'SMS code sent to your phone'
+                })
+            else:
+                raise
+        
+        return jsonify({
+            'success': False,
+            'error': 'Unexpected response from Robinhood'
+        }), 500
+            
+    except Exception as e:
+        error_msg = str(e)
+        print(f"❌ SMS auth failed: {error_msg}")
+        return jsonify({
+            'success': False,
+            'error': error_msg
+        }), 500
+
+
+@app.route('/api/auth-robinhood-sms-verify', methods=['POST'])
+@require_auth
+def api_auth_robinhood_sms_verify():
+    """
+    API endpoint to verify SMS code for Robinhood authentication.
+    """
+    global _rh_logged_in, _sms_challenge
+    
+    data = request.json
+    code = data.get('code', '').strip()
+    
+    if not code or len(code) != 6:
+        return jsonify({
+            'success': False,
+            'error': 'Please enter a valid 6-digit code'
+        }), 400
+    
+    username = os.getenv('ROBINHOOD_USERNAME')
+    password = os.getenv('ROBINHOOD_PASSWORD')
+    
+    if not username or not password:
+        return jsonify({
+            'success': False,
+            'error': 'Missing credentials'
+        }), 400
+    
+    try:
+        print(f"🔐 Verifying SMS code: {code[:2]}****")
+        
+        # Try login with the SMS code
+        login_result = rh.authentication.login(
+            username,
+            password,
+            store_session=True,
+            expiresIn=86400*30,
+            mfa_code=code
+        )
+        
+        if login_result:
+            _rh_logged_in = True
+            _sms_challenge = {}
+            save_rh_token_to_settings()
+            print("✅ SMS verification successful!")
+            return jsonify({
+                'success': True,
+                'message': 'Successfully authenticated with Robinhood!'
+            })
+        else:
+            return jsonify({
+                'success': False,
+                'error': 'Login failed - invalid code?'
+            }), 400
+            
+    except Exception as e:
+        error_msg = str(e)
+        print(f"❌ SMS verify failed: {error_msg}")
+        return jsonify({
+            'success': False,
+            'error': f'Verification failed: {error_msg}'
+        }), 500
+
+
+@app.route('/api/auth-status')
+@require_auth  
+def api_auth_status():
+    """Check if we're authenticated with Robinhood."""
+    logged_in = is_rh_logged_in()
+    
+    # Also check if token exists
+    has_token = os.getenv('ROBINHOOD_TOKEN') is not None
+    settings = _load_settings_simple()
+    has_saved_token = settings.get('rh_token') is not None
+    
+    return jsonify({
+        'logged_in': logged_in,
+        'has_env_token': has_token,
+        'has_saved_token': has_saved_token
+    })
+
+
 @app.route('/select-strategy')
+@require_auth
 def strategy_select_page():
     """
     Strategy selection page shown on startup.
@@ -3648,6 +5213,7 @@ def strategy_select_page():
 
 
 @app.route('/api/market-condition')
+@require_auth
 def get_market_condition():
     """
     API endpoint to detect and return current market condition.
@@ -3660,6 +5226,7 @@ def get_market_condition():
 
 
 @app.route('/api/apply-strategy', methods=['POST'])
+@require_auth
 def apply_strategy_api():
     """
     API endpoint to apply a trading strategy preset.
@@ -3702,6 +5269,7 @@ def get_presets():
 
 
 @app.route('/settings')
+@require_auth
 def settings_page():
     """
     Settings configuration page.
@@ -3718,6 +5286,7 @@ def settings_page():
 
 
 @app.route('/api/status')
+@require_auth
 def get_status():
     """
     API endpoint to get current bot status.
@@ -3731,6 +5300,7 @@ def get_status():
 
 
 @app.route('/api/settings', methods=['GET', 'POST'])
+@require_auth
 def handle_settings():
     """
     API endpoint to get or save settings.
@@ -3748,6 +5318,7 @@ def handle_settings():
 
 
 @app.route('/api/bot/start', methods=['POST'])
+@require_auth
 def start_bot():
     """
     API endpoint to start the trading bot.
@@ -3777,6 +5348,7 @@ def start_bot():
 
 
 @app.route('/api/bot/stop', methods=['POST'])
+@require_auth
 def stop_bot():
     """
     API endpoint to stop the trading bot.
@@ -3821,6 +5393,7 @@ def shutdown_server():
 
 
 @app.route('/api/refresh')
+@require_auth
 def refresh_data():
     """
     API endpoint to manually refresh account data from Robinhood.
@@ -3831,18 +5404,34 @@ def refresh_data():
     but you want to see current positions.
     """
     try:
-        # Get credentials from environment
+        # Check credentials
         username = os.getenv('ROBINHOOD_USERNAME')
         password = os.getenv('ROBINHOOD_PASSWORD')
         
         if not username or not password:
-            return jsonify({'error': 'Missing credentials in .env file'}), 400
+            return jsonify({
+                'success': False,
+                'error': 'Missing ROBINHOOD_USERNAME or ROBINHOOD_PASSWORD environment variables'
+            }), 400
         
-        # Login to Robinhood
-        rh.authentication.login(username, password, store_session=True)
+        # Ensure logged in
+        if not ensure_logged_in():
+            return jsonify({
+                'success': False,
+                'error': 'Not logged into Robinhood. Click "Connect Robinhood" to authenticate.',
+                'needs_auth': True
+            }), 401
         
         # Get account profile (cash, equity)
+        print("Fetching account profile...")
         profile = rh.account.build_user_profile()
+        
+        if not profile:
+            return jsonify({
+                'success': False,
+                'error': 'Failed to fetch account profile'
+            }), 500
+            
         cash = float(profile.get('cash', 0))
         equity = float(profile.get('equity', 0))
         
@@ -3990,15 +5579,26 @@ def refresh_data():
 # MAIN ENTRY POINT - What runs when you execute this file
 # ============================================================================
 
+# Server port - uses PORT env variable for cloud platforms (Railway, Render, etc.)
+PORT = int(os.getenv('PORT', 5000))
+
+# Detect if running in cloud (PORT env var is set by cloud platforms)
+IS_CLOUD = os.getenv('PORT') is not None
+
+
 def open_browser():
     """
     Open the dashboard in the default web browser.
     
     Runs in a background thread with a short delay to give
     the Flask server time to start.
+    Only runs in local mode, not cloud.
     """
+    if IS_CLOUD:
+        return  # Don't open browser in cloud
+    
     time.sleep(1.5)  # Wait for server to start
-    webbrowser.open('http://127.0.0.1:5000')
+    webbrowser.open(f'http://127.0.0.1:{PORT}')
 
 
 if __name__ == '__main__':
@@ -4006,39 +5606,79 @@ if __name__ == '__main__':
     
     # Print startup banner
     print("=" * 60)
-    print("ROBINHOOD TRADING BOT WITH DASHBOARD")
+    print("🤖 ROBINHOOD TRADING BOT WITH DASHBOARD")
+    if IS_CLOUD:
+        print("   ☁️  CLOUD MODE")
     print("=" * 60)
     print()
-    print("Starting web server...")
-    print("Dashboard will open in your browser automatically.")
-    print()
-    print("URLs:")
-    print("  Dashboard:         http://127.0.0.1:5000")
-    print("  Settings:          http://127.0.0.1:5000/settings")
-    print("  Strategy Select:   http://127.0.0.1:5000/select-strategy")
-    print("  Setup:             http://127.0.0.1:5000/setup")
-    print()
     
-    # Check if credentials exist and inform user
-    if not check_credentials_exist():
-        print("⚠  No .env file found - you will be prompted to enter credentials")
+    # Restore and verify Robinhood session on startup
+    print("🔑 Setting up Robinhood session...")
+    
+    # Try to restore token file from settings (but don't login yet)
+    token_restored = restore_rh_token_from_settings()
+    
+    if token_restored:
+        print("   Token restored - will verify on first request")
     else:
-        print("✓  Credentials found in .env file")
-        print("📊 You will be prompted to select a trading strategy")
-        print("   (auto-selects recommended strategy after 30 seconds)")
+        print("   No saved token - you'll need to connect via /auth-robinhood")
     
     print()
-    print("Press Ctrl+C to stop the server.")
-    print("Closing the browser tab will also stop the server.")
+    
+    # Cloud-specific checks
+    if IS_CLOUD:
+        print(f"🌐 Starting server on port {PORT}...")
+        print()
+        
+        # Check for required environment variables
+        if not os.getenv('ROBINHOOD_USERNAME') or not os.getenv('ROBINHOOD_PASSWORD'):
+            print("⚠️  WARNING: ROBINHOOD_USERNAME and ROBINHOOD_PASSWORD not set!")
+            print("   Set these environment variables to enable trading.")
+            print()
+        
+        if not os.getenv('DASHBOARD_PASSWORD'):
+            print("⚠️  WARNING: DASHBOARD_PASSWORD not set!")
+            print("   Anyone can access your dashboard without a password!")
+            print("   Set DASHBOARD_PASSWORD environment variable for security.")
+            print()
+        else:
+            print("✅ Dashboard password protection enabled")
+            print()
+        
+        print("Your dashboard URL will be provided by your cloud platform.")
+        print()
+    else:
+        # Local mode
+        print("Starting web server...")
+        print("Dashboard will open in your browser automatically.")
+        print()
+        print("URLs:")
+        print(f"  Dashboard:         http://127.0.0.1:{PORT}")
+        print(f"  Settings:          http://127.0.0.1:{PORT}/settings")
+        print(f"  Strategy Select:   http://127.0.0.1:{PORT}/select-strategy")
+        print(f"  Setup:             http://127.0.0.1:{PORT}/setup")
+        print()
+        
+        # Check if credentials exist and inform user
+        if not check_credentials_exist():
+            print("⚠️  No .env file found - you will be prompted to enter credentials")
+        else:
+            print("✅ Credentials found in .env file")
+            print("📊 You will be prompted to select a trading strategy")
+            print("   (auto-selects recommended strategy after 30 seconds)")
+        
+        print()
+        print("Press Ctrl+C to stop the server.")
+        print("Closing the browser tab will also stop the server.")
+    
     print("=" * 60)
     
-    # Start browser opener in background thread
-    # daemon=True means this thread won't prevent the program from exiting
-    browser_thread = threading.Thread(target=open_browser, daemon=True)
-    browser_thread.start()
+    # Start browser opener in background thread (local mode only)
+    if not IS_CLOUD:
+        browser_thread = threading.Thread(target=open_browser, daemon=True)
+        browser_thread.start()
     
     # Run Flask web server
     # host='0.0.0.0' allows access from other devices on network
-    # port=5000 is the default Flask port
     # debug=False because we're running our own threads
-    app.run(host='0.0.0.0', port=5000, debug=False)
+    app.run(host='0.0.0.0', port=PORT, debug=False)
