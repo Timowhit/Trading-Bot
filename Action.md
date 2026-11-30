@@ -13,9 +13,16 @@ items to the archive at the bottom.
 ## Open
 
 ### A14 🟠 Review and merge the restructure PRs as they come in
-- [ ] PR #11 (trading loop / broker / settings move into `tradingbot/`). Behaviour is unchanged and all
-      tests pass. More PRs follow, each small enough to review on its own (see Claude.md §3.3).
-- **Why:** Claude keeps working on the next step meanwhile; merging early keeps the PRs small.
+- [ ] PR #11: the rest of the restructure (bot loop, broker, presets, Robinhood session, Flask
+      Blueprints) plus a bug fix: applying a preset used to clear the kill switch and reset risk
+      settings. All 100 tests pass and every page and route was checked old vs. new.
+- [ ] After merging, run the app locally once (`run_dashboard.bat`) and click through Connect
+      Robinhood with your real account. Claude can't test against real Robinhood.
+- **Why:** Claude can only push to one branch per session, so new work keeps landing on the open
+      PR. Merging it lets the next piece start as a fresh, small PR.
+- **Answer (optional):** what should come next? Claude's suggestion, in order: P6 notifications
+  (trade / halt / daily summary), U1 one shared theme instead of per-page CSS, D4 gunicorn for Render,
+  then T8 daily swing mode (your A6 answer). →
 
 ### A15 🟡 CodeQL "clear-text storage" alert on the Robinhood session file
 - [ ] Decide: dismiss this alert as "won't fix" in GitHub → Security → Code scanning, or ask Claude to
