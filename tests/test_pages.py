@@ -31,3 +31,16 @@ def test_cloud_locked_page_renders(load_app):
     r = c.get('/')
     assert r.status_code == 503
     assert b'DASHBOARD_PASSWORD' in r.data
+
+
+def test_static_files_referenced_by_templates_are_served(load_app):
+    import re
+    m, c, _ = load_app()
+    refs = set()
+    for name in os.listdir(TEMPLATES):
+        refs |= set(re.findall(r"filename='([^']+)'", open(os.path.join(TEMPLATES, name)).read()))
+    assert refs
+    for ref in refs:
+        r = c.get('/static/' + ref)
+        assert r.status_code == 200, ref
+        r.close()

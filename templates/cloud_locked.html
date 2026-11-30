@@ -1,14 +1,10 @@
-<!DOCTYPE html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Dashboard Locked</title>
-<style>
-body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0f0f1a;
-       color: #e0e0e0; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 16px; }
-.box { max-width: 480px; background: #1a1a2e; border: 1px solid #2d2d44; border-radius: 16px; padding: 32px; }
-h1 { margin-top: 0; font-size: 1.4rem; }
-code { background: #0f0f1a; padding: 2px 6px; border-radius: 4px; color: #00d4ff; }
-ol { padding-left: 20px; line-height: 1.7; }
-</style></head><body><div class="box">
+{% extends 'base.html' %}
+{% block title %}Dashboard Locked{% endblock %}
+{% block head %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/cloud_locked.css') }}">
+{% endblock %}
+{% block body %}
+<div class="box">
 <h1>🔒 Dashboard locked</h1>
 <p>This bot is running in the cloud with no dashboard password, so it is locked to keep
 strangers out of your brokerage account.</p>
@@ -17,4 +13,5 @@ strangers out of your brokerage account.</p>
 <li>Add <code>DASHBOARD_PASSWORD</code> with a strong password.</li>
 <li>Save and redeploy, then reload this page.</li>
 </ol>
-</div></body></html>
+</div>
+{% endblock %}

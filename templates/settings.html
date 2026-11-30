@@ -1,1110 +1,437 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Bot Settings</title>
-    <style>
-        /* Same base styles as dashboard */
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
-            color: #e0e0e0;
-            min-height: 100vh;
-            padding: 20px;
-        }
-        .container { max-width: 900px; margin: 0 auto; }
-        header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 20px;
-            flex-wrap: wrap;
-            gap: 10px;
-        }
-        h1 {
-            font-size: 2rem;
-            background: linear-gradient(90deg, #9c27b0, #e91e63);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-        }
-        .header-buttons {
-            display: flex;
-            gap: 10px;
-        }
-        .btn {
-            padding: 10px 25px;
-            border: none;
-            border-radius: 8px;
-            font-size: 0.95rem;
-            font-weight: 600;
-            cursor: pointer;
-            text-decoration: none;
-            transition: all 0.3s ease;
-            display: inline-flex;
-            align-items: center;
-            gap: 5px;
-        }
-        .btn-back { background: #455a64; color: #fff; }
-        .btn-back:hover { background: #607d8b; }
-        .btn-save { background: #00c853; color: #000; }
-        .btn-save:hover { background: #00e676; }
-        .btn-small {
-            padding: 6px 12px;
-            font-size: 0.85rem;
-        }
-        .btn-danger { background: #ff5252; color: #fff; }
-        .btn-danger:hover { background: #ff1744; }
-        .btn-secondary { background: rgba(255,255,255,0.1); color: #fff; border: 1px solid rgba(255,255,255,0.2); }
-        .btn-secondary:hover { background: rgba(255,255,255,0.2); }
-        .btn-primary { background: #2196f3; color: #fff; }
-        .btn-primary:hover { background: #42a5f5; }
-        
-        /* Preset bar */
-        .preset-bar {
-            background: rgba(255, 255, 255, 0.05);
-            border-radius: 16px;
-            padding: 20px;
-            margin-bottom: 20px;
-            border: 1px solid rgba(255, 255, 255, 0.1);
-        }
-        .preset-bar h2 {
-            font-size: 1rem;
-            color: #00d4ff;
-            margin-bottom: 15px;
-            display: flex;
-            align-items: center;
-            gap: 10px;
-        }
-        .preset-section {
-            margin-bottom: 15px;
-        }
-        .preset-section-title {
-            font-size: 0.8rem;
-            color: #888;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            margin-bottom: 10px;
-        }
-        .preset-grid {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 10px;
-        }
-        .preset-chip {
-            padding: 8px 16px;
-            border-radius: 20px;
-            font-size: 0.9rem;
-            cursor: pointer;
-            transition: all 0.2s ease;
-            border: 2px solid transparent;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
-        .preset-chip:hover {
-            transform: translateY(-2px);
-        }
-        .preset-chip.active {
-            border-color: #00ff88;
-            box-shadow: 0 0 10px rgba(0, 255, 136, 0.3);
-        }
-        .preset-chip .delete-btn {
-            background: rgba(255,255,255,0.2);
-            border: none;
-            color: #fff;
-            width: 18px;
-            height: 18px;
-            border-radius: 50%;
-            cursor: pointer;
-            font-size: 12px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            opacity: 0.7;
-        }
-        .preset-chip .delete-btn:hover {
-            background: #ff5252;
-            opacity: 1;
-        }
-        
-        /* Preset colors */
-        .preset-bullish { background: rgba(0, 200, 83, 0.2); color: #00c853; }
-        .preset-bearish { background: rgba(255, 82, 82, 0.2); color: #ff5252; }
-        .preset-volatile { background: rgba(255, 152, 0, 0.2); color: #ff9800; }
-        .preset-stagnant { background: rgba(156, 39, 176, 0.2); color: #9c27b0; }
-        .preset-recovery { background: rgba(33, 150, 243, 0.2); color: #2196f3; }
-        .preset-correction { background: rgba(0, 188, 212, 0.2); color: #00bcd4; }
-        .preset-custom { background: rgba(255, 255, 255, 0.1); color: #e0e0e0; }
-        
-        /* New preset form */
-        .new-preset-form {
-            display: flex;
-            gap: 10px;
-            margin-top: 15px;
-            padding-top: 15px;
-            border-top: 1px solid rgba(255,255,255,0.1);
-        }
-        .new-preset-form input {
-            flex: 1;
-            padding: 10px 15px;
-            border: 1px solid rgba(255, 255, 255, 0.2);
-            border-radius: 8px;
-            background: rgba(0, 0, 0, 0.3);
-            color: #fff;
-            font-size: 0.9rem;
-        }
-        .new-preset-form input:focus {
-            outline: none;
-            border-color: #00d4ff;
-        }
-        
-        /* Card styles for form sections */
-        .card {
-            background: rgba(255, 255, 255, 0.05);
-            border-radius: 16px;
-            padding: 25px;
-            margin-bottom: 20px;
-            backdrop-filter: blur(10px);
-            border: 1px solid rgba(255, 255, 255, 0.1);
-        }
-        .card h2 {
-            font-size: 1.2rem;
-            color: #00d4ff;
-            margin-bottom: 20px;
-            display: flex;
-            align-items: center;
-            gap: 10px;
-        }
-        .card-description {
-            color: #888;
-            font-size: 0.9rem;
-            margin-bottom: 20px;
-            line-height: 1.5;
-        }
-        
-        /* Form styles */
-        .form-group { margin-bottom: 25px; }
-        .form-group:last-child { margin-bottom: 0; }
-        label {
-            display: block;
-            margin-bottom: 8px;
-            color: #e0e0e0;
-            font-size: 0.95rem;
-            font-weight: 500;
-        }
-        input[type="text"], input[type="number"] {
-            width: 100%;
-            padding: 12px 15px;
-            border: 1px solid rgba(255, 255, 255, 0.2);
-            border-radius: 8px;
-            background: rgba(0, 0, 0, 0.3);
-            color: #fff;
-            font-size: 1rem;
-        }
-        input:focus {
-            outline: none;
-            border-color: #00d4ff;
-        }
-        
-        /* Enhanced help text */
-        .help-text {
-            font-size: 0.85rem;
-            color: #888;
-            margin-top: 8px;
-            line-height: 1.5;
-        }
-        .help-details {
-            background: rgba(0, 0, 0, 0.2);
-            border-radius: 8px;
-            padding: 12px 15px;
-            margin-top: 10px;
-            border-left: 3px solid #00d4ff;
-        }
-        .help-details strong {
-            color: #00d4ff;
-        }
-        .help-example {
-            background: rgba(0, 212, 255, 0.1);
-            padding: 8px 12px;
-            border-radius: 4px;
-            margin-top: 8px;
-            font-family: monospace;
-            font-size: 0.85rem;
-            color: #00d4ff;
-        }
-        .help-warning {
-            background: rgba(255, 152, 0, 0.1);
-            border-left-color: #ff9800;
-            color: #ffb74d;
-        }
-        .help-tip {
-            background: rgba(0, 200, 83, 0.1);
-            border-left-color: #00c853;
-        }
-        
-        /* Collapsible details */
-        .details-toggle {
-            color: #00d4ff;
-            cursor: pointer;
-            font-size: 0.85rem;
-            display: inline-flex;
-            align-items: center;
-            gap: 5px;
-            margin-top: 5px;
-        }
-        .details-toggle:hover {
-            text-decoration: underline;
-        }
-        .details-content {
-            display: none;
-            margin-top: 10px;
-        }
-        .details-content.show {
-            display: block;
-        }
-        
-        /* Range indicator */
-        .range-indicator {
-            display: flex;
-            justify-content: space-between;
-            font-size: 0.75rem;
-            color: #666;
-            margin-top: 5px;
-        }
-        
-        /* Input with suffix */
-        .input-with-suffix {
-            position: relative;
-        }
-        .input-with-suffix input {
-            padding-right: 50px;
-        }
-        .input-suffix {
-            position: absolute;
-            right: 15px;
-            top: 50%;
-            transform: translateY(-50%);
-            color: #666;
-            font-size: 0.9rem;
-        }
-        
-        /* Success/Error messages */
-        .message {
-            padding: 15px;
-            border-radius: 8px;
-            margin-bottom: 20px;
-            display: none;
-        }
-        .message.success {
-            background: rgba(0, 200, 83, 0.1);
-            border: 1px solid rgba(0, 200, 83, 0.3);
-            color: #00c853;
-        }
-        .message.error {
-            background: rgba(255, 82, 82, 0.1);
-            border: 1px solid rgba(255, 82, 82, 0.3);
-            color: #ff5252;
-        }
-        
-        /* Modal */
-        .modal-overlay {
-            display: none;
-            position: fixed;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            background: rgba(0, 0, 0, 0.7);
-            z-index: 1000;
-            align-items: center;
-            justify-content: center;
-        }
-        .modal-overlay.show {
-            display: flex;
-        }
-        .modal {
-            background: #1a1a2e;
-            border-radius: 16px;
-            padding: 30px;
-            max-width: 400px;
-            width: 90%;
-            border: 1px solid rgba(255, 255, 255, 0.1);
-        }
-        .modal h3 {
-            margin-bottom: 15px;
-            color: #ff5252;
-        }
-        .modal p {
-            margin-bottom: 20px;
-            color: #888;
-        }
-        .modal-buttons {
-            display: flex;
-            gap: 10px;
-            justify-content: flex-end;
-        }
-    </style>
-</head>
-<body>
-    <div class="container">
-        <header>
-            <h1>⚙ Bot Settings</h1>
-            <div class="header-buttons">
-                <button type="button" class="btn btn-save" onclick="saveSettings()">💾 Save Settings</button>
-                <a href="/" class="btn btn-back">← Dashboard</a>
-            </div>
-        </header>
-        
-        <!-- Messages -->
-        <div id="successMsg" class="message success"></div>
-        <div id="errorMsg" class="message error"></div>
-        
-        <!-- Preset Selection Bar -->
-        <div class="preset-bar">
-            <h2>📋 Strategy Presets</h2>
-            
-            <!-- Built-in Presets -->
-            <div class="preset-section">
-                <div class="preset-section-title">Market Condition Presets</div>
-                <div class="preset-grid" id="builtinPresets">
-                    <div class="preset-chip preset-bullish" onclick="loadPreset('bullish')" id="preset-bullish">
-                        🚀 Bullish Growth
-                    </div>
-                    <div class="preset-chip preset-bearish" onclick="loadPreset('bearish')" id="preset-bearish">
-                        🛡️ Bearish Defense
-                    </div>
-                    <div class="preset-chip preset-volatile" onclick="loadPreset('volatile')" id="preset-volatile">
-                        ⚡ High Volatility
-                    </div>
-                    <div class="preset-chip preset-stagnant" onclick="loadPreset('stagnant')" id="preset-stagnant">
-                        📊 Sideways Income
-                    </div>
-                    <div class="preset-chip preset-recovery" onclick="loadPreset('recovery')" id="preset-recovery">
-                        📈 Market Recovery
-                    </div>
-                    <div class="preset-chip preset-correction" onclick="loadPreset('correction')" id="preset-correction">
-                        🎯 Correction Mode
-                    </div>
+{% extends 'base.html' %}
+{% block title %}Bot Settings{% endblock %}
+{% block head %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/settings.css') }}">
+{% endblock %}
+{% block body %}
+<div class="container">
+    <header>
+        <h1>⚙ Bot Settings</h1>
+        <div class="header-buttons">
+            <button type="button" class="btn btn-save" onclick="saveSettings()">💾 Save Settings</button>
+            <a href="/" class="btn btn-back">← Dashboard</a>
+        </div>
+    </header>
+
+    <!-- Messages -->
+    <div id="successMsg" class="message success"></div>
+    <div id="errorMsg" class="message error"></div>
+
+    <!-- Preset Selection Bar -->
+    <div class="preset-bar">
+        <h2>📋 Strategy Presets</h2>
+
+        <!-- Built-in Presets -->
+        <div class="preset-section">
+            <div class="preset-section-title">Market Condition Presets</div>
+            <div class="preset-grid" id="builtinPresets">
+                <div class="preset-chip preset-bullish" onclick="loadPreset('bullish')" id="preset-bullish">
+                    🚀 Bullish Growth
                 </div>
-            </div>
-            
-            <!-- Custom Presets -->
-            <div class="preset-section">
-                <div class="preset-section-title">Your Custom Presets</div>
-                <div class="preset-grid" id="customPresets">
-                    <!-- Custom presets will be loaded here -->
-                    <span style="color: #666; font-size: 0.9rem;">No custom presets yet</span>
+                <div class="preset-chip preset-bearish" onclick="loadPreset('bearish')" id="preset-bearish">
+                    🛡️ Bearish Defense
                 </div>
-            </div>
-            
-            <!-- Create New Preset -->
-            <div class="new-preset-form">
-                <input type="text" id="newPresetName" placeholder="Enter preset name..." maxlength="30">
-                <button class="btn btn-primary btn-small" onclick="saveAsPreset()">
-                    ➕ Save Current as Preset
-                </button>
+                <div class="preset-chip preset-volatile" onclick="loadPreset('volatile')" id="preset-volatile">
+                    ⚡ High Volatility
+                </div>
+                <div class="preset-chip preset-stagnant" onclick="loadPreset('stagnant')" id="preset-stagnant">
+                    📊 Sideways Income
+                </div>
+                <div class="preset-chip preset-recovery" onclick="loadPreset('recovery')" id="preset-recovery">
+                    📈 Market Recovery
+                </div>
+                <div class="preset-chip preset-correction" onclick="loadPreset('correction')" id="preset-correction">
+                    🎯 Correction Mode
+                </div>
             </div>
         </div>
-        
-        <form id="settingsForm">
-            <!-- Stocks configuration -->
-            <div class="card">
-                <h2>📊 Stocks & ETFs to Monitor</h2>
-                <p class="card-description">
-                    Define which securities the bot will track and trade. The bot monitors these symbols 
-                    for buy/sell opportunities based on the SMA strategy.
-                </p>
-                <div class="form-group">
-                    <label>Stock/ETF Symbols</label>
-                    <input type="text" id="stocks" placeholder="QQQ, SPY, AAPL, MSFT, NVDA">
-                    <div class="help-text">
-                        Enter stock or ETF ticker symbols separated by commas.
-                        <span class="details-toggle" onclick="toggleDetails('stocks-details')">
-                            ℹ️ Learn more
-                        </span>
-                    </div>
-                    <div id="stocks-details" class="details-content">
-                        <div class="help-details">
-                            <strong>What are good choices?</strong><br>
-                            • <strong>ETFs</strong> (SPY, QQQ, VTI) - Lower risk, diversified exposure<br>
-                            • <strong>Large-cap stocks</strong> (AAPL, MSFT) - More stable, liquid<br>
-                            • <strong>Sector ETFs</strong> (XLK, XLF) - Target specific industries<br><br>
-                            
-                            <strong>Tips:</strong><br>
-                            • Start with 3-5 symbols to keep it manageable<br>
-                            • Avoid penny stocks or low-volume securities<br>
-                            • Mix ETFs and stocks for diversification
-                        </div>
-                        <div class="help-example">
-                            Example: QQQ, SPY, AAPL, MSFT, NVDA
-                        </div>
-                    </div>
-                </div>
+
+        <!-- Custom Presets -->
+        <div class="preset-section">
+            <div class="preset-section-title">Your Custom Presets</div>
+            <div class="preset-grid" id="customPresets">
+                <!-- Custom presets will be loaded here -->
+                <span style="color: #666; font-size: 0.9rem;">No custom presets yet</span>
             </div>
-            
-            <!-- Trading Parameters -->
-            <div class="card">
-                <h2>📈 Trading Parameters</h2>
-                <p class="card-description">
-                    These parameters control when and how the bot makes trading decisions. 
-                    Adjust these based on your risk tolerance and market conditions.
-                </p>
-                
-                <div class="form-group">
-                    <label>Trading Buffer (Price Deviation Threshold)</label>
-                    <div class="input-with-suffix">
-                        <input type="number" id="tradingBuffer" step="0.001" min="0.005" max="0.1" value="0.02">
-                        <span class="input-suffix">ratio</span>
-                    </div>
-                    <div class="range-indicator">
-                        <span>0.005 (0.5%) - More trades</span>
-                        <span>0.1 (10%) - Fewer trades</span>
-                    </div>
-                    <div class="help-text">
-                        How far the price must deviate from the SMA before triggering a trade signal.
-                        <span class="details-toggle" onclick="toggleDetails('buffer-details')">
-                            ℹ️ Detailed explanation
-                        </span>
-                    </div>
-                    <div id="buffer-details" class="details-content">
-                        <div class="help-details">
-                            <strong>How it works:</strong><br>
-                            The bot calculates a Simple Moving Average (SMA) of recent prices. 
-                            When the current price deviates from this average by more than the buffer, 
-                            it triggers a signal.<br><br>
-                            
-                            <strong>BUY Signal:</strong> When price &lt; SMA × (1 - buffer)<br>
-                            <strong>SELL Signal:</strong> When price &gt; SMA × (1 + buffer)<br><br>
-                            
-                            <strong>Choosing a value:</strong><br>
-                            • <strong>0.01 (1%)</strong> - Very sensitive, many trades, higher fees, good for volatile stocks<br>
-                            • <strong>0.02 (2%)</strong> - Balanced, recommended starting point<br>
-                            • <strong>0.03-0.05 (3-5%)</strong> - Conservative, fewer but larger moves<br>
-                            • <strong>0.05+ (5%+)</strong> - Very conservative, only major swings
-                        </div>
-                        <div class="help-example">
-                            If SMA = $100 and buffer = 0.02:<br>
-                            • BUY when price drops below $98<br>
-                            • SELL when price rises above $102
-                        </div>
-                        <div class="help-details help-warning">
-                            <strong>⚠️ Warning:</strong> Lower buffers mean more trades, which increases 
-                            transaction costs and potential for "whipsaws" (rapid buy/sell cycles).
-                        </div>
-                    </div>
-                </div>
-                
-                <div class="form-group">
-                    <label>SMA Window (Moving Average Period)</label>
-                    <div class="input-with-suffix">
-                        <input type="number" id="smaWindow" min="3" max="100" value="12">
-                        <span class="input-suffix">periods</span>
-                    </div>
-                    <div class="range-indicator">
-                        <span>3 - Very responsive</span>
-                        <span>100 - Very smooth</span>
-                    </div>
-                    <div class="help-text">
-                        Number of price data points used to calculate the moving average.
-                        <span class="details-toggle" onclick="toggleDetails('sma-details')">
-                            ℹ️ Detailed explanation
-                        </span>
-                    </div>
-                    <div id="sma-details" class="details-content">
-                        <div class="help-details">
-                            <strong>What is SMA?</strong><br>
-                            Simple Moving Average is the average of the last N prices. 
-                            It smooths out price fluctuations to identify trends.<br><br>
-                            
-                            <strong>Time calculation:</strong><br>
-                            Actual time period = SMA Window × Check Interval<br><br>
-                            
-                            <strong>Examples with 30-second check interval:</strong><br>
-                            • Window of 12 = 6 minutes of price history<br>
-                            • Window of 20 = 10 minutes of price history<br>
-                            • Window of 60 = 30 minutes of price history<br><br>
-                            
-                            <strong>Choosing a value:</strong><br>
-                            • <strong>5-10</strong> - Very responsive, catches quick moves, more noise<br>
-                            • <strong>12-20</strong> - Balanced, good for day trading<br>
-                            • <strong>20-50</strong> - Smoother, better for swing trading<br>
-                            • <strong>50+</strong> - Very smooth, longer-term trends only
-                        </div>
-                        <div class="help-details help-tip">
-                            <strong>💡 Tip:</strong> The bot needs to collect this many data points 
-                            before it can calculate the SMA and generate signals. With a window of 12 
-                            and 30-second intervals, this takes about 6 minutes after starting.
-                        </div>
-                    </div>
-                </div>
-                
-                <div class="form-group">
-                    <label>Maximum Cash Per Stock</label>
-                    <div class="input-with-suffix">
-                        <input type="number" id="maxCash" step="0.01" min="0.05" max="1" value="0.25">
-                        <span class="input-suffix">ratio</span>
-                    </div>
-                    <div class="range-indicator">
-                        <span>0.05 (5%) - Very diversified</span>
-                        <span>1.0 (100%) - All-in</span>
-                    </div>
-                    <div class="help-text">
-                        Maximum percentage of available cash to invest in a single stock per trade.
-                        <span class="details-toggle" onclick="toggleDetails('maxcash-details')">
-                            ℹ️ Detailed explanation
-                        </span>
-                    </div>
-                    <div id="maxcash-details" class="details-content">
-                        <div class="help-details">
-                            <strong>Position sizing explained:</strong><br>
-                            When a BUY signal triggers, the bot calculates: 
-                            Available Cash × Max Cash Per Stock = Maximum investment<br><br>
-                            
-                            <strong>Example:</strong><br>
-                            If you have $10,000 cash and max is 0.25 (25%), 
-                            the bot will invest up to $2,500 in any single stock.<br><br>
-                            
-                            <strong>Risk management:</strong><br>
-                            • <strong>0.10-0.15 (10-15%)</strong> - Conservative, well-diversified<br>
-                            • <strong>0.20-0.25 (20-25%)</strong> - Moderate, balanced approach<br>
-                            • <strong>0.30-0.40 (30-40%)</strong> - Aggressive, concentrated bets<br>
-                            • <strong>0.50+ (50%+)</strong> - Very aggressive, high risk
-                        </div>
-                        <div class="help-details help-warning">
-                            <strong>⚠️ Risk Warning:</strong> Higher values mean more concentrated 
-                            positions. A 50% drop in one stock could significantly impact your portfolio. 
-                            Most professionals recommend 5-10% per position.
-                        </div>
-                    </div>
-                </div>
-                
-                <div class="form-group">
-                    <label>Minimum Shares to Buy</label>
-                    <div class="input-with-suffix">
-                        <input type="number" id="minShares" min="1" max="100" value="1">
-                        <span class="input-suffix">shares</span>
-                    </div>
-                    <div class="help-text">
-                        Minimum number of shares required to execute a buy order.
-                        <span class="details-toggle" onclick="toggleDetails('minshares-details')">
-                            ℹ️ Detailed explanation
-                        </span>
-                    </div>
-                    <div id="minshares-details" class="details-content">
-                        <div class="help-details">
-                            <strong>Why set a minimum?</strong><br>
-                            Buying just 1 share of a $500 stock when you have $600 cash 
-                            might not be worth the transaction. This setting prevents 
-                            trades that are too small to be meaningful.<br><br>
-                            
-                            <strong>Recommendations:</strong><br>
-                            • <strong>1 share</strong> - Allow all trades (good for expensive stocks like AMZN, GOOGL)<br>
-                            • <strong>3-5 shares</strong> - Skip very small positions<br>
-                            • <strong>10+ shares</strong> - Only meaningful positions (for cheap stocks)
-                        </div>
-                        <div class="help-details help-tip">
-                            <strong>💡 Tip:</strong> For expensive stocks (>$200), keep this at 1. 
-                            For cheaper stocks (<$50), you might want 5-10 minimum.
-                        </div>
-                    </div>
-                </div>
-            </div>
-            
-            <!-- Risk Management -->
-            <div class="card">
-                <h2>🛡 Risk Management</h2>
-                <p class="card-description">
-                    Safety rules applied to every trade. Set a percentage to 0 to turn that rule off.
-                </p>
-                
-                <div class="form-group">
-                    <label>Stop-Loss</label>
-                    <div class="input-with-suffix">
-                        <input type="number" id="stopLossPct" step="0.5" min="0" max="50" value="5">
-                        <span class="input-suffix">% below avg cost</span>
-                    </div>
-                    <div class="help-text">
-                        Sells a position once it falls this far below what you paid. After a stop-loss,
-                        the bot won't buy that stock again until the next trading day.
-                    </div>
-                </div>
-                
-                <div class="form-group">
-                    <label>Take-Profit</label>
-                    <div class="input-with-suffix">
-                        <input type="number" id="takeProfitPct" step="0.5" min="0" max="500" value="0">
-                        <span class="input-suffix">% above avg cost</span>
-                    </div>
-                    <div class="help-text">Sells a position once it gains this much. 0 = only sell on the SMA signal.</div>
-                </div>
-                
-                <div class="form-group">
-                    <label>Daily Loss Limit</label>
-                    <div class="input-with-suffix">
-                        <input type="number" id="maxDailyLossPct" step="0.5" min="0" max="50" value="5">
-                        <span class="input-suffix">% of equity</span>
-                    </div>
-                    <div class="help-text">
-                        If your account drops this much from its value at the first check of the day, the bot
-                        halts and stays halted (even after restarts) until you press Resume on the dashboard.
-                    </div>
-                </div>
-                
-                <div class="form-group">
-                    <label>Limit Order Offset</label>
-                    <div class="input-with-suffix">
-                        <input type="number" id="limitOffsetPct" step="0.05" min="0" max="5" value="0.1">
-                        <span class="input-suffix">%</span>
-                    </div>
-                    <div class="help-text">
-                        How far past the current price limit orders are placed so they fill (minimum 1 cent).
-                        A percentage works the same for a $10 stock and a $500 one.
-                    </div>
-                </div>
-                
-                <div class="form-group">
-                    <label>
-                        <input type="checkbox" id="pdtGuard" checked>
-                        Pattern Day Trader guard
-                    </label>
-                    <div class="help-text">
-                        Accounts under $25,000 are restricted for 90 days after 4 day trades in 5 trading days.
-                        When on, the bot holds a position overnight rather than make that 4th day trade.
-                    </div>
-                </div>
-            </div>
-            
-            <!-- Timing Settings -->
-            <div class="card">
-                <h2>⏱ Timing & Frequency</h2>
-                <p class="card-description">
-                    Control how often the bot checks prices and looks for trading opportunities.
-                </p>
-                
-                <div class="form-group">
-                    <label>Check Interval</label>
-                    <div class="input-with-suffix">
-                        <input type="number" id="checkInterval" min="10" max="300" value="30">
-                        <span class="input-suffix">seconds</span>
-                    </div>
-                    <div class="range-indicator">
-                        <span>10s - Very frequent</span>
-                        <span>300s (5min) - Infrequent</span>
-                    </div>
-                    <div class="help-text">
-                        How often the bot checks prices and evaluates trading signals.
-                        <span class="details-toggle" onclick="toggleDetails('interval-details')">
-                            ℹ️ Detailed explanation
-                        </span>
-                    </div>
-                    <div id="interval-details" class="details-content">
-                        <div class="help-details">
-                            <strong>What happens each interval:</strong><br>
-                            1. Fetches current prices for all monitored stocks<br>
-                            2. Updates the SMA calculation<br>
-                            3. Evaluates buy/sell signals<br>
-                            4. Executes trades if conditions are met<br><br>
-                            
-                            <strong>Choosing an interval:</strong><br>
-                            • <strong>10-20 seconds</strong> - Day trading, volatile markets, quick reactions<br>
-                            • <strong>30 seconds</strong> - Balanced, recommended default<br>
-                            • <strong>60 seconds</strong> - Less active trading, calmer markets<br>
-                            • <strong>120-300 seconds</strong> - Swing trading, less monitoring
-                        </div>
-                        <div class="help-details help-warning">
-                            <strong>⚠️ API Limits:</strong> Very low intervals (< 15 seconds) may 
-                            hit Robinhood's rate limits and cause errors. 30 seconds is a safe choice.
-                        </div>
-                        <div class="help-details">
-                            <strong>Impact on SMA:</strong><br>
-                            Remember that your effective SMA time period depends on both the 
-                            SMA Window and Check Interval:<br><br>
-                            <code>Effective Period = SMA Window × Check Interval</code><br><br>
-                            Example: Window of 12 × 30 seconds = 6 minutes of price history
-                        </div>
-                    </div>
-                </div>
-            </div>
-            
-            <!-- Market Hours (collapsible) -->
-            <div class="card">
-                <h2>🕐 Market Hours (Advanced)</h2>
-                <p class="card-description">
-                    The bot only trades during market hours. These are pre-configured for US markets (Eastern Time).
-                    <span class="details-toggle" onclick="toggleDetails('market-hours-details')">
-                        ⚙️ Show settings
+        </div>
+
+        <!-- Create New Preset -->
+        <div class="new-preset-form">
+            <input type="text" id="newPresetName" placeholder="Enter preset name..." maxlength="30">
+            <button class="btn btn-primary btn-small" onclick="saveAsPreset()">
+                ➕ Save Current as Preset
+            </button>
+        </div>
+    </div>
+
+    <form id="settingsForm">
+        <!-- Stocks configuration -->
+        <div class="card">
+            <h2>📊 Stocks & ETFs to Monitor</h2>
+            <p class="card-description">
+                Define which securities the bot will track and trade. The bot monitors these symbols 
+                for buy/sell opportunities based on the SMA strategy.
+            </p>
+            <div class="form-group">
+                <label>Stock/ETF Symbols</label>
+                <input type="text" id="stocks" placeholder="QQQ, SPY, AAPL, MSFT, NVDA">
+                <div class="help-text">
+                    Enter stock or ETF ticker symbols separated by commas.
+                    <span class="details-toggle" onclick="toggleDetails('stocks-details')">
+                        ℹ️ Learn more
                     </span>
-                </p>
-                <div id="market-hours-details" class="details-content">
-                    <div class="form-group">
-                        <label>Market Open Time</label>
-                        <div style="display: flex; gap: 10px;">
-                            <input type="number" id="marketOpenHour" min="0" max="23" value="9" style="width: 80px;">
-                            <span style="color: #888; line-height: 42px;">:</span>
-                            <input type="number" id="marketOpenMinute" min="0" max="59" value="30" style="width: 80px;">
-                            <span style="color: #888; line-height: 42px;">ET</span>
-                        </div>
-                        <div class="help-text">Standard US market open: 9:30 AM ET</div>
+                </div>
+                <div id="stocks-details" class="details-content">
+                    <div class="help-details">
+                        <strong>What are good choices?</strong><br>
+                        • <strong>ETFs</strong> (SPY, QQQ, VTI) - Lower risk, diversified exposure<br>
+                        • <strong>Large-cap stocks</strong> (AAPL, MSFT) - More stable, liquid<br>
+                        • <strong>Sector ETFs</strong> (XLK, XLF) - Target specific industries<br><br>
+
+                        <strong>Tips:</strong><br>
+                        • Start with 3-5 symbols to keep it manageable<br>
+                        • Avoid penny stocks or low-volume securities<br>
+                        • Mix ETFs and stocks for diversification
                     </div>
-                    <div class="form-group">
-                        <label>Market Close Time</label>
-                        <div style="display: flex; gap: 10px;">
-                            <input type="number" id="marketCloseHour" min="0" max="23" value="15" style="width: 80px;">
-                            <span style="color: #888; line-height: 42px;">:</span>
-                            <input type="number" id="marketCloseMinute" min="0" max="59" value="59" style="width: 80px;">
-                            <span style="color: #888; line-height: 42px;">ET</span>
-                        </div>
-                        <div class="help-text">
-                            Bot stops before 4:00 PM to avoid end-of-day volatility. 
-                            Set to 15:59 (3:59 PM) by default.
-                        </div>
+                    <div class="help-example">
+                        Example: QQQ, SPY, AAPL, MSFT, NVDA
                     </div>
                 </div>
             </div>
-        </form>
-    </div>
-    
-    <!-- Delete Confirmation Modal -->
-    <div class="modal-overlay" id="deleteModal">
-        <div class="modal">
-            <h3>🗑️ Delete Preset</h3>
-            <p>Are you sure you want to delete "<span id="deletePresetName"></span>"? This cannot be undone.</p>
-            <div class="modal-buttons">
-                <button class="btn btn-secondary" onclick="closeDeleteModal()">Cancel</button>
-                <button class="btn btn-danger" onclick="confirmDelete()">Delete</button>
+        </div>
+
+        <!-- Trading Parameters -->
+        <div class="card">
+            <h2>📈 Trading Parameters</h2>
+            <p class="card-description">
+                These parameters control when and how the bot makes trading decisions. 
+                Adjust these based on your risk tolerance and market conditions.
+            </p>
+
+            <div class="form-group">
+                <label>Trading Buffer (Price Deviation Threshold)</label>
+                <div class="input-with-suffix">
+                    <input type="number" id="tradingBuffer" step="0.001" min="0.005" max="0.1" value="0.02">
+                    <span class="input-suffix">ratio</span>
+                </div>
+                <div class="range-indicator">
+                    <span>0.005 (0.5%) - More trades</span>
+                    <span>0.1 (10%) - Fewer trades</span>
+                </div>
+                <div class="help-text">
+                    How far the price must deviate from the SMA before triggering a trade signal.
+                    <span class="details-toggle" onclick="toggleDetails('buffer-details')">
+                        ℹ️ Detailed explanation
+                    </span>
+                </div>
+                <div id="buffer-details" class="details-content">
+                    <div class="help-details">
+                        <strong>How it works:</strong><br>
+                        The bot calculates a Simple Moving Average (SMA) of recent prices. 
+                        When the current price deviates from this average by more than the buffer, 
+                        it triggers a signal.<br><br>
+
+                        <strong>BUY Signal:</strong> When price &lt; SMA × (1 - buffer)<br>
+                        <strong>SELL Signal:</strong> When price &gt; SMA × (1 + buffer)<br><br>
+
+                        <strong>Choosing a value:</strong><br>
+                        • <strong>0.01 (1%)</strong> - Very sensitive, many trades, higher fees, good for volatile stocks<br>
+                        • <strong>0.02 (2%)</strong> - Balanced, recommended starting point<br>
+                        • <strong>0.03-0.05 (3-5%)</strong> - Conservative, fewer but larger moves<br>
+                        • <strong>0.05+ (5%+)</strong> - Very conservative, only major swings
+                    </div>
+                    <div class="help-example">
+                        If SMA = $100 and buffer = 0.02:<br>
+                        • BUY when price drops below $98<br>
+                        • SELL when price rises above $102
+                    </div>
+                    <div class="help-details help-warning">
+                        <strong>⚠️ Warning:</strong> Lower buffers mean more trades, which increases 
+                        transaction costs and potential for "whipsaws" (rapid buy/sell cycles).
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label>SMA Window (Moving Average Period)</label>
+                <div class="input-with-suffix">
+                    <input type="number" id="smaWindow" min="3" max="100" value="12">
+                    <span class="input-suffix">periods</span>
+                </div>
+                <div class="range-indicator">
+                    <span>3 - Very responsive</span>
+                    <span>100 - Very smooth</span>
+                </div>
+                <div class="help-text">
+                    Number of price data points used to calculate the moving average.
+                    <span class="details-toggle" onclick="toggleDetails('sma-details')">
+                        ℹ️ Detailed explanation
+                    </span>
+                </div>
+                <div id="sma-details" class="details-content">
+                    <div class="help-details">
+                        <strong>What is SMA?</strong><br>
+                        Simple Moving Average is the average of the last N prices. 
+                        It smooths out price fluctuations to identify trends.<br><br>
+
+                        <strong>Time calculation:</strong><br>
+                        Actual time period = SMA Window × Check Interval<br><br>
+
+                        <strong>Examples with 30-second check interval:</strong><br>
+                        • Window of 12 = 6 minutes of price history<br>
+                        • Window of 20 = 10 minutes of price history<br>
+                        • Window of 60 = 30 minutes of price history<br><br>
+
+                        <strong>Choosing a value:</strong><br>
+                        • <strong>5-10</strong> - Very responsive, catches quick moves, more noise<br>
+                        • <strong>12-20</strong> - Balanced, good for day trading<br>
+                        • <strong>20-50</strong> - Smoother, better for swing trading<br>
+                        • <strong>50+</strong> - Very smooth, longer-term trends only
+                    </div>
+                    <div class="help-details help-tip">
+                        <strong>💡 Tip:</strong> The bot needs to collect this many data points 
+                        before it can calculate the SMA and generate signals. With a window of 12 
+                        and 30-second intervals, this takes about 6 minutes after starting.
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label>Maximum Cash Per Stock</label>
+                <div class="input-with-suffix">
+                    <input type="number" id="maxCash" step="0.01" min="0.05" max="1" value="0.25">
+                    <span class="input-suffix">ratio</span>
+                </div>
+                <div class="range-indicator">
+                    <span>0.05 (5%) - Very diversified</span>
+                    <span>1.0 (100%) - All-in</span>
+                </div>
+                <div class="help-text">
+                    Maximum percentage of available cash to invest in a single stock per trade.
+                    <span class="details-toggle" onclick="toggleDetails('maxcash-details')">
+                        ℹ️ Detailed explanation
+                    </span>
+                </div>
+                <div id="maxcash-details" class="details-content">
+                    <div class="help-details">
+                        <strong>Position sizing explained:</strong><br>
+                        When a BUY signal triggers, the bot calculates: 
+                        Available Cash × Max Cash Per Stock = Maximum investment<br><br>
+
+                        <strong>Example:</strong><br>
+                        If you have $10,000 cash and max is 0.25 (25%), 
+                        the bot will invest up to $2,500 in any single stock.<br><br>
+
+                        <strong>Risk management:</strong><br>
+                        • <strong>0.10-0.15 (10-15%)</strong> - Conservative, well-diversified<br>
+                        • <strong>0.20-0.25 (20-25%)</strong> - Moderate, balanced approach<br>
+                        • <strong>0.30-0.40 (30-40%)</strong> - Aggressive, concentrated bets<br>
+                        • <strong>0.50+ (50%+)</strong> - Very aggressive, high risk
+                    </div>
+                    <div class="help-details help-warning">
+                        <strong>⚠️ Risk Warning:</strong> Higher values mean more concentrated 
+                        positions. A 50% drop in one stock could significantly impact your portfolio. 
+                        Most professionals recommend 5-10% per position.
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label>Minimum Shares to Buy</label>
+                <div class="input-with-suffix">
+                    <input type="number" id="minShares" min="1" max="100" value="1">
+                    <span class="input-suffix">shares</span>
+                </div>
+                <div class="help-text">
+                    Minimum number of shares required to execute a buy order.
+                    <span class="details-toggle" onclick="toggleDetails('minshares-details')">
+                        ℹ️ Detailed explanation
+                    </span>
+                </div>
+                <div id="minshares-details" class="details-content">
+                    <div class="help-details">
+                        <strong>Why set a minimum?</strong><br>
+                        Buying just 1 share of a $500 stock when you have $600 cash 
+                        might not be worth the transaction. This setting prevents 
+                        trades that are too small to be meaningful.<br><br>
+
+                        <strong>Recommendations:</strong><br>
+                        • <strong>1 share</strong> - Allow all trades (good for expensive stocks like AMZN, GOOGL)<br>
+                        • <strong>3-5 shares</strong> - Skip very small positions<br>
+                        • <strong>10+ shares</strong> - Only meaningful positions (for cheap stocks)
+                    </div>
+                    <div class="help-details help-tip">
+                        <strong>💡 Tip:</strong> For expensive stocks (>$200), keep this at 1. 
+                        For cheaper stocks (<$50), you might want 5-10 minimum.
+                    </div>
+                </div>
             </div>
         </div>
-    </div>
-    
-    <script>
-        // Built-in presets (same as server-side MARKET_PRESETS)
-        const builtinPresets = {
-            bullish: {
-                name: 'Bullish Growth',
-                stocks: ['QQQ', 'VGT', 'SMH', 'XLK', 'SOXX'],
-                trading_buffer: 0.025,
-                sma_window: 15,
-                max_cash_per_stock: 0.30,
-                min_shares_to_buy: 1,
-                check_interval: 45
-            },
-            bearish: {
-                name: 'Bearish Defense',
-                stocks: ['SH', 'GLD', 'TLT', 'XLU', 'VPU'],
-                trading_buffer: 0.015,
-                sma_window: 8,
-                max_cash_per_stock: 0.15,
-                min_shares_to_buy: 1,
-                check_interval: 20
-            },
-            volatile: {
-                name: 'High Volatility',
-                stocks: ['SPLV', 'USMV', 'VYM', 'SCHD', 'XLP'],
-                trading_buffer: 0.035,
-                sma_window: 10,
-                max_cash_per_stock: 0.12,
-                min_shares_to_buy: 1,
-                check_interval: 25
-            },
-            stagnant: {
-                name: 'Sideways Income',
-                stocks: ['VYM', 'SCHD', 'HDV', 'DVY', 'JEPI'],
-                trading_buffer: 0.02,
-                sma_window: 12,
-                max_cash_per_stock: 0.25,
-                min_shares_to_buy: 1,
-                check_interval: 60
-            },
-            recovery: {
-                name: 'Market Recovery',
-                stocks: ['VTI', 'SPY', 'IWM', 'XLF', 'VB'],
-                trading_buffer: 0.02,
-                sma_window: 12,
-                max_cash_per_stock: 0.22,
-                min_shares_to_buy: 1,
-                check_interval: 30
-            },
-            correction: {
-                name: 'Correction Mode',
-                stocks: ['VOO', 'QQQ', 'VTI', 'SCHG', 'VUG'],
-                trading_buffer: 0.018,
-                sma_window: 10,
-                max_cash_per_stock: 0.20,
-                min_shares_to_buy: 1,
-                check_interval: 25
-            }
-        };
-        
-        let customPresets = {};
-        let currentSettings = {};
-        let presetToDelete = null;
-        
-        // Toggle details visibility
-        function toggleDetails(id) {
-            const el = document.getElementById(id);
-            el.classList.toggle('show');
-        }
-        
-        // Show message
-        function showMessage(type, text) {
-            const el = document.getElementById(type + 'Msg');
-            el.textContent = text;
-            el.style.display = 'block';
-            setTimeout(() => { el.style.display = 'none'; }, 5000);
-        }
-        
-        // Load settings from server
-        async function loadSettings() {
-            try {
-                const response = await fetch('/api/settings');
-                currentSettings = await response.json();
-                
-                // Load custom presets
-                customPresets = currentSettings.custom_presets || {};
-                
-                // Populate form
-                populateForm(currentSettings);
-                renderCustomPresets();
-                
-                // Highlight active preset if any
-                if (currentSettings.preset_applied) {
-                    highlightPreset(currentSettings.preset_applied);
-                }
-            } catch (e) {
-                console.error('Error loading settings:', e);
-                showMessage('error', 'Failed to load settings');
-            }
-        }
-        
-        // Populate form with settings
-        function populateForm(settings) {
-            document.getElementById('stocks').value = (settings.stocks || []).join(', ');
-            document.getElementById('tradingBuffer').value = settings.trading_buffer || 0.02;
-            document.getElementById('smaWindow').value = settings.sma_window || 12;
-            document.getElementById('maxCash').value = settings.max_cash_per_stock || 0.25;
-            document.getElementById('minShares').value = settings.min_shares_to_buy || 1;
-            document.getElementById('checkInterval').value = settings.check_interval || 30;
-            document.getElementById('marketOpenHour').value = settings.market_open_hour || 9;
-            document.getElementById('marketOpenMinute').value = settings.market_open_minute || 30;
-            document.getElementById('marketCloseHour').value = settings.market_close_hour || 15;
-            document.getElementById('marketCloseMinute').value = settings.market_close_minute || 59;
-            const pct = (v, d) => +(((v ?? d) * 100).toFixed(2));
-            document.getElementById('stopLossPct').value = pct(settings.stop_loss_pct, 0.05);
-            document.getElementById('takeProfitPct').value = pct(settings.take_profit_pct, 0);
-            document.getElementById('maxDailyLossPct').value = pct(settings.max_daily_loss_pct, 0.05);
-            document.getElementById('limitOffsetPct').value = pct(settings.limit_offset_pct, 0.001);
-            document.getElementById('pdtGuard').checked = settings.pdt_guard !== false;
-        }
-        
-        // Get current form values
-        function getFormValues() {
-            const stocksRaw = document.getElementById('stocks').value;
-            return {
-                stocks: stocksRaw.split(',').map(s => s.trim().toUpperCase()).filter(s => s),
-                trading_buffer: parseFloat(document.getElementById('tradingBuffer').value),
-                sma_window: parseInt(document.getElementById('smaWindow').value),
-                max_cash_per_stock: parseFloat(document.getElementById('maxCash').value),
-                min_shares_to_buy: parseInt(document.getElementById('minShares').value),
-                check_interval: parseInt(document.getElementById('checkInterval').value),
-                market_open_hour: parseInt(document.getElementById('marketOpenHour').value),
-                market_open_minute: parseInt(document.getElementById('marketOpenMinute').value),
-                market_close_hour: parseInt(document.getElementById('marketCloseHour').value),
-                market_close_minute: parseInt(document.getElementById('marketCloseMinute').value),
-                stop_loss_pct: (parseFloat(document.getElementById('stopLossPct').value) || 0) / 100,
-                take_profit_pct: (parseFloat(document.getElementById('takeProfitPct').value) || 0) / 100,
-                max_daily_loss_pct: (parseFloat(document.getElementById('maxDailyLossPct').value) || 0) / 100,
-                limit_offset_pct: (parseFloat(document.getElementById('limitOffsetPct').value) || 0) / 100,
-                pdt_guard: document.getElementById('pdtGuard').checked,
-                custom_presets: customPresets
-            };
-        }
-        
-        // Save settings
-        async function saveSettings() {
-            const settings = getFormValues();
-            
-            try {
-                const response = await fetch('/api/settings', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(settings)
-                });
-                
-                const result = await response.json();
-                if (result.success) {
-                    showMessage('success', '✓ Settings saved successfully!');
-                } else {
-                    showMessage('error', result.message || 'Failed to save settings');
-                }
-            } catch (e) {
-                console.error('Error saving settings:', e);
-                showMessage('error', 'Error saving settings');
-            }
-        }
-        
-        // Load a preset
-        function loadPreset(presetKey) {
-            let preset;
-            
-            if (builtinPresets[presetKey]) {
-                preset = builtinPresets[presetKey];
-            } else if (customPresets[presetKey]) {
-                preset = customPresets[presetKey];
-            } else {
-                return;
-            }
-            
-            // Update form
-            document.getElementById('stocks').value = preset.stocks.join(', ');
-            document.getElementById('tradingBuffer').value = preset.trading_buffer;
-            document.getElementById('smaWindow').value = preset.sma_window;
-            document.getElementById('maxCash').value = preset.max_cash_per_stock;
-            document.getElementById('minShares').value = preset.min_shares_to_buy;
-            document.getElementById('checkInterval').value = preset.check_interval;
-            
-            // Highlight active preset
-            highlightPreset(presetKey);
-            
-            showMessage('success', `✓ Loaded "${preset.name}" preset`);
-        }
-        
-        // Highlight active preset
-        function highlightPreset(presetKey) {
-            // Remove active class from all presets
-            document.querySelectorAll('.preset-chip').forEach(chip => {
-                chip.classList.remove('active');
-            });
-            
-            // Add active class to selected preset
-            const chip = document.getElementById('preset-' + presetKey);
-            if (chip) {
-                chip.classList.add('active');
-            }
-        }
-        
-        // Render custom presets
-        function renderCustomPresets() {
-            const container = document.getElementById('customPresets');
-            const keys = Object.keys(customPresets);
-            
-            if (keys.length === 0) {
-                container.innerHTML = '<span style="color: #666; font-size: 0.9rem;">No custom presets yet</span>';
-                return;
-            }
-            
-            container.innerHTML = keys.map(key => {
-                const preset = customPresets[key];
-                return `
-                    <div class="preset-chip preset-custom" id="preset-${key}" onclick="loadPreset('${key}')">
-                        📌 ${preset.name}
-                        <button class="delete-btn" onclick="event.stopPropagation(); deletePreset('${key}')" title="Delete">×</button>
+
+        <!-- Risk Management -->
+        <div class="card">
+            <h2>🛡 Risk Management</h2>
+            <p class="card-description">
+                Safety rules applied to every trade. Set a percentage to 0 to turn that rule off.
+            </p>
+
+            <div class="form-group">
+                <label>Stop-Loss</label>
+                <div class="input-with-suffix">
+                    <input type="number" id="stopLossPct" step="0.5" min="0" max="50" value="5">
+                    <span class="input-suffix">% below avg cost</span>
+                </div>
+                <div class="help-text">
+                    Sells a position once it falls this far below what you paid. After a stop-loss,
+                    the bot won't buy that stock again until the next trading day.
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label>Take-Profit</label>
+                <div class="input-with-suffix">
+                    <input type="number" id="takeProfitPct" step="0.5" min="0" max="500" value="0">
+                    <span class="input-suffix">% above avg cost</span>
+                </div>
+                <div class="help-text">Sells a position once it gains this much. 0 = only sell on the SMA signal.</div>
+            </div>
+
+            <div class="form-group">
+                <label>Daily Loss Limit</label>
+                <div class="input-with-suffix">
+                    <input type="number" id="maxDailyLossPct" step="0.5" min="0" max="50" value="5">
+                    <span class="input-suffix">% of equity</span>
+                </div>
+                <div class="help-text">
+                    If your account drops this much from its value at the first check of the day, the bot
+                    halts and stays halted (even after restarts) until you press Resume on the dashboard.
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label>Limit Order Offset</label>
+                <div class="input-with-suffix">
+                    <input type="number" id="limitOffsetPct" step="0.05" min="0" max="5" value="0.1">
+                    <span class="input-suffix">%</span>
+                </div>
+                <div class="help-text">
+                    How far past the current price limit orders are placed so they fill (minimum 1 cent).
+                    A percentage works the same for a $10 stock and a $500 one.
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label>
+                    <input type="checkbox" id="pdtGuard" checked>
+                    Pattern Day Trader guard
+                </label>
+                <div class="help-text">
+                    Accounts under $25,000 are restricted for 90 days after 4 day trades in 5 trading days.
+                    When on, the bot holds a position overnight rather than make that 4th day trade.
+                </div>
+            </div>
+        </div>
+
+        <!-- Timing Settings -->
+        <div class="card">
+            <h2>⏱ Timing & Frequency</h2>
+            <p class="card-description">
+                Control how often the bot checks prices and looks for trading opportunities.
+            </p>
+
+            <div class="form-group">
+                <label>Check Interval</label>
+                <div class="input-with-suffix">
+                    <input type="number" id="checkInterval" min="10" max="300" value="30">
+                    <span class="input-suffix">seconds</span>
+                </div>
+                <div class="range-indicator">
+                    <span>10s - Very frequent</span>
+                    <span>300s (5min) - Infrequent</span>
+                </div>
+                <div class="help-text">
+                    How often the bot checks prices and evaluates trading signals.
+                    <span class="details-toggle" onclick="toggleDetails('interval-details')">
+                        ℹ️ Detailed explanation
+                    </span>
+                </div>
+                <div id="interval-details" class="details-content">
+                    <div class="help-details">
+                        <strong>What happens each interval:</strong><br>
+                        1. Fetches current prices for all monitored stocks<br>
+                        2. Updates the SMA calculation<br>
+                        3. Evaluates buy/sell signals<br>
+                        4. Executes trades if conditions are met<br><br>
+
+                        <strong>Choosing an interval:</strong><br>
+                        • <strong>10-20 seconds</strong> - Day trading, volatile markets, quick reactions<br>
+                        • <strong>30 seconds</strong> - Balanced, recommended default<br>
+                        • <strong>60 seconds</strong> - Less active trading, calmer markets<br>
+                        • <strong>120-300 seconds</strong> - Swing trading, less monitoring
                     </div>
-                `;
-            }).join('');
-        }
-        
-        // Save current settings as preset
-        async function saveAsPreset() {
-            const nameInput = document.getElementById('newPresetName');
-            const name = nameInput.value.trim();
-            
-            if (!name) {
-                showMessage('error', 'Please enter a preset name');
-                nameInput.focus();
-                return;
-            }
-            
-            // Generate a key from the name
-            const key = 'custom_' + name.toLowerCase().replace(/[^a-z0-9]/g, '_');
-            
-            // Check if name already exists
-            if (customPresets[key]) {
-                if (!confirm(`Preset "${name}" already exists. Overwrite?`)) {
-                    return;
-                }
-            }
-            
-            // Get current form values
-            const values = getFormValues();
-            
-            // Create preset
-            customPresets[key] = {
-                name: name,
-                stocks: values.stocks,
-                trading_buffer: values.trading_buffer,
-                sma_window: values.sma_window,
-                max_cash_per_stock: values.max_cash_per_stock,
-                min_shares_to_buy: values.min_shares_to_buy,
-                check_interval: values.check_interval
-            };
-            
-            // Save to server
-            const settings = getFormValues();
-            settings.custom_presets = customPresets;
-            
-            try {
-                const response = await fetch('/api/settings', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(settings)
-                });
-                
-                const result = await response.json();
-                if (result.success) {
-                    nameInput.value = '';
-                    renderCustomPresets();
-                    highlightPreset(key);
-                    showMessage('success', `✓ Preset "${name}" saved!`);
-                }
-            } catch (e) {
-                console.error('Error saving preset:', e);
-                showMessage('error', 'Error saving preset');
-            }
-        }
-        
-        // Delete preset
-        function deletePreset(key) {
-            presetToDelete = key;
-            document.getElementById('deletePresetName').textContent = customPresets[key].name;
-            document.getElementById('deleteModal').classList.add('show');
-        }
-        
-        // Close delete modal
-        function closeDeleteModal() {
-            document.getElementById('deleteModal').classList.remove('show');
-            presetToDelete = null;
-        }
-        
-        // Confirm delete
-        async function confirmDelete() {
-            if (!presetToDelete) return;
-            
-            delete customPresets[presetToDelete];
-            
-            // Save to server
-            const settings = getFormValues();
-            settings.custom_presets = customPresets;
-            
-            try {
-                await fetch('/api/settings', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(settings)
-                });
-                
-                renderCustomPresets();
-                closeDeleteModal();
-                showMessage('success', '✓ Preset deleted');
-            } catch (e) {
-                console.error('Error deleting preset:', e);
-                showMessage('error', 'Error deleting preset');
-            }
-        }
-        
-        // Initialize
-        loadSettings();
-    </script>
-</body>
-</html>
+                    <div class="help-details help-warning">
+                        <strong>⚠️ API Limits:</strong> Very low intervals (< 15 seconds) may 
+                        hit Robinhood's rate limits and cause errors. 30 seconds is a safe choice.
+                    </div>
+                    <div class="help-details">
+                        <strong>Impact on SMA:</strong><br>
+                        Remember that your effective SMA time period depends on both the 
+                        SMA Window and Check Interval:<br><br>
+                        <code>Effective Period = SMA Window × Check Interval</code><br><br>
+                        Example: Window of 12 × 30 seconds = 6 minutes of price history
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Market Hours (collapsible) -->
+        <div class="card">
+            <h2>🕐 Market Hours (Advanced)</h2>
+            <p class="card-description">
+                The bot only trades during market hours. These are pre-configured for US markets (Eastern Time).
+                <span class="details-toggle" onclick="toggleDetails('market-hours-details')">
+                    ⚙️ Show settings
+                </span>
+            </p>
+            <div id="market-hours-details" class="details-content">
+                <div class="form-group">
+                    <label>Market Open Time</label>
+                    <div style="display: flex; gap: 10px;">
+                        <input type="number" id="marketOpenHour" min="0" max="23" value="9" style="width: 80px;">
+                        <span style="color: #888; line-height: 42px;">:</span>
+                        <input type="number" id="marketOpenMinute" min="0" max="59" value="30" style="width: 80px;">
+                        <span style="color: #888; line-height: 42px;">ET</span>
+                    </div>
+                    <div class="help-text">Standard US market open: 9:30 AM ET</div>
+                </div>
+                <div class="form-group">
+                    <label>Market Close Time</label>
+                    <div style="display: flex; gap: 10px;">
+                        <input type="number" id="marketCloseHour" min="0" max="23" value="15" style="width: 80px;">
+                        <span style="color: #888; line-height: 42px;">:</span>
+                        <input type="number" id="marketCloseMinute" min="0" max="59" value="59" style="width: 80px;">
+                        <span style="color: #888; line-height: 42px;">ET</span>
+                    </div>
+                    <div class="help-text">
+                        Bot stops before 4:00 PM to avoid end-of-day volatility. 
+                        Set to 15:59 (3:59 PM) by default.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </form>
+</div>
+
+<!-- Delete Confirmation Modal -->
+<div class="modal-overlay" id="deleteModal">
+    <div class="modal">
+        <h3>🗑️ Delete Preset</h3>
+        <p>Are you sure you want to delete "<span id="deletePresetName"></span>"? This cannot be undone.</p>
+        <div class="modal-buttons">
+            <button class="btn btn-secondary" onclick="closeDeleteModal()">Cancel</button>
+            <button class="btn btn-danger" onclick="confirmDelete()">Delete</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/settings.js') }}"></script>{% endblock %}

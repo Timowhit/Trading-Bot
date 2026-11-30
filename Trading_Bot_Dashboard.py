@@ -2148,7 +2148,7 @@ def resume_bot():
 
 # ============================================================================
 # TRADE JOURNAL, PERFORMANCE AND PAPER PORTFOLIO
-# Pages are real Jinja templates in templates/ (shared styles in static/app.css)
+# Pages are real Jinja templates in templates/ (shared styles in static/css/app.css)
 # ============================================================================
 
 def paper_summary_now():
