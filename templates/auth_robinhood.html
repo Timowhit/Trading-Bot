@@ -1,0 +1,50 @@
+{% extends 'base.html' %}
+{% block title %}Connect Robinhood - Trading Bot{% endblock %}
+{% block head %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/auth_robinhood.css') }}">
+{% endblock %}
+{% block body %}
+<div class="container">
+    <div class="card">
+        <div class="phone-icon">📱</div>
+        <h1>Connect Robinhood</h1>
+        <p class="subtitle">Authenticate to start trading</p>
+
+        <div id="statusBox" class="status hidden"></div>
+
+        <div id="instructions">
+            <div class="steps">
+                <p><strong>When you click Connect:</strong></p>
+                <ol>
+                    <li>Robinhood sends a notification to your phone (or a code by text/email)</li>
+                    <li>Open the Robinhood app and tap <strong>"Yes, that was me"</strong>, or type the code below</li>
+                    <li>This page continues automatically once Robinhood approves</li>
+                </ol>
+            </div>
+
+            <p style="color: #888; font-size: 0.9rem; margin-top: 15px;">
+                💡 Tip: Open your Robinhood app BEFORE clicking Connect. You have about 2 minutes to approve.
+            </p>
+        </div>
+
+        <div id="buttons">
+            <button id="connectBtn" class="btn btn-primary" onclick="startAuth()">
+                🔐 Connect to Robinhood
+            </button>
+            <br><br>
+            <a href="/" class="btn btn-secondary">← Back to Dashboard</a>
+        </div>
+
+        <div id="smsForm" class="hidden" style="margin-top: 20px;">
+            <p id="codePrompt" style="margin-bottom: 15px;">Enter the code Robinhood sent you:</p>
+            <input type="text" id="smsCode" placeholder="Code" maxlength="8" inputmode="numeric" autocomplete="one-time-code"
+                   style="padding: 12px; font-size: 1.2rem; text-align: center; width: 160px;
+                          background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.2);
+                          border-radius: 8px; color: #fff;">
+            <br><br>
+            <button id="codeBtn" class="btn btn-primary" onclick="submitSMSCode()">Submit Code</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/auth_robinhood.js') }}"></script>{% endblock %}

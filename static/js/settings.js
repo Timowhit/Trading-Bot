@@ -1,0 +1,326 @@
+// Built-in presets (same as server-side MARKET_PRESETS)
+const builtinPresets = {
+    bullish: {
+        name: 'Bullish Growth',
+        stocks: ['QQQ', 'VGT', 'SMH', 'XLK', 'SOXX'],
+        trading_buffer: 0.025,
+        sma_window: 15,
+        max_cash_per_stock: 0.30,
+        min_shares_to_buy: 1,
+        check_interval: 45
+    },
+    bearish: {
+        name: 'Bearish Defense',
+        stocks: ['SH', 'GLD', 'TLT', 'XLU', 'VPU'],
+        trading_buffer: 0.015,
+        sma_window: 8,
+        max_cash_per_stock: 0.15,
+        min_shares_to_buy: 1,
+        check_interval: 20
+    },
+    volatile: {
+        name: 'High Volatility',
+        stocks: ['SPLV', 'USMV', 'VYM', 'SCHD', 'XLP'],
+        trading_buffer: 0.035,
+        sma_window: 10,
+        max_cash_per_stock: 0.12,
+        min_shares_to_buy: 1,
+        check_interval: 25
+    },
+    stagnant: {
+        name: 'Sideways Income',
+        stocks: ['VYM', 'SCHD', 'HDV', 'DVY', 'JEPI'],
+        trading_buffer: 0.02,
+        sma_window: 12,
+        max_cash_per_stock: 0.25,
+        min_shares_to_buy: 1,
+        check_interval: 60
+    },
+    recovery: {
+        name: 'Market Recovery',
+        stocks: ['VTI', 'SPY', 'IWM', 'XLF', 'VB'],
+        trading_buffer: 0.02,
+        sma_window: 12,
+        max_cash_per_stock: 0.22,
+        min_shares_to_buy: 1,
+        check_interval: 30
+    },
+    correction: {
+        name: 'Correction Mode',
+        stocks: ['VOO', 'QQQ', 'VTI', 'SCHG', 'VUG'],
+        trading_buffer: 0.018,
+        sma_window: 10,
+        max_cash_per_stock: 0.20,
+        min_shares_to_buy: 1,
+        check_interval: 25
+    }
+};
+
+let customPresets = {};
+let currentSettings = {};
+let presetToDelete = null;
+
+// Toggle details visibility
+function toggleDetails(id) {
+    const el = document.getElementById(id);
+    el.classList.toggle('show');
+}
+
+// Show message
+function showMessage(type, text) {
+    const el = document.getElementById(type + 'Msg');
+    el.textContent = text;
+    el.style.display = 'block';
+    setTimeout(() => { el.style.display = 'none'; }, 5000);
+}
+
+// Load settings from server
+async function loadSettings() {
+    try {
+        const response = await fetch('/api/settings');
+        currentSettings = await response.json();
+
+        // Load custom presets
+        customPresets = currentSettings.custom_presets || {};
+
+        // Populate form
+        populateForm(currentSettings);
+        renderCustomPresets();
+
+        // Highlight active preset if any
+        if (currentSettings.preset_applied) {
+            highlightPreset(currentSettings.preset_applied);
+        }
+    } catch (e) {
+        console.error('Error loading settings:', e);
+        showMessage('error', 'Failed to load settings');
+    }
+}
+
+// Populate form with settings
+function populateForm(settings) {
+    document.getElementById('stocks').value = (settings.stocks || []).join(', ');
+    document.getElementById('tradingBuffer').value = settings.trading_buffer || 0.02;
+    document.getElementById('smaWindow').value = settings.sma_window || 12;
+    document.getElementById('maxCash').value = settings.max_cash_per_stock || 0.25;
+    document.getElementById('minShares').value = settings.min_shares_to_buy || 1;
+    document.getElementById('checkInterval').value = settings.check_interval || 30;
+    document.getElementById('marketOpenHour').value = settings.market_open_hour || 9;
+    document.getElementById('marketOpenMinute').value = settings.market_open_minute || 30;
+    document.getElementById('marketCloseHour').value = settings.market_close_hour || 15;
+    document.getElementById('marketCloseMinute').value = settings.market_close_minute || 59;
+    const pct = (v, d) => +(((v ?? d) * 100).toFixed(2));
+    document.getElementById('stopLossPct').value = pct(settings.stop_loss_pct, 0.05);
+    document.getElementById('takeProfitPct').value = pct(settings.take_profit_pct, 0);
+    document.getElementById('maxDailyLossPct').value = pct(settings.max_daily_loss_pct, 0.05);
+    document.getElementById('limitOffsetPct').value = pct(settings.limit_offset_pct, 0.001);
+    document.getElementById('pdtGuard').checked = settings.pdt_guard !== false;
+}
+
+// Get current form values
+function getFormValues() {
+    const stocksRaw = document.getElementById('stocks').value;
+    return {
+        stocks: stocksRaw.split(',').map(s => s.trim().toUpperCase()).filter(s => s),
+        trading_buffer: parseFloat(document.getElementById('tradingBuffer').value),
+        sma_window: parseInt(document.getElementById('smaWindow').value),
+        max_cash_per_stock: parseFloat(document.getElementById('maxCash').value),
+        min_shares_to_buy: parseInt(document.getElementById('minShares').value),
+        check_interval: parseInt(document.getElementById('checkInterval').value),
+        market_open_hour: parseInt(document.getElementById('marketOpenHour').value),
+        market_open_minute: parseInt(document.getElementById('marketOpenMinute').value),
+        market_close_hour: parseInt(document.getElementById('marketCloseHour').value),
+        market_close_minute: parseInt(document.getElementById('marketCloseMinute').value),
+        stop_loss_pct: (parseFloat(document.getElementById('stopLossPct').value) || 0) / 100,
+        take_profit_pct: (parseFloat(document.getElementById('takeProfitPct').value) || 0) / 100,
+        max_daily_loss_pct: (parseFloat(document.getElementById('maxDailyLossPct').value) || 0) / 100,
+        limit_offset_pct: (parseFloat(document.getElementById('limitOffsetPct').value) || 0) / 100,
+        pdt_guard: document.getElementById('pdtGuard').checked,
+        custom_presets: customPresets
+    };
+}
+
+// Save settings
+async function saveSettings() {
+    const settings = getFormValues();
+
+    try {
+        const response = await fetch('/api/settings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(settings)
+        });
+
+        const result = await response.json();
+        if (result.success) {
+            showMessage('success', '✓ Settings saved successfully!');
+        } else {
+            showMessage('error', result.message || 'Failed to save settings');
+        }
+    } catch (e) {
+        console.error('Error saving settings:', e);
+        showMessage('error', 'Error saving settings');
+    }
+}
+
+// Load a preset
+function loadPreset(presetKey) {
+    let preset;
+
+    if (builtinPresets[presetKey]) {
+        preset = builtinPresets[presetKey];
+    } else if (customPresets[presetKey]) {
+        preset = customPresets[presetKey];
+    } else {
+        return;
+    }
+
+    // Update form
+    document.getElementById('stocks').value = preset.stocks.join(', ');
+    document.getElementById('tradingBuffer').value = preset.trading_buffer;
+    document.getElementById('smaWindow').value = preset.sma_window;
+    document.getElementById('maxCash').value = preset.max_cash_per_stock;
+    document.getElementById('minShares').value = preset.min_shares_to_buy;
+    document.getElementById('checkInterval').value = preset.check_interval;
+
+    // Highlight active preset
+    highlightPreset(presetKey);
+
+    showMessage('success', `✓ Loaded "${preset.name}" preset`);
+}
+
+// Highlight active preset
+function highlightPreset(presetKey) {
+    // Remove active class from all presets
+    document.querySelectorAll('.preset-chip').forEach(chip => {
+        chip.classList.remove('active');
+    });
+
+    // Add active class to selected preset
+    const chip = document.getElementById('preset-' + presetKey);
+    if (chip) {
+        chip.classList.add('active');
+    }
+}
+
+// Render custom presets
+function renderCustomPresets() {
+    const container = document.getElementById('customPresets');
+    const keys = Object.keys(customPresets);
+
+    if (keys.length === 0) {
+        container.innerHTML = '<span style="color: #666; font-size: 0.9rem;">No custom presets yet</span>';
+        return;
+    }
+
+    container.innerHTML = keys.map(key => {
+        const preset = customPresets[key];
+        return `
+            <div class="preset-chip preset-custom" id="preset-${key}" onclick="loadPreset('${key}')">
+                📌 ${preset.name}
+                <button class="delete-btn" onclick="event.stopPropagation(); deletePreset('${key}')" title="Delete">×</button>
+            </div>
+        `;
+    }).join('');
+}
+
+// Save current settings as preset
+async function saveAsPreset() {
+    const nameInput = document.getElementById('newPresetName');
+    const name = nameInput.value.trim();
+
+    if (!name) {
+        showMessage('error', 'Please enter a preset name');
+        nameInput.focus();
+        return;
+    }
+
+    // Generate a key from the name
+    const key = 'custom_' + name.toLowerCase().replace(/[^a-z0-9]/g, '_');
+
+    // Check if name already exists
+    if (customPresets[key]) {
+        if (!confirm(`Preset "${name}" already exists. Overwrite?`)) {
+            return;
+        }
+    }
+
+    // Get current form values
+    const values = getFormValues();
+
+    // Create preset
+    customPresets[key] = {
+        name: name,
+        stocks: values.stocks,
+        trading_buffer: values.trading_buffer,
+        sma_window: values.sma_window,
+        max_cash_per_stock: values.max_cash_per_stock,
+        min_shares_to_buy: values.min_shares_to_buy,
+        check_interval: values.check_interval
+    };
+
+    // Save to server
+    const settings = getFormValues();
+    settings.custom_presets = customPresets;
+
+    try {
+        const response = await fetch('/api/settings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(settings)
+        });
+
+        const result = await response.json();
+        if (result.success) {
+            nameInput.value = '';
+            renderCustomPresets();
+            highlightPreset(key);
+            showMessage('success', `✓ Preset "${name}" saved!`);
+        }
+    } catch (e) {
+        console.error('Error saving preset:', e);
+        showMessage('error', 'Error saving preset');
+    }
+}
+
+// Delete preset
+function deletePreset(key) {
+    presetToDelete = key;
+    document.getElementById('deletePresetName').textContent = customPresets[key].name;
+    document.getElementById('deleteModal').classList.add('show');
+}
+
+// Close delete modal
+function closeDeleteModal() {
+    document.getElementById('deleteModal').classList.remove('show');
+    presetToDelete = null;
+}
+
+// Confirm delete
+async function confirmDelete() {
+    if (!presetToDelete) return;
+
+    delete customPresets[presetToDelete];
+
+    // Save to server
+    const settings = getFormValues();
+    settings.custom_presets = customPresets;
+
+    try {
+        await fetch('/api/settings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(settings)
+        });
+
+        renderCustomPresets();
+        closeDeleteModal();
+        showMessage('success', '✓ Preset deleted');
+    } catch (e) {
+        console.error('Error deleting preset:', e);
+        showMessage('error', 'Error deleting preset');
+    }
+}
+
+// Initialize
+loadSettings();

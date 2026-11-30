@@ -1,0 +1,107 @@
+{% extends 'base.html' %}
+{% block title %}Trading Bot Dashboard{% endblock %}
+{% block viewport %}width=device-width, initial-scale=1.0, user-scalable=no{% endblock %}
+{% block head %}
+    <!-- PWA Meta Tags -->
+    <meta name="theme-color" content="#00d4ff">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="TradingBot">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="apple-touch-icon" href="/icon-192.png">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+{% endblock %}
+{% block body %}
+<div class="container">
+    <!-- Header with title and controls -->
+    <header>
+        <h1>🤖 Trading Bot Dashboard</h1>
+        <div class="controls">
+            <!-- PAPER = orders are simulated and logged only; LIVE = real orders -->
+            <span id="modeBadge" class="mode-badge mode-paper" title="Orders are simulated and logged only. No real trades are placed.">PAPER</span>
+            <!-- Status badge shows RUNNING, STOPPED or HALTED -->
+            <span id="statusBadge" class="status-badge status-stopped">STOPPED</span>
+            <!-- Control buttons -->
+            <button id="startBtn" class="btn btn-start" onclick="startBot()">▶ Start</button>
+            <button id="stopBtn" class="btn btn-stop" onclick="stopBot()" disabled>■ Stop</button>
+            <button class="btn btn-refresh" onclick="refreshData()">↻ Refresh</button>
+            <button id="killBtn" class="btn btn-kill" onclick="killSwitch()" title="Stop the bot and keep it stopped, even after restarts, until you resume">⛔ Kill switch</button>
+            <a href="/journal" class="btn btn-nav" title="Every trade with the reason it was made">📒 Journal</a>
+            <a href="/performance" class="btn btn-nav" title="Equity curve, win rate, daily P/L">📈 Performance</a>
+            <a href="/settings" class="btn btn-settings">⚙ Settings</a>
+            <button class="btn btn-logout" onclick="logout()" title="Logout">🚪</button>
+        </div>
+    </header>
+
+    <!-- Market status, PDT counter and last bot tick -->
+    <div class="market-line">
+        <span><span id="marketDot" class="market-dot closed"></span><span id="marketText">Market status loading…</span></span>
+        <span id="pdtText"></span>
+        <span id="tickText"></span>
+    </div>
+
+    <!-- Shown when trading is halted (kill switch or daily loss limit) -->
+    <div id="haltBanner" class="halt-banner">
+        <strong>⛔ Trading halted.</strong> <span id="haltReason"></span>
+        <button class="btn btn-resume" onclick="resumeTrading()">Resume</button>
+    </div>
+
+    <!-- Summary cards row -->
+    <div class="grid">
+        <div class="card">
+            <h2>💰 Portfolio Value</h2>
+            <div class="big-number" id="equity">$0.00</div>
+            <div class="sub-text">Total Equity</div>
+        </div>
+        <div class="card">
+            <h2>💵 Available Cash</h2>
+            <div class="big-number" id="cash">$0.00</div>
+            <div class="sub-text">Ready to Trade</div>
+        </div>
+        <div class="card">
+            <h2>📊 Positions</h2>
+            <div class="big-number" id="positionCount">0</div>
+            <div class="sub-text">Active Holdings</div>
+        </div>
+        <div class="card">
+            <h2>🧪 Paper Portfolio</h2>
+            <div class="big-number" id="paperEquity">–</div>
+            <div class="sub-text" id="paperSub">Starts when the bot first runs</div>
+        </div>
+    </div>
+
+    <!-- Holdings table -->
+    <div class="grid">
+        <div class="card full-width">
+            <h2>📈 Stock Holdings</h2>
+            <div id="holdingsTable">
+                <div class="empty-state">Click "Refresh" to load data</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Options table -->
+    <div class="grid">
+        <div class="card full-width">
+            <h2>📋 Options Positions</h2>
+            <div id="optionsTable">
+                <div class="empty-state">No options positions</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Trade log -->
+    <div class="grid">
+        <div class="card">
+            <h2>📜 Trade Log</h2>
+            <div id="tradeLog" class="trade-log">
+                <div class="empty-state">No trades yet</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Last update timestamp -->
+    <div class="last-update">Last updated: <span id="lastUpdate">Never</span></div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>{% endblock %}
