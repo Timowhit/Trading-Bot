@@ -116,6 +116,7 @@ Trading-Bot/
 │   ├── performance.py         #   return, win rate, drawdown, daily P/L
 │   ├── backtest.py            #   replay history: python -m tradingbot.backtest
 │   ├── rh_auth.py             #   background Robinhood login (app approval / SMS code)
+│   ├── rh_session.py          #   saved Robinhood session: restore/verify without 2FA
 │   ├── secret_store.py        #   tokens/password hash in .bot_secrets.json
 │   └── web_security.py        #   login rate limit, cross-site request check
 ├── templates/                 # Jinja pages; every page extends base.html

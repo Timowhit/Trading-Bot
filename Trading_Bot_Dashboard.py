@@ -64,11 +64,8 @@ Install all with:
 import os                      # For accessing environment variables and file paths
 import threading               # For running bot and browser opener in background threads
 import datetime as dt          # For timestamps and market hours checking
-import json                    # For saving/loading settings to JSON file
 import time                    # For sleep delays between checks
 import webbrowser              # For auto-opening dashboard in browser
-import pickle                  # For serializing Robinhood session tokens
-import base64                  # For encoding tokens as strings
 
 from flask import Flask, render_template, jsonify, request, redirect, session, Response  # Web framework
 import robin_stocks.robinhood as rh   # Robinhood API wrapper
@@ -88,6 +85,7 @@ from tradingbot.storage import Store
 from tradingbot.paper import PaperPortfolio
 from tradingbot.performance import summarize
 from tradingbot.rh_auth import RobinhoodLogin
+from tradingbot.rh_session import RobinhoodSession, default_token_path
 from tradingbot.settings import (SettingsFile, PROTECTED_SETTINGS, make_market_clock, stocks_from,
                                  validate_risk_settings)
 from tradingbot.broker import RobinhoodBroker
@@ -120,7 +118,7 @@ app.config['PERMANENT_SESSION_LIFETIME'] = 86400  # 24 hours
 ENV_FILE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), '.env')
 
 # Path to Robinhood's pickle token file
-RH_TOKEN_PATH = os.path.join(os.path.expanduser("~"), ".tokens", "robinhood.pickle")
+RH_TOKEN_PATH = default_token_path()
 
 # Settings file for persistence. Override with the SETTINGS_FILE env var to keep it
 # on a persistent disk in the cloud (e.g. /var/data/bot_settings.json on Render).
@@ -160,218 +158,25 @@ TRADING_MODE = 'PAPER'
 # Failed-login limiter for the dashboard password
 login_limiter = LoginRateLimiter(max_failures=5, window_seconds=15 * 60)
 
-# Track if we're already logged into Robinhood this session
-_rh_logged_in = False
-_rh_login_lock = threading.Lock()
-
-
 # ============================================================================
-# ROBINHOOD SESSION PERSISTENCE - Prevents 2FA on every restart
+# ROBINHOOD SESSION - saved token restore without 2FA (tradingbot/rh_session.py)
 # ============================================================================
 
-def _load_settings_simple():
-    """Simple settings loader that doesn't depend on Config class."""
-    try:
-        with open(SETTINGS_FILE, 'r') as f:
-            return json.load(f)
-    except:
-        return {}
-
-
-def _save_settings_simple(settings):
-    """Simple settings saver."""
-    with open(SETTINGS_FILE, 'w') as f:
-        json.dump(settings, f, indent=2)
-
-
-def save_rh_token_to_settings():
-    """
-    Save Robinhood session token to settings file for persistence.
-    This allows the session to survive cloud restarts and redeploys.
-    """
-    try:
-        if os.path.exists(RH_TOKEN_PATH):
-            with open(RH_TOKEN_PATH, 'rb') as f:
-                token_data = f.read()
-            
-            # Encode as base64 string for JSON storage
-            token_b64 = base64.b64encode(token_data).decode('utf-8')
-            
-            # Save to the secret store (not bot_settings.json)
-            SECRETS.set('rh_token', token_b64)
-            SECRETS.set('rh_token_saved_at', dt.datetime.now().isoformat())
-            
-            print("✅ Robinhood session token saved")
-            return True
-    except Exception as e:
-        print(f"⚠️ Failed to save RH token: {e}")
-    return False
-
-
-def restore_rh_token_from_settings():
-    """
-    Restore Robinhood session token from environment variable or settings file.
-    Priority: ROBINHOOD_TOKEN env var > settings file
-    """
-    try:
-        # First, check for token in environment variable (preferred for cloud)
-        token_b64 = os.getenv('ROBINHOOD_TOKEN')
-        source = 'environment variable'
-        
-        # Fall back to the secret store
-        if not token_b64:
-            token_b64 = SECRETS.get('rh_token')
-            source = 'secret store'
-        
-        if token_b64:
-            # Decode from base64
-            token_data = base64.b64decode(token_b64)
-            
-            # Ensure directory exists
-            token_dir = os.path.dirname(RH_TOKEN_PATH)
-            os.makedirs(token_dir, exist_ok=True)
-            
-            # Write robin_stocks' session file, readable by this user only
-            fd = os.open(RH_TOKEN_PATH, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            with os.fdopen(fd, 'wb') as f:
-                f.write(token_data)
-            os.chmod(RH_TOKEN_PATH, 0o600)   # tighten a file that already existed
-            
-            print(f"✅ Robinhood session token restored from {source}")
-            return True
-        else:
-            print("ℹ️ No saved Robinhood token found")
-            
-    except Exception as e:
-        print(f"⚠️ Failed to restore RH token: {e}")
-    return False
+RH_SESSION = RobinhoodSession(rh, rh_helper, SECRETS, RH_TOKEN_PATH)
 
 
 def is_rh_logged_in():
-    """Check if we're currently logged into Robinhood."""
-    global _rh_logged_in
-    
-    if _rh_logged_in:
-        return True
-    
-    # Try a simple API call to check if session is valid
-    try:
-        profile = rh.profiles.load_account_profile()
-        if profile and profile.get('url'):
-            _rh_logged_in = True
-            return True
-    except:
-        pass
-    
-    return False
+    return RH_SESSION.is_logged_in()
 
 
-def _on_robinhood_login():
-    """Called by the background login once Robinhood approves."""
-    global _rh_logged_in
-    _rh_logged_in = True
-    time.sleep(0.5)   # let robin_stocks finish writing its session file
-    save_rh_token_to_settings()
-    print("✅ Robinhood login successful! Session saved.")
+def ensure_logged_in():
+    """Logged in, or restored from a saved session. Never triggers 2FA."""
+    return RH_SESSION.ensure_logged_in()
 
 
 # Background Robinhood login: phone approval is polled, SMS/email codes come from the
 # Connect page instead of the console (see tradingbot/rh_auth.py)
-RH_LOGIN = RobinhoodLogin(rh.authentication.login, rh_auth_module, on_success=_on_robinhood_login)
-
-
-def _activate_saved_session():
-    """
-    Load the saved session file (~/.tokens/robinhood.pickle) into robin_stocks and check it works.
-
-    Writing the file isn't enough: robin_stocks only reads it inside login(), and calling
-    login() with an expired session starts a fresh login (a phone prompt). So the token is
-    applied directly here and verified with a harmless read.
-    """
-    if not os.path.exists(RH_TOKEN_PATH):
-        return False
-    try:
-        with open(RH_TOKEN_PATH, 'rb') as f:
-            data = pickle.load(f)
-        rh_helper.update_session('Authorization', f"{data['token_type']} {data['access_token']}")
-        rh_helper.set_login_state(True)
-        profile = rh.profiles.load_account_profile()
-        if profile and profile.get('url'):
-            return True
-        print("ℹ️ Saved Robinhood session was rejected (probably expired)")
-    except Exception as e:
-        print(f"ℹ️ Saved Robinhood session couldn't be used: {e}")
-    rh_helper.set_login_state(False)
-    rh_helper.update_session('Authorization', None)
-    return False
-
-
-def try_restore_session():
-    """
-    Try to restore a session from saved token WITHOUT triggering 2FA.
-    Returns True if session is valid, False otherwise.
-    
-    Order: the session file already on disk (e.g. from Connect Robinhood), then the token
-    from ROBINHOOD_TOKEN / the secret store.
-    """
-    global _rh_logged_in
-    
-    # Already logged in?
-    if _rh_logged_in:
-        return True
-    
-    if _activate_saved_session():
-        print("✅ Restored Robinhood session is valid")
-        _rh_logged_in = True
-        return True
-    
-    if restore_rh_token_from_settings() and _activate_saved_session():
-        print("✅ Robinhood session from saved token is valid")
-        _rh_logged_in = True
-        return True
-    
-    print("ℹ️ No valid Robinhood session. Click Connect Robinhood to log in.")
-    return False
-
-
-def login_robinhood_with_persistence():
-    """
-    Login to Robinhood - tries saved token first, then fresh login.
-    NOTE: Fresh login will trigger 2FA!
-    """
-    global _rh_logged_in
-    
-    with _rh_login_lock:
-        # Check if already logged in
-        if is_rh_logged_in():
-            return True
-        
-        username = os.getenv('ROBINHOOD_USERNAME')
-        password = os.getenv('ROBINHOOD_PASSWORD')
-        
-        if not username or not password:
-            raise ValueError("Missing ROBINHOOD_USERNAME or ROBINHOOD_PASSWORD environment variables")
-        
-        # Try the saved session / token (never triggers 2FA)
-        if try_restore_session():
-            return True
-        
-        # Don't automatically try fresh login - it triggers 2FA
-        # User should go to /auth-robinhood to authenticate
-        raise Exception("No valid session - please authenticate via /auth-robinhood")
-
-
-def ensure_logged_in():
-    """
-    Check if logged in, try to restore session, but DON'T trigger 2FA.
-    Returns True if logged in, False otherwise.
-    """
-    # First check if already logged in
-    if is_rh_logged_in():
-        return True
-    
-    # Try to restore session from saved token
-    return try_restore_session()
+RH_LOGIN = RobinhoodLogin(rh.authentication.login, rh_auth_module, on_success=RH_SESSION.on_login)
 
 
 # ============================================================================
@@ -839,7 +644,6 @@ def service_worker():
 @app.route('/icon-192.png')
 def icon_192():
     """Serve 192x192 app icon."""
-    import io
     try:
         # Try to use cairosvg if available for better quality
         import cairosvg
@@ -1033,7 +837,7 @@ def api_auth_status():
     
     # Also check if token exists
     has_token = os.getenv('ROBINHOOD_TOKEN') is not None
-    has_saved_token = SECRETS.get('rh_token') is not None
+    has_saved_token = RH_SESSION.has_saved_token()
     
     return jsonify({
         'logged_in': logged_in,
@@ -1445,7 +1249,7 @@ if __name__ == '__main__':
     print("🔑 Setting up Robinhood session...")
     
     # Try to restore token file from settings (but don't login yet)
-    token_restored = restore_rh_token_from_settings()
+    token_restored = RH_SESSION.restore_token()
     
     if token_restored:
         print("   Token restored - will verify on first request")
