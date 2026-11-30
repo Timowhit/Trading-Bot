@@ -42,6 +42,11 @@ def default_settings():
         'pdt_guard': True,             # Block the 4th day trade in 5 days on accounts under $25k
         'extra_market_holidays': [],   # Extra 'YYYY-MM-DD' dates the market is closed
         'paper_starting_cash': None,   # Paper portfolio start (None = your real cash at first run)
+        # Notifications (channels are set with NOTIFY_* environment variables, see tradingbot/notify.py)
+        'notify_trades': True,
+        'notify_halts': True,
+        'notify_errors': True,
+        'notify_daily_summary': True,
     }
 
 

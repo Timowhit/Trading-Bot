@@ -338,3 +338,9 @@ input:focus {
     gap: 10px;
     justify-content: flex-end;
 }
+
+.notify-status { padding: 10px 14px; border-radius: 8px; margin-bottom: 16px; font-size: 0.9rem; line-height: 1.5; }
+.notify-status.on { background: rgba(0, 200, 83, 0.12); border: 1px solid rgba(0, 200, 83, 0.4); }
+.notify-status.off { background: rgba(255, 152, 0, 0.12); border: 1px solid rgba(255, 152, 0, 0.4); }
+#notifyTestBtn:disabled { opacity: 0.5; cursor: not-allowed; }
+#notifyTestResult { margin-top: 8px; }

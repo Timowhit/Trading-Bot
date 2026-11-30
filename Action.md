@@ -12,8 +12,17 @@ items to the archive at the bottom.
 
 ## Open
 
+### A16 🟡 Pick a notification channel and send a test
+- [ ] Easiest: install the **ntfy** app on your phone, subscribe to a long random topic name, and set
+      `NOTIFY_NTFY_TOPIC` to the same name in `.env` (locally) or the Render environment. Restart, then
+      Settings → Notifications → **Send test notification**.
+- [ ] Discord, Telegram and email work too; steps are in README → Notifications and `.env.example`.
+- **Why:** Claude can't reach ntfy/Discord/Telegram/email from its sandbox, so the real delivery has
+      only been tested against a local server. The test button confirms it end to end.
+- **Answer:** which channel(s) do you use? →
+
 ### A14 🟠 Review and merge the restructure PRs as they come in
-- [ ] PR #11: the rest of the restructure (bot loop, broker, presets, Robinhood session, Flask
+- [ ] PR #11 (**still open and a draft on GitHub**: mark it ready for review, then merge): the rest of the restructure (bot loop, broker, presets, Robinhood session, Flask
       Blueprints) plus a bug fix: applying a preset used to clear the kill switch and reset risk
       settings. All 100 tests pass and every page and route was checked old vs. new.
 - [ ] After merging, run the app locally once (`run_dashboard.bat`) and click through Connect

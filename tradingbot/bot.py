@@ -13,7 +13,8 @@ import time
 import traceback
 
 from .engine import decide
-from .market_clock import MarketClock
+from .market_clock import ET, MarketClock
+from .notify import NullNotifier, daily_summary_message, trade_message
 from .paper import InsufficientFunds
 from .risk import DailyLossGuard, PDTGuard
 from .settings import make_market_clock, stocks_from
@@ -51,11 +52,12 @@ class BotRunner:
         login_check: callable returning None when the broker is ready, else an error message
         mode: 'PAPER' (live trading is disabled)
         clock_factory: settings -> market clock (tests swap in a fake)
+        notifier: tradingbot.notify.Notifier (trades, halts, errors, daily summary)
         sleep, log: injectable for tests
     """
 
     def __init__(self, broker, settings, store, paper, paper_lock, login_check,
-                 mode='PAPER', clock_factory=make_market_clock, sleep=time.sleep, log=print):
+                 mode='PAPER', clock_factory=make_market_clock, sleep=time.sleep, log=print, notifier=None):
         self.broker = broker
         self.settings = settings
         self.store = store
@@ -66,6 +68,7 @@ class BotRunner:
         self.clock_factory = clock_factory
         self.sleep = sleep
         self.log = log
+        self.notifier = notifier or NullNotifier()
 
         self.state = initial_state()
         self.lock = threading.Lock()          # guards self.state
@@ -105,6 +108,8 @@ class BotRunner:
                                              'reason': reason})
         self.stop_event.set()
         self.log(f"🛑 TRADING HALTED: {reason}")
+        self.notifier.notify('halt', '🛑 Trading halted', f"{reason}\nThe bot stays stopped until you press Resume on the dashboard.",
+                             priority='urgent')
 
     def resume(self):
         self.settings.update(trading_halted=None)
@@ -164,6 +169,7 @@ class BotRunner:
             if error:
                 log(f"ERROR: {error}")
                 self.set(running=False, error=error)
+                self.notifier.notify('error', '⚠️ Bot could not start', error, priority='high')
                 return
             log("✓ Login verified!")
             self.set(error=None)
@@ -197,9 +203,15 @@ class BotRunner:
                     log(f"  {stock}: warmed up with {len(recent)} saved prices")
 
             iteration = 0
+            traded_today = None   # date the market was last seen open (for the daily summary)
             while not self.stop_event.is_set():
                 market = clock.status()
                 self.set(market=market)
+                if market['open']:
+                    traded_today = MarketClock.now().date()
+                elif traded_today is not None:
+                    self.send_daily_summary(traded_today)   # the market just closed
+                    traded_today = None
                 if not market['open']:
                     log(f"Market closed ({market['reason']}). Next open: {market.get('next_open_label')}")
                     self._wait(60, step=10)   # re-check the clock each minute
@@ -213,17 +225,35 @@ class BotRunner:
                 except Exception as e:
                     log(f"Error in iteration: {e}")
                     traceback.print_exc()
+                    self.notifier.notify('error', '⚠️ Bot error', f"Error in iteration: {e}", priority='high')
 
                 log(f"\nWaiting {check_interval} seconds...")
                 self._wait(check_interval)
         except Exception as e:
             log(f"Bot error: {e}")
             traceback.print_exc()
+            self.notifier.notify('error', '⚠️ Bot stopped by an error', f"Bot error: {e}", priority='urgent')
         finally:
             log("\n" + "=" * 60)
             log("TRADING BOT STOPPED")
             log("=" * 60)
             self.set(running=False)
+
+    def send_daily_summary(self, day):
+        """Trades, realized P/L and paper equity change for `day` (an Eastern-time date)."""
+        try:
+            start = dt.datetime.combine(day, dt.time(0, 0), tzinfo=ET)
+            end = start + dt.timedelta(days=1)
+            trades = [t for t in self.store.trades(limit=10_000, mode=self.mode, since=start)
+                      if dt.datetime.fromisoformat(t['ts']) < end]
+            curve = self.store.equity_curve(self.mode, since=start)
+            curve = [row for row in curve if dt.datetime.fromisoformat(row['ts']) < end]
+            equity = curve[-1]['equity'] if curve else None
+            start_equity = curve[0]['equity'] if curve else None
+            title, text = daily_summary_message(day, trades, equity, start_equity, mode=self.mode)
+            self.notifier.notify('daily_summary', title, text, priority='low')
+        except Exception as e:
+            self.log(f"Daily summary failed: {e}")
 
     def _tick(self, iteration, settings, stocks, sma_window, strategy, pdt_guard, loss_guard, stopped_out):
         """One pass over every stock. Returns False if trading was halted."""
@@ -301,6 +331,8 @@ class BotRunner:
                     self.add_trade_log(stock, 'BUY', decision.shares, decision.limit)
                     self.store.record_trade(now_et, stock, 'BUY', decision.shares, decision.limit,
                                             decision.reason, self.mode)
+                    self.notifier.notify('trade', *trade_message('BUY', stock, decision.shares, decision.limit,
+                                                                 decision.reason, mode=self.mode))
                     pdt_guard.record_buy(stock, today)
                     self._save_pdt_state(pdt_guard)
                     # LIVE TRADING IS DISABLED (paper mode): see broker.buy_limit
@@ -313,6 +345,8 @@ class BotRunner:
                     self.add_trade_log(stock, 'SELL', decision.shares, decision.limit)
                     self.store.record_trade(now_et, stock, 'SELL', decision.shares, decision.limit,
                                             decision.reason, self.mode, pnl=pnl, avg_cost=sold_avg)
+                    self.notifier.notify('trade', *trade_message('SELL', stock, decision.shares, decision.limit,
+                                                                 decision.reason, pnl=pnl, mode=self.mode))
                     pdt_guard.record_sell(stock, today)
                     self._save_pdt_state(pdt_guard)
                     if decision.reason.startswith('Stop-loss'):

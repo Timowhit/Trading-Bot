@@ -43,3 +43,8 @@ services:
       # Optional: leave empty. Only needed without a disk (see README)
       - key: ROBINHOOD_TOKEN
         sync: false
+      # Optional notifications (see .env.example); leave empty to skip
+      - key: NOTIFY_NTFY_TOPIC
+        sync: false
+      - key: NOTIFY_DISCORD_WEBHOOK
+        sync: false

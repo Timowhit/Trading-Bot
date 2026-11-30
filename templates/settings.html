@@ -332,6 +332,35 @@
             </div>
         </div>
 
+        <!-- Notifications -->
+        <div class="card">
+            <h2>🔔 Notifications</h2>
+            <p class="card-description">
+                Get a message on your phone, Discord, Telegram or email when something happens.
+            </p>
+            <div class="notify-status" id="notifyStatus">Checking channels…</div>
+
+            <div class="form-group">
+                <label><input type="checkbox" id="notifyTrades" checked> Every buy and sell</label>
+            </div>
+            <div class="form-group">
+                <label><input type="checkbox" id="notifyHalts" checked> Trading halted (kill switch or daily loss limit)</label>
+            </div>
+            <div class="form-group">
+                <label><input type="checkbox" id="notifyErrors" checked> Errors (bot can't log in or stopped unexpectedly)</label>
+                <div class="help-text">The same error is sent at most once every 30 minutes.</div>
+            </div>
+            <div class="form-group">
+                <label><input type="checkbox" id="notifyDailySummary" checked> Daily summary after the market closes</label>
+                <div class="help-text">Trades, realized P/L and paper equity change. Sent while the bot is running.</div>
+            </div>
+
+            <button type="button" class="btn btn-secondary btn-small" id="notifyTestBtn" onclick="sendTestNotification()">
+                Send test notification
+            </button>
+            <div class="help-text" id="notifyTestResult"></div>
+        </div>
+
         <!-- Timing Settings -->
         <div class="card">
             <h2>⏱ Timing & Frequency</h2>

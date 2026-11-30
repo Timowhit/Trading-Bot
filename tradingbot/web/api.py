@@ -8,6 +8,7 @@ import time
 from flask import Blueprint, Response, jsonify, request
 
 from ..market_clock import MarketClock
+from ..notify import DEFAULT_TOGGLES as NOTIFY_SETTINGS
 from ..performance import summarize
 from ..presets import MARKET_PRESETS, preset_changes
 from ..secret_store import SECRET_KEYS
@@ -315,3 +316,32 @@ def refresh_data():
         traceback.print_exc()
         print(f"❌ Refresh failed: {e}")
         return jsonify({'error': 'Could not refresh account data. See the server log for details.'}), 500
+
+
+@bp.route('/api/notifications')
+@require_auth
+def notifications_status():
+    """Which channels are configured (names only, never URLs or tokens) and which events are on."""
+    settings = S.settings.load()
+    return jsonify({
+        'channels': S.notifier.channel_names(),
+        'events': {key: bool(settings.get(key, True)) for key in NOTIFY_SETTINGS},
+        'last_result': S.notifier.last_result,
+    })
+
+
+@bp.route('/api/notifications/test', methods=['POST'])
+@require_auth
+def notifications_test():
+    """Send a test message to every configured channel right away."""
+    if not S.notifier.enabled:
+        return jsonify({'success': False, 'message': 'No notification channel is set up. '
+                        'Add NOTIFY_* environment variables (see .env.example) and restart.'}), 400
+    results = S.notifier.send_now('✅ Trading bot test', 'Notifications are working. '
+                                  f'Mode: {S.trading_mode}.')
+    failed = [name for name, error in results if error]
+    sent = [name for name, error in results if not error]
+    if failed:
+        return jsonify({'success': False, 'sent': sent, 'failed': failed,
+                        'message': f"Failed: {', '.join(failed)}. See the server log for details."}), 502
+    return jsonify({'success': True, 'sent': sent, 'message': f"Sent to {', '.join(sent)}"})
