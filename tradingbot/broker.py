@@ -41,6 +41,15 @@ class RobinhoodBroker:
                 prices[symbol] = 0.0
         return prices
 
+    def quote(self, symbol):
+        """Robinhood quote dict (last_trade_price, previous_close, ...)."""
+        return self.rh.stocks.get_stock_quote_by_symbol(symbol) or {}
+
+    def daily_closes(self, symbol, span='week'):
+        """Daily closing prices over `span`, oldest first (0.0 where a close is missing)."""
+        bars = self.rh.stocks.get_stock_historicals(symbol, interval='day', span=span) or []
+        return [float(bar.get('close_price') or 0) for bar in bars]
+
     def raw_holdings(self):
         return self.rh.account.build_holdings() or {}
 

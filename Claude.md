@@ -50,6 +50,9 @@ partials, `before_request`/decorators = middleware.
   and `run_trading_bot`), `tradingbot/broker.py` (every robin_stocks read, orders disabled),
   `tradingbot/settings.py` (defaults replace the `Config` class). Also fixed CodeQL findings:
   exception text sent to the browser in 2 routes; the restored session file is now written 0600.
+- `tradingbot/presets.py`: presets, a pure `classify()` for regime rules, `MarketRegimeDetector`
+  (cached, reads through the broker). **Bug fixed:** applying a preset used to overwrite the whole
+  settings file, which reset risk limits to defaults and *cleared a kill-switch halt*. It now merges.
 
 ### 2026-11-29 (evening, later): saved session never used; server quit on navigation
 Found from the owner's local run log:
@@ -260,7 +263,7 @@ only.
 | **1. Skeleton + config** | Create `tradingbot/`, `create_app()`, move config/settings loading, `data/` folder, `.env.example` | M | New entry point `run.py`; old file becomes a shim |
 | **2. Templates out** ✅ (PR #10) | Move every `*_HTML` string to `templates/`, shared `base.html`, CSS/JS to `static/`; fold in the 3 Jan preview pages | M | Same pages, ~50% less Python |
 | **3. Broker seam** ◐ (`tradingbot/broker.py` for reads; login code not moved yet) | `Broker` interface; move all `rh.*` calls into `broker/robinhood.py`; add `PaperBroker` | L | Paper trading mode that actually simulates fills |
-| **4. Strategy + engine** ◐ (strategy, clock, risk, engine, loop moved; presets and regime detection not yet) | Split strategy, presets, regime detection, loop, market clock, risk | L | Unit tests for the trading brain |
+| **4. Strategy + engine** ✅ (strategy, clock, risk, engine, loop, presets, regime detection) | Split strategy, presets, regime detection, loop, market clock, risk | L | Unit tests for the trading brain |
 | **5. Storage** ✅ (`tradingbot/storage.py`) | SQLite for trades/equity/signals; history survives restarts | M | Real P/L charts, trade journal |
 | **6. Backtester** ◐ (CLI done, page not yet) | Replay historical bars through strategy + PaperBroker; metrics page | L | Answers "does this strategy make money?" |
 | **7. Live trading gate** | Live orders behind explicit opt-in + risk limits + kill switch | M | Real trading, safely |

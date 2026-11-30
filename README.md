@@ -106,6 +106,7 @@ Trading-Bot/
 │   ├── bot.py                 #   BotRunner: the trading loop thread, start/stop/halt, live state
 │   ├── broker.py              #   RobinhoodBroker: account, prices, holdings, options (orders disabled)
 │   ├── settings.py            #   default settings, bot_settings.json load/save, validation
+│   ├── presets.py             #   the 6 market presets + market-regime detection (SPY/VIXY)
 │   ├── strategy.py            #   SMA mean-reversion signals
 │   ├── engine.py              #   signal + account → order decision (shared with backtests)
 │   ├── risk.py                #   limit prices, stop-loss/take-profit, PDT guard, daily loss limit

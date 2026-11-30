@@ -92,6 +92,7 @@ from tradingbot.settings import (SettingsFile, PROTECTED_SETTINGS, make_market_c
                                  validate_risk_settings)
 from tradingbot.broker import RobinhoodBroker
 from tradingbot.bot import BotRunner
+from tradingbot.presets import MARKET_PRESETS, MarketRegimeDetector, preset_changes
 
 # Load environment variables from .env file
 # This reads ROBINHOOD_USERNAME and ROBINHOOD_PASSWORD from .env
@@ -658,295 +659,6 @@ def save_credentials(username, password):
 
 
 # ============================================================================
-# MARKET CONDITION PRESETS - Strategies for different market conditions
-# ============================================================================
-
-MARKET_PRESETS = {
-    'bullish': {
-        'name': 'Bullish Growth',
-        'description': 'Aggressive growth strategy for rising markets',
-        'icon': '🚀',
-        'color': '#00c853',
-        'stocks': ['QQQ', 'VGT', 'SMH', 'XLK', 'SOXX'],
-        'trading_buffer': 0.025,      # 2.5% - Less sensitive, ride the trend
-        'sma_window': 15,             # Longer window for trend following
-        'max_cash_per_stock': 0.30,   # Larger positions in bull market
-        'min_shares_to_buy': 1,
-        'check_interval': 45,         # Less frequent checks
-        'rationale': 'Focus on high-growth tech ETFs with larger positions to maximize gains in uptrending markets.'
-    },
-    'bearish': {
-        'name': 'Bearish Defense',
-        'description': 'Defensive strategy for declining markets',
-        'icon': '🛡️',
-        'color': '#ff5252',
-        'stocks': ['SH', 'GLD', 'TLT', 'XLU', 'VPU'],
-        'trading_buffer': 0.015,      # 1.5% - More responsive to catch reversals
-        'sma_window': 8,              # Shorter window for quicker signals
-        'max_cash_per_stock': 0.15,   # Smaller positions, preserve capital
-        'min_shares_to_buy': 1,
-        'check_interval': 20,         # More frequent monitoring
-        'rationale': 'Inverse and defensive ETFs (gold, bonds, utilities) with smaller positions to preserve capital.'
-    },
-    'volatile': {
-        'name': 'High Volatility',
-        'description': 'Cautious strategy for turbulent markets',
-        'icon': '⚡',
-        'color': '#ff9800',
-        'stocks': ['SPLV', 'USMV', 'VYM', 'SCHD', 'XLP'],
-        'trading_buffer': 0.035,      # 3.5% - Avoid whipsaws
-        'sma_window': 10,
-        'max_cash_per_stock': 0.12,   # Very small positions
-        'min_shares_to_buy': 1,
-        'check_interval': 25,
-        'rationale': 'Low-volatility and dividend ETFs with tight position sizing to reduce risk in choppy markets.'
-    },
-    'stagnant': {
-        'name': 'Sideways Income',
-        'description': 'Income-focused strategy for flat markets',
-        'icon': '📊',
-        'color': '#9c27b0',
-        'stocks': ['VYM', 'SCHD', 'HDV', 'DVY', 'JEPI'],
-        'trading_buffer': 0.02,       # 2% - Standard buffer
-        'sma_window': 12,
-        'max_cash_per_stock': 0.25,
-        'min_shares_to_buy': 1,
-        'check_interval': 60,         # Less frequent in sideways market
-        'rationale': 'High-dividend ETFs for income generation when capital appreciation is limited.'
-    },
-    'recovery': {
-        'name': 'Market Recovery',
-        'description': 'Balanced strategy for recovering markets',
-        'icon': '📈',
-        'color': '#2196f3',
-        'stocks': ['VTI', 'SPY', 'IWM', 'XLF', 'VB'],
-        'trading_buffer': 0.02,
-        'sma_window': 12,
-        'max_cash_per_stock': 0.22,
-        'min_shares_to_buy': 1,
-        'check_interval': 30,
-        'rationale': 'Broad market and small-cap ETFs to capture recovery gains across all sectors.'
-    },
-    'correction': {
-        'name': 'Correction Mode',
-        'description': 'Opportunistic buying during pullbacks',
-        'icon': '🎯',
-        'color': '#00bcd4',
-        'stocks': ['VOO', 'QQQ', 'VTI', 'SCHG', 'VUG'],
-        'trading_buffer': 0.018,      # Slightly more sensitive for dip buying
-        'sma_window': 10,
-        'max_cash_per_stock': 0.20,
-        'min_shares_to_buy': 1,
-        'check_interval': 25,
-        'rationale': 'Quality broad-market ETFs positioned for dip-buying opportunities during market corrections.'
-    }
-}
-
-# Global variable to store the detected/selected market condition
-current_market_condition = {
-    'condition': 'stagnant',
-    'confidence': 0,
-    'spy_change': 0,
-    'vix_level': 0,
-    'detected_at': None
-}
-
-# Cache duration for market condition (in seconds)
-MARKET_CONDITION_CACHE_DURATION = 300  # 5 minutes
-
-
-def detect_market_condition(use_cache=True):
-    """
-    Detect current market condition based on SPY performance and VIX levels.
-    
-    Args:
-        use_cache: If True, return cached result if available and fresh
-    
-    Returns:
-        dict: Market condition info including type, confidence, and metrics
-    """
-    global current_market_condition
-    
-    # Check if we have a fresh cached result
-    if use_cache and current_market_condition.get('detected_at'):
-        try:
-            cached_time = dt.datetime.strptime(current_market_condition['detected_at'], '%Y-%m-%d %H:%M:%S')
-            age_seconds = (dt.datetime.now() - cached_time).total_seconds()
-            if age_seconds < MARKET_CONDITION_CACHE_DURATION:
-                print(f"Using cached market condition (age: {int(age_seconds)}s)")
-                return current_market_condition
-        except:
-            pass  # If parsing fails, fetch fresh data
-    
-    try:
-        # Get credentials
-        username = os.getenv('ROBINHOOD_USERNAME')
-        password = os.getenv('ROBINHOOD_PASSWORD')
-        
-        if not username or not password:
-            return {
-                'condition': 'stagnant',
-                'confidence': 50,
-                'spy_change': 0,
-                'weekly_change': 0,
-                'vix_level': 20,
-                'spy_price': 0,
-                'error': 'No credentials',
-                'detected_at': dt.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-            }
-        
-        print("Fetching market data from Robinhood...")
-        
-        # Check if logged in (don't trigger 2FA)
-        if not ensure_logged_in():
-            return {
-                'condition': 'stagnant',
-                'confidence': 50,
-                'spy_change': 0,
-                'weekly_change': 0,
-                'vix_level': 20,
-                'spy_price': 0,
-                'error': 'Not logged in - please authenticate via /auth-robinhood',
-                'needs_auth': True,
-                'detected_at': dt.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-            }
-        
-        # Get SPY data for market direction
-        spy_quote = rh.stocks.get_stock_quote_by_symbol('SPY')
-        spy_price = float(spy_quote.get('last_trade_price', 0))
-        spy_prev_close = float(spy_quote.get('previous_close', spy_price))
-        spy_change_pct = ((spy_price - spy_prev_close) / spy_prev_close * 100) if spy_prev_close > 0 else 0
-        
-        # Get historical data for trend analysis (5-day performance)
-        spy_historical = rh.stocks.get_stock_historicals('SPY', interval='day', span='week')
-        if spy_historical and len(spy_historical) >= 5:
-            week_ago_price = float(spy_historical[0].get('close_price', spy_price))
-            weekly_change = ((spy_price - week_ago_price) / week_ago_price * 100) if week_ago_price > 0 else 0
-        else:
-            weekly_change = spy_change_pct
-        
-        # Try to get VIX (volatility index) - use VIXY as proxy if direct VIX unavailable
-        vix_level = 20  # Default moderate volatility
-        try:
-            vixy_quote = rh.stocks.get_stock_quote_by_symbol('VIXY')
-            if vixy_quote:
-                # VIXY price roughly correlates with VIX behavior
-                vixy_price = float(vixy_quote.get('last_trade_price', 0))
-                vixy_prev = float(vixy_quote.get('previous_close', vixy_price))
-                vixy_change = ((vixy_price - vixy_prev) / vixy_prev * 100) if vixy_prev > 0 else 0
-                
-                # Estimate VIX level based on VIXY behavior
-                if vixy_change > 10:
-                    vix_level = 35  # High volatility spike
-                elif vixy_change > 5:
-                    vix_level = 28
-                elif vixy_change < -5:
-                    vix_level = 15  # Low volatility
-                else:
-                    vix_level = 20
-        except:
-            pass
-        
-        # Determine market condition based on metrics
-        condition = 'stagnant'
-        confidence = 50
-        
-        # High volatility check (VIX > 25 or big daily swings)
-        if vix_level > 28 or abs(spy_change_pct) > 2.5:
-            condition = 'volatile'
-            confidence = min(90, 60 + vix_level)
-        
-        # Bullish: Strong positive momentum
-        elif weekly_change > 2 and spy_change_pct > 0:
-            condition = 'bullish'
-            confidence = min(90, 50 + weekly_change * 10)
-        
-        # Bearish: Strong negative momentum
-        elif weekly_change < -2 and spy_change_pct < 0:
-            condition = 'bearish'
-            confidence = min(90, 50 + abs(weekly_change) * 10)
-        
-        # Correction: Market down 5-10% but showing signs of stabilization
-        elif weekly_change < -3 and spy_change_pct > 0:
-            condition = 'correction'
-            confidence = 65
-        
-        # Recovery: Coming off lows with positive momentum
-        elif weekly_change > 0 and weekly_change < 2 and spy_change_pct > 0.5:
-            condition = 'recovery'
-            confidence = 60
-        
-        # Stagnant: Low movement
-        elif abs(weekly_change) < 1 and abs(spy_change_pct) < 0.5:
-            condition = 'stagnant'
-            confidence = 70
-        
-        # Default to stagnant if unclear
-        else:
-            condition = 'stagnant'
-            confidence = 50
-        
-        result = {
-            'condition': condition,
-            'confidence': confidence,
-            'spy_change': round(spy_change_pct, 2),
-            'weekly_change': round(weekly_change, 2),
-            'vix_level': vix_level,
-            'spy_price': round(spy_price, 2),
-            'detected_at': dt.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-        }
-        
-        current_market_condition = result
-        print(f"Market condition detected: {condition} (confidence: {confidence}%)")
-        return result
-        
-    except Exception as e:
-        print(f"Error detecting market condition: {e}")
-        return {
-            'condition': 'stagnant',
-            'confidence': 50,
-            'spy_change': 0,
-            'weekly_change': 0,
-            'vix_level': 20,
-            'spy_price': 0,
-            'error': 'Could not detect market conditions. See the server log for details.',
-            'detected_at': dt.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-        }
-
-
-def apply_preset(preset_name):
-    """
-    Apply a market preset to the current settings.
-    
-    Args:
-        preset_name: Key from MARKET_PRESETS dict
-        
-    Returns:
-        dict: The applied settings
-    """
-    if preset_name not in MARKET_PRESETS:
-        preset_name = 'stagnant'
-    
-    preset = MARKET_PRESETS[preset_name]
-    
-    settings = {
-        'stocks': preset['stocks'].copy(),
-        'trading_buffer': preset['trading_buffer'],
-        'sma_window': preset['sma_window'],
-        'max_cash_per_stock': preset['max_cash_per_stock'],
-        'min_shares_to_buy': preset['min_shares_to_buy'],
-        'check_interval': preset['check_interval'],
-        'preset_applied': preset_name,
-        'preset_applied_at': dt.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-    }
-    
-    save_settings(settings)
-    return settings
-
-
-
-
-# ============================================================================
 # SETTINGS AND THE TRADING BOT
 # Defaults and validation live in tradingbot/settings.py, the loop in tradingbot/bot.py,
 # Robinhood reads in tradingbot/broker.py
@@ -980,6 +692,7 @@ def _bot_login_check():
 
 BROKER = RobinhoodBroker(rh)
 RUNNER = BotRunner(BROKER, SETTINGS, STORE, PAPER, paper_lock, _bot_login_check, mode=TRADING_MODE)
+MARKET_REGIME = MarketRegimeDetector(BROKER, _bot_login_check)
 # ============================================================================
 # FLASK ROUTES - URL endpoints that the web browser can access
 # ============================================================================
@@ -1356,7 +1069,7 @@ def get_market_condition():
     URL: http://127.0.0.1:5000/api/market-condition
     Analyzes SPY performance and volatility to determine market state.
     """
-    condition = detect_market_condition()
+    condition = MARKET_REGIME.detect()
     return jsonify(condition)
 
 
@@ -1382,8 +1095,10 @@ def apply_strategy_api():
             return jsonify({'success': True, 'message': 'Saved strategy applied'})
         
         elif strategy in MARKET_PRESETS:
-            settings = apply_preset(strategy)
-            return jsonify({'success': True, 'message': f'{strategy} preset applied', 'settings': settings})
+            # Merge, so risk limits, a kill-switch halt and PDT history survive a preset change
+            changes = preset_changes(strategy)
+            SETTINGS.update(**changes)
+            return jsonify({'success': True, 'message': f'{strategy} preset applied', 'settings': changes})
         
         else:
             return jsonify({'success': False, 'message': 'Unknown strategy'})
