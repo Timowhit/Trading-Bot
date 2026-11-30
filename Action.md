@@ -21,17 +21,14 @@ items to the archive at the bottom.
       only been tested against a local server. The test button confirms it end to end.
 - **Answer:** which channel(s) do you use? →
 
-### A14 🟠 Review and merge the restructure PRs as they come in
-- [ ] PR #11 (**still open and a draft on GitHub**: mark it ready for review, then merge): the rest of the restructure (bot loop, broker, presets, Robinhood session, Flask
-      Blueprints) plus a bug fix: applying a preset used to clear the kill switch and reset risk
-      settings. All 100 tests pass and every page and route was checked old vs. new.
-- [ ] After merging, run the app locally once (`run_dashboard.bat`) and click through Connect
-      Robinhood with your real account. Claude can't test against real Robinhood.
-- **Why:** Claude can only push to one branch per session, so new work keeps landing on the open
-      PR. Merging it lets the next piece start as a fresh, small PR.
-- **Answer (optional):** what should come next? Claude's suggestion, in order: P6 notifications
-  (trade / halt / daily summary), U1 one shared theme instead of per-page CSS, D4 gunicorn for Render,
-  then T8 daily swing mode (your A6 answer). →
+### A14 🟠 Review and merge PR #12 (notifications)
+- [x] PR #10 and PR #11 (restructure) merged 2026-11-30.
+- [ ] PR #12: notifications. Mark it ready for review, then merge.
+- [ ] Run the app locally once (`run_dashboard.bat`) and click through Connect Robinhood with your
+      real account. Claude can't test against real Robinhood.
+- **Why:** Claude can only push to one branch per session, so new work lands on the open PR.
+- **Answer (optional):** what should come next? Claude's suggestion, in order: U1 one shared theme
+  instead of per-page CSS, D4 gunicorn for Render, then T8 daily swing mode (your A6 answer). →
 
 ### A15 🟡 CodeQL "clear-text storage" alert on the Robinhood session file
 - [ ] Decide: dismiss this alert as "won't fix" in GitHub → Security → Code scanning, or ask Claude to
