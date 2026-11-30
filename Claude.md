@@ -21,7 +21,7 @@ backlog → plan → done, and keep Status short enough to read in 30 seconds.
 
 ## 1. Status
 
-_Last updated: 2026-11-29 (paper portfolio, journal, performance)_
+_Last updated: 2026-11-30 (restructure: templates, bot runner, broker seam)_
 
 | Area | State |
 |---|---|
@@ -30,13 +30,26 @@ _Last updated: 2026-11-29 (paper portfolio, journal, performance)_
 | Runs? | ✅ App starts; `/`, `/login`, `/setup`, `/api/status`, `/manifest.json` respond (smoke-tested 2026-11-29). |
 | Live trading | ❌ Off on purpose. PAPER mode now trades a simulated portfolio (cash + positions in SQLite) so results are meaningful. |
 | Strategy proven? | ❌ Not yet. A backtester now exists (`python -m tradingbot.backtest`); run it on real history before going live. |
-| Tests | ✅ 55 pytest tests, including one end-to-end run of the bot loop against a fake Robinhood; CI on every PR. |
-| Code shape | Trading logic moved into the `tradingbot/` package; the dashboard file is still large (mostly HTML strings). |
+| Tests | ✅ 92 pytest tests, including one end-to-end run of the bot loop against a fake Robinhood; CI on every PR. |
+| Code shape | Pages are templates + static CSS/JS; the trading loop, settings and Robinhood reads are in `tradingbot/`. `Trading_Bot_Dashboard.py` is down from 6,060 to ~1,800 lines (routes, login, presets). |
 | Biggest risks | Unproven strategy; Robinhood API is unofficial and can change. All P0 safety items in §4.1 are done. |
 
 ---
 
 ## 2. Activity log
+
+### 2026-11-30: restructure, steps 1–3
+Owner asked whether the structure made sense and whether to add Express (as in CSE340). Answer: no
+Express. All the logic is Python, so a Node server would mean two runtimes and duplicated auth.
+Flask already covers the same ideas: Blueprints = Express routers, Jinja `extends`/`include` = EJS
+partials, `before_request`/decorators = middleware.
+- **PR #10 (merged):** the 8 pages that were Python strings moved to `templates/`. Each page now
+  extends `base.html` and its CSS/JS lives in `static/css/` and `static/js/`. Before/after
+  screenshots of all 9 pages were pixel-identical. New `tests/test_pages.py`.
+- **PR #11:** `tradingbot/bot.py` (`BotRunner` replaces the `bot_state`/`stop_bot_event` globals
+  and `run_trading_bot`), `tradingbot/broker.py` (every robin_stocks read, orders disabled),
+  `tradingbot/settings.py` (defaults replace the `Config` class). Also fixed CodeQL findings:
+  exception text sent to the browser in 2 routes; the restored session file is now written 0600.
 
 ### 2026-11-29 (evening, later): saved session never used; server quit on navigation
 Found from the owner's local run log:
@@ -245,9 +258,9 @@ only.
 |---|---|---|---|
 | **0. Safety fixes** ✅ | P0 items in §4.1 inside the current file | M | Safe to leave running in the cloud |
 | **1. Skeleton + config** | Create `tradingbot/`, `create_app()`, move config/settings loading, `data/` folder, `.env.example` | M | New entry point `run.py`; old file becomes a shim |
-| **2. Templates out** ◐ (journal + performance are real templates) | Move every `*_HTML` string to `templates/`, shared `base.html`, CSS/JS to `static/`; fold in the 3 Jan preview pages | M | Same pages, ~50% less Python |
-| **3. Broker seam** | `Broker` interface; move all `rh.*` calls into `broker/robinhood.py`; add `PaperBroker` | L | Paper trading mode that actually simulates fills |
-| **4. Strategy + engine** ◐ (strategy, clock, risk, engine moved) | Split strategy, presets, regime detection, loop, market clock, risk | L | Unit tests for the trading brain |
+| **2. Templates out** ✅ (PR #10) | Move every `*_HTML` string to `templates/`, shared `base.html`, CSS/JS to `static/`; fold in the 3 Jan preview pages | M | Same pages, ~50% less Python |
+| **3. Broker seam** ◐ (`tradingbot/broker.py` for reads; login code not moved yet) | `Broker` interface; move all `rh.*` calls into `broker/robinhood.py`; add `PaperBroker` | L | Paper trading mode that actually simulates fills |
+| **4. Strategy + engine** ◐ (strategy, clock, risk, engine, loop moved; presets and regime detection not yet) | Split strategy, presets, regime detection, loop, market clock, risk | L | Unit tests for the trading brain |
 | **5. Storage** ✅ (`tradingbot/storage.py`) | SQLite for trades/equity/signals; history survives restarts | M | Real P/L charts, trade journal |
 | **6. Backtester** ◐ (CLI done, page not yet) | Replay historical bars through strategy + PaperBroker; metrics page | L | Answers "does this strategy make money?" |
 | **7. Live trading gate** | Live orders behind explicit opt-in + risk limits + kill switch | M | Real trading, safely |
@@ -320,7 +333,7 @@ Phases 0–2 are mechanical and low-risk. Phases 3–6 are where the project gai
 
 | # | Pri | Effort | Idea |
 |---|---|---|---|
-| U1 | ◐ | M | **Partly done 2026-11-29** (new pages share `templates/_header.html` + `static/app.css`; older pages still inline.) **One shared layout** (`base.html`): nav bar, theme, footer. Pages currently each carry their own copy-pasted CSS. |
+| U1 | ◐ | M | **Partly done 2026-11-30** (every page extends `base.html`; each page still has its own CSS file, not yet one shared theme.) **One shared layout** (`base.html`): nav bar, theme, footer. Pages currently each carry their own copy-pasted CSS. |
 | U2 | ✅ | S | **Done 2026-11-29:** **Always-visible mode badge**: `PAPER` (blue) / `LIVE` (red) / `STOPPED` (grey) in the header. The single most important thing to know at a glance. |
 | U3 | ◐ | S | **Partly done 2026-11-29** (Confirmation on kill switch and resume; not yet on presets.) **Confirmations for risky actions**: start live, apply preset, kill switch. Show a diff of what changes. |
 | U4 | ✅ | S | **Done 2026-11-29:** **Explain the signal**: "BUY triggers if QQQ < $481.20 (−0.4% from SMA)". Today ratios like `0.9987` mean little to most users. |

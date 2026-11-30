@@ -12,6 +12,19 @@ items to the archive at the bottom.
 
 ## Open
 
+### A14 🟠 Review and merge the restructure PRs as they come in
+- [ ] PR #11 (trading loop / broker / settings move into `tradingbot/`). Behaviour is unchanged and all
+      tests pass. More PRs follow, each small enough to review on its own (see Claude.md §3.3).
+- **Why:** Claude keeps working on the next step meanwhile; merging early keeps the PRs small.
+
+### A15 🟡 CodeQL "clear-text storage" alert on the Robinhood session file
+- [ ] Decide: dismiss this alert as "won't fix" in GitHub → Security → Code scanning, or ask Claude to
+      stop writing `~/.tokens/robinhood.pickle` and keep the session only in memory (the session is
+      already applied to robin_stocks directly; the file is only a fallback).
+- **Why:** robin_stocks reads that file in a fixed plain format, so it can't be encrypted. It is now
+      owner-only (0600). Claude can't read or dismiss code-scanning alerts with its access.
+- **Answer:** →
+
 ### A2 🔴 Delete the SwingTrader repo (after A1)
 - [O] Confirm the merged default branch contains `scripts/generate_token.py` and the cloud version of
       `Trading_Bot_Dashboard.py` (look for `IS_CLOUD`, `/auth-robinhood`, `/login`).
