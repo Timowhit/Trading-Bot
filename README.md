@@ -187,6 +187,9 @@ You can also connect Robinhood from the browser at `/auth-robinhood` (SMS 2FA su
 http://127.0.0.1:5000
 ```
 
+Closing the browser tab doesn't stop the bot: it keeps running (and trading, if started) until you
+press Ctrl+C or close its console window.
+
 The dashboard listens on this computer only. To open it from your phone on the same Wi-Fi, set
 `HOST=0.0.0.0` in `.env`, and set a dashboard password first.
 
@@ -403,7 +406,7 @@ python Trading_Bot_Dashboard.py
 | `/api/paper/reset` | POST | Reset the paper portfolio (bot must be stopped) |
 | `/api/refresh` | GET | Refresh data from Robinhood |
 | `/api/setup/credentials` | POST | Save Robinhood credentials |
-| `/api/shutdown` | POST | Shut down the server (local mode only) |
+| `/api/shutdown` | POST | Shut down the server (local mode only; not called automatically) |
 
 ## ⚖️ Disclaimer
 
