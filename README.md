@@ -101,8 +101,21 @@ The bot analyzes:
 
 ```text
 Trading-Bot/
-├── Trading_Bot_Dashboard.py   # Start here: dashboard + bot loop (local and cloud mode)
-├── tradingbot/                # Core trading logic, testable on its own
+├── Trading_Bot_Dashboard.py   # Start here: builds the pieces and starts the server (local and cloud mode)
+├── tradingbot/                # Core trading logic, testable on its own (no Flask)
+│   ├── web/                   #   the Flask app (like an Express app with routers)
+│   │   ├── __init__.py        #     create_app(): config, CSRF check, registers the blueprints
+│   │   ├── context.py         #     Services: the shared objects routes use (S.runner, S.store...)
+│   │   ├── auth.py            #     /login, /setup-password, @require_auth
+│   │   ├── connect.py         #     Robinhood credentials setup + Connect Robinhood
+│   │   ├── pages.py           #     HTML pages
+│   │   ├── api.py             #     JSON endpoints (/api/..., /healthz)
+│   │   └── pwa.py             #     manifest, service worker, icons
+│   ├── credentials.py         #   .env read/write for Robinhood credentials (local mode)
+│   ├── bot.py                 #   BotRunner: the trading loop thread, start/stop/halt, live state
+│   ├── broker.py              #   RobinhoodBroker: account, prices, holdings, options (orders disabled)
+│   ├── settings.py            #   default settings, bot_settings.json load/save, validation
+│   ├── presets.py             #   the 6 market presets + market-regime detection (SPY/VIXY)
 │   ├── strategy.py            #   SMA mean-reversion signals
 │   ├── engine.py              #   signal + account → order decision (shared with backtests)
 │   ├── risk.py                #   limit prices, stop-loss/take-profit, PDT guard, daily loss limit
@@ -111,10 +124,12 @@ Trading-Bot/
 │   ├── storage.py             #   SQLite: trades, equity snapshots, recent prices
 │   ├── performance.py         #   return, win rate, drawdown, daily P/L
 │   ├── backtest.py            #   replay history: python -m tradingbot.backtest
+│   ├── rh_auth.py             #   background Robinhood login (app approval / SMS code)
+│   ├── rh_session.py          #   saved Robinhood session: restore/verify without 2FA
 │   ├── secret_store.py        #   tokens/password hash in .bot_secrets.json
 │   └── web_security.py        #   login rate limit, cross-site request check
-├── templates/                 # Jinja pages (Journal, Performance); more move here over time
-├── static/                    # Shared CSS for those pages
+├── templates/                 # Jinja pages; every page extends base.html
+├── static/                    # css/ and js/, one file per page (plus shared app.css)
 ├── scripts/
 │   └── generate_token.py      # Optional: ROBINHOOD_TOKEN for hosts without a disk
 ├── tests/                     # pytest suite (python -m pytest)
@@ -137,8 +152,7 @@ Created automatically when the app runs, and never committed:
 | `.bot_secrets.json` | Robinhood session token, dashboard password hash, session key |
 | `bot_data.sqlite3` | Trade journal, equity history, recent prices, paper portfolio |
 
-The remaining pages still live as HTML strings inside `Trading_Bot_Dashboard.py`; moving them into
-`templates/` is the next restructure step. See [Claude.md §3](Claude.md#3-plan).
+The restructure plan and its progress are in [Claude.md §3](Claude.md#3-plan).
 
 ## ☁️ Cloud Deployment (Render)
 

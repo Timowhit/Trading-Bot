@@ -12,6 +12,26 @@ items to the archive at the bottom.
 
 ## Open
 
+### A14 🟠 Review and merge the restructure PRs as they come in
+- [ ] PR #11: the rest of the restructure (bot loop, broker, presets, Robinhood session, Flask
+      Blueprints) plus a bug fix: applying a preset used to clear the kill switch and reset risk
+      settings. All 100 tests pass and every page and route was checked old vs. new.
+- [ ] After merging, run the app locally once (`run_dashboard.bat`) and click through Connect
+      Robinhood with your real account. Claude can't test against real Robinhood.
+- **Why:** Claude can only push to one branch per session, so new work keeps landing on the open
+      PR. Merging it lets the next piece start as a fresh, small PR.
+- **Answer (optional):** what should come next? Claude's suggestion, in order: P6 notifications
+  (trade / halt / daily summary), U1 one shared theme instead of per-page CSS, D4 gunicorn for Render,
+  then T8 daily swing mode (your A6 answer). →
+
+### A15 🟡 CodeQL "clear-text storage" alert on the Robinhood session file
+- [ ] Decide: dismiss this alert as "won't fix" in GitHub → Security → Code scanning, or ask Claude to
+      stop writing `~/.tokens/robinhood.pickle` and keep the session only in memory (the session is
+      already applied to robin_stocks directly; the file is only a fallback).
+- **Why:** robin_stocks reads that file in a fixed plain format, so it can't be encrypted. It is now
+      owner-only (0600). Claude can't read or dismiss code-scanning alerts with its access.
+- **Answer:** →
+
 ### A2 🔴 Delete the SwingTrader repo (after A1)
 - [O] Confirm the merged default branch contains `scripts/generate_token.py` and the cloud version of
       `Trading_Bot_Dashboard.py` (look for `IS_CLOUD`, `/auth-robinhood`, `/login`).

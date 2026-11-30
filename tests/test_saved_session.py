@@ -29,8 +29,8 @@ def test_existing_session_file_logs_in(load_app, monkeypatch):
     m, c, _ = load_app()
     fake_profile_api(m, monkeypatch)
     write_session(m.RH_TOKEN_PATH)
-    m._rh_logged_in = False
-    assert m.try_restore_session()
+    m.RH_SESSION.logged_in = False
+    assert m.RH_SESSION.try_restore()
     assert rh_helper.SESSION.headers['Authorization'] == 'Bearer good-token'
 
 
@@ -41,17 +41,17 @@ def test_token_from_env_logs_in_when_no_file(load_app, monkeypatch):
     write_session(tmp)
     with open(tmp, 'rb') as f:
         monkeypatch.setenv('ROBINHOOD_TOKEN', base64.b64encode(f.read()).decode())
-    m._rh_logged_in = False
+    m.RH_SESSION.logged_in = False
     assert not os.path.exists(m.RH_TOKEN_PATH)
-    assert m.try_restore_session()
+    assert m.RH_SESSION.try_restore()
 
 
 def test_expired_session_is_rejected_and_state_cleared(load_app, monkeypatch):
     m, c, _ = load_app()
     fake_profile_api(m, monkeypatch, valid_token='something-else')
     write_session(m.RH_TOKEN_PATH, token='expired')
-    m._rh_logged_in = False
-    assert not m.try_restore_session()
+    m.RH_SESSION.logged_in = False
+    assert not m.RH_SESSION.try_restore()
     assert rh_helper.SESSION.headers.get('Authorization') is None
 
 
@@ -63,8 +63,8 @@ def test_newer_session_file_not_overwritten_by_env_token(load_app, monkeypatch):
     write_session(old, token='old-token')
     with open(old, 'rb') as f:
         monkeypatch.setenv('ROBINHOOD_TOKEN', base64.b64encode(f.read()).decode())
-    m._rh_logged_in = False
-    assert m.try_restore_session()
+    m.RH_SESSION.logged_in = False
+    assert m.RH_SESSION.try_restore()
     with open(m.RH_TOKEN_PATH, 'rb') as f:
         assert pickle.load(f)['access_token'] == 'new-token'
 
@@ -81,6 +81,18 @@ def test_real_login_guard_passes_after_restore(load_app, monkeypatch):
     monkeypatch.setattr(profiles, 'request_get', fake_request_get)
     write_session(m.RH_TOKEN_PATH)
     rh_helper.set_login_state(False)
-    m._rh_logged_in = False
-    assert m.try_restore_session()
+    m.RH_SESSION.logged_in = False
+    assert m.RH_SESSION.try_restore()
     assert seen['auth'] == 'Bearer good-token'
+
+
+def test_restored_session_file_is_owner_only(load_app, monkeypatch):
+    m, c, _ = load_app()
+    tmp = m.RH_TOKEN_PATH + '.src'
+    write_session(tmp)
+    with open(tmp, 'rb') as f:
+        monkeypatch.setenv('ROBINHOOD_TOKEN', base64.b64encode(f.read()).decode())
+    write_session(m.RH_TOKEN_PATH, token='stale')
+    os.chmod(m.RH_TOKEN_PATH, 0o644)
+    assert m.RH_SESSION.restore_token()
+    assert os.stat(m.RH_TOKEN_PATH).st_mode & 0o777 == 0o600

@@ -1,0 +1,317 @@
+"""JSON endpoints the pages call: bot control, settings, strategy, journal, performance."""
+
+import datetime as dt
+import os
+import threading
+import time
+
+from flask import Blueprint, Response, jsonify, request
+
+from ..market_clock import MarketClock
+from ..performance import summarize
+from ..presets import MARKET_PRESETS, preset_changes
+from ..secret_store import SECRET_KEYS
+from ..settings import PROTECTED_SETTINGS, make_market_clock, stocks_from, validate_risk_settings
+from .auth import require_auth
+from .context import S
+
+bp = Blueprint('api', __name__)
+
+
+@bp.route('/api/market-condition')
+@require_auth
+def get_market_condition():
+    """
+    API endpoint to detect and return current market condition.
+    
+    URL: http://127.0.0.1:5000/api/market-condition
+    Analyzes SPY performance and volatility to determine market state.
+    """
+    condition = S.regime.detect()
+    return jsonify(condition)
+
+
+@bp.route('/api/apply-strategy', methods=['POST'])
+@require_auth
+def apply_strategy_api():
+    """
+    API endpoint to apply a trading strategy preset.
+    
+    URL: http://127.0.0.1:5000/api/apply-strategy (POST only)
+    Accepts strategy name and applies the corresponding preset settings.
+    """
+    try:
+        data = request.json
+        strategy = data.get('strategy', 'stagnant')
+        
+        if strategy == 'saved':
+            # Keep existing settings, just mark that user chose saved
+            settings = S.settings.load()
+            settings['strategy_source'] = 'saved'
+            settings['strategy_applied_at'] = dt.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+            S.settings.save(settings)
+            return jsonify({'success': True, 'message': 'Saved strategy applied'})
+        
+        elif strategy in MARKET_PRESETS:
+            # Merge, so risk limits, a kill-switch halt and PDT history survive a preset change
+            changes = preset_changes(strategy)
+            S.settings.update(**changes)
+            return jsonify({'success': True, 'message': f'{strategy} preset applied', 'settings': changes})
+        
+        else:
+            return jsonify({'success': False, 'message': 'Unknown strategy'})
+    
+    except Exception as e:
+        print(f"❌ Applying strategy failed: {e}")
+        return jsonify({'success': False, 'message': 'Could not apply the strategy. See the server log for details.'})
+
+
+@bp.route('/api/presets')
+def get_presets():
+    """
+    API endpoint to get all available market presets.
+    
+    URL: http://127.0.0.1:5000/api/presets
+    Returns all preset configurations for display in UI.
+    """
+    return jsonify(MARKET_PRESETS)
+
+
+@bp.route('/api/status')
+@require_auth
+def get_status():
+    """Everything the dashboard shows: bot state, paper portfolio, market clock, risk settings."""
+    settings = S.settings.load()
+    data = S.runner.snapshot()
+    data['mode'] = S.trading_mode
+    data['paper'] = paper_summary_now()
+    data['market'] = make_market_clock(settings).status()
+    data['halted'] = settings.get('trading_halted')
+    data['risk'] = {k: settings.get(k) for k in
+                    ('stop_loss_pct', 'take_profit_pct', 'max_daily_loss_pct', 'limit_offset_pct', 'pdt_guard')}
+    return jsonify(data)
+
+
+@bp.route('/api/settings', methods=['GET', 'POST'])
+@require_auth
+def handle_settings():
+    """GET: current settings (no secrets). POST: merge and save settings from a JSON object."""
+    if request.method == 'GET':
+        settings = S.settings.load()
+        for key in SECRET_KEYS + PROTECTED_SETTINGS:
+            settings.pop(key, None)
+        return jsonify(settings)
+    incoming = request.json
+    if not isinstance(incoming, dict):
+        return jsonify({'success': False, 'message': 'Expected a JSON object'}), 400
+    # Merge into existing settings; secrets and bot-managed state can't be set from the browser
+    settings = S.settings.load()
+    for key, value in incoming.items():
+        if key not in SECRET_KEYS and key not in PROTECTED_SETTINGS:
+            settings[key] = value
+    error = validate_risk_settings(settings)
+    if error:
+        return jsonify({'success': False, 'message': error}), 400
+    S.settings.save(settings)
+    return jsonify({'success': True})
+
+
+@bp.route('/api/bot/start', methods=['POST'])
+@require_auth
+def start_bot():
+    """Start the trading bot in a background thread if it isn't running."""
+    started, message = S.runner.start()
+    return jsonify({'success': started, 'message': message})
+
+
+@bp.route('/api/bot/halt', methods=['POST'])
+@require_auth
+def halt_bot():
+    """Kill switch endpoint. Note: open Robinhood orders are not cancelled (live trading is off)."""
+    S.runner.halt('Kill switch pressed on the dashboard')
+    return jsonify({'success': True, 'message': 'Trading halted'})
+
+
+@bp.route('/api/bot/resume', methods=['POST'])
+@require_auth
+def resume_bot():
+    """Clear a halt so the bot can be started again."""
+    S.runner.resume()
+    return jsonify({'success': True, 'message': 'Halt cleared. You can start the bot again.'})
+
+
+def paper_summary_now():
+    """
+    Paper portfolio valued at live prices while the bot runs; otherwise at the last
+    saved price for each position (so a stopped bot still shows a sensible value).
+    """
+    with S.paper_lock:
+        if not S.paper.initialized:
+            return {'initialized': False}
+        symbols = list(S.paper.positions)
+    prices = dict(S.runner.snapshot().get('prices') or {})
+    missing = [s for s in symbols if not prices.get(s)]
+    if missing:
+        prices.update(S.store.last_prices(missing))
+    with S.paper_lock:
+        return S.paper.summary(prices)
+
+
+def _journal_filters():
+    try:
+        limit = max(1, min(int(request.args.get('limit', 500)), 5000))
+    except ValueError:
+        limit = 500
+    side = (request.args.get('side') or '').upper()
+    return {
+        'limit': limit,
+        'symbol': (request.args.get('symbol') or '').strip().upper() or None,
+        'side': side if side in ('BUY', 'SELL') else None,
+    }
+
+
+@bp.route('/api/journal')
+@require_auth
+def api_journal():
+    return jsonify({'trades': S.store.trades(**_journal_filters())})
+
+
+def _csv_cell(value):
+    """Neutralize spreadsheet formulas (=, +, -, @) in exported text."""
+    text = '' if value is None else str(value)
+    if text and text[0] in '=+-@' and not text.replace('.', '', 1).lstrip('-').isdigit():
+        return "'" + text
+    return text
+
+
+@bp.route('/api/journal.csv')
+@require_auth
+def api_journal_csv():
+    import csv
+    import io
+    out = io.StringIO()
+    writer = csv.writer(out)
+    columns = ['ts', 'symbol', 'side', 'shares', 'price', 'pnl', 'avg_cost', 'reason', 'mode']
+    writer.writerow(columns)
+    for trade in reversed(S.store.trades(**{**_journal_filters(), 'limit': 100_000})):
+        writer.writerow([_csv_cell(trade.get(c)) for c in columns])
+    return Response(out.getvalue(), mimetype='text/csv',
+                    headers={'Content-Disposition': 'attachment; filename=trade_journal.csv'})
+
+
+@bp.route('/api/performance')
+@require_auth
+def api_performance():
+    try:
+        days = int(request.args.get('days', 0))
+    except ValueError:
+        days = 0
+    since = MarketClock.now() - dt.timedelta(days=days) if days > 0 else None
+    curve = S.store.equity_curve(S.trading_mode, since=since)
+    trades = S.store.trades(limit=100_000, mode=S.trading_mode, since=since)
+    with S.paper_lock:
+        starting = S.paper.starting_cash if (S.paper.initialized and not since) else None
+    paper = paper_summary_now()
+    stats = summarize(trades, curve, starting_cash=starting)
+    # Keep the chart light: at most ~600 points
+    step = max(1, len(curve) // 600)
+    points = curve[::step]
+    if curve and points[-1] is not curve[-1]:
+        points.append(curve[-1])
+    return jsonify({'mode': S.trading_mode, 'stats': stats, 'paper': paper,
+                    'equity_curve': [{'ts': r['ts'], 'equity': r['equity']} for r in points]})
+
+
+@bp.route('/api/paper/reset', methods=['POST'])
+@require_auth
+def api_paper_reset():
+    """Start the paper portfolio over: clears paper trades and equity history."""
+    if S.runner.running:
+        return jsonify({'success': False, 'message': 'Stop the bot before resetting the paper portfolio'}), 409
+    data = request.json or {}
+    try:
+        starting = float(data.get('starting_cash') or S.settings.load().get('paper_starting_cash') or 10_000)
+    except (TypeError, ValueError):
+        return jsonify({'success': False, 'message': 'starting_cash must be a number'}), 400
+    if not 100 <= starting <= 100_000_000:
+        return jsonify({'success': False, 'message': 'starting_cash must be between 100 and 100,000,000'}), 400
+    with S.paper_lock:
+        S.paper.reset(starting, MarketClock.now())
+    S.runner.clear_paper_view()
+    return jsonify({'success': True, 'message': f'Paper portfolio reset to ${starting:,.2f}'})
+
+
+@bp.route('/healthz')
+def healthz():
+    """Health check for hosting platforms and uptime monitors. No auth, no account data."""
+    return jsonify({'status': 'ok', 'bot_running': S.runner.running})
+
+
+@bp.route('/api/bot/stop', methods=['POST'])
+@require_auth
+def stop_bot():
+    """Signal the bot to stop gracefully after its current step."""
+    sent, message = S.runner.stop()
+    return jsonify({'success': sent, 'message': message})
+
+
+@bp.route('/api/shutdown', methods=['POST'])
+@require_auth
+def shutdown_server():
+    """
+    Shut down the whole local server (stops the bot first).
+    Disabled in the cloud, where the host manages the process.
+    """
+    if S.is_cloud:
+        return jsonify({'success': False, 'message': 'Shutdown is disabled in cloud mode'}), 403
+    S.runner.stop_event.set()
+
+    def shutdown():
+        time.sleep(0.5)  # Brief delay to allow response to be sent
+        os._exit(0)      # Force exit the entire program
+
+    threading.Thread(target=shutdown, daemon=True).start()
+    return jsonify({'success': True, 'message': 'Server shutting down'})
+
+
+@bp.route('/api/refresh')
+@require_auth
+def refresh_data():
+    """
+    Fetch the real account's cash, holdings, prices and options from Robinhood
+    into the dashboard state. Works whether or not the bot is running.
+    """
+    try:
+        if not (os.getenv('ROBINHOOD_USERNAME') and os.getenv('ROBINHOOD_PASSWORD')):
+            return jsonify({
+                'success': False,
+                'error': 'Missing ROBINHOOD_USERNAME or ROBINHOOD_PASSWORD environment variables'
+            }), 400
+        if not S.rh_session.ensure_logged_in():
+            return jsonify({
+                'success': False,
+                'error': 'Not logged into Robinhood. Click "Connect Robinhood" to authenticate.',
+                'needs_auth': True
+            }), 401
+
+        print("Fetching account profile...")
+        try:
+            account = S.broker.account()
+        except RuntimeError:
+            return jsonify({'success': False, 'error': 'Failed to fetch account profile'}), 500
+
+        configured_stocks = stocks_from(S.settings.load())
+        holdings, holdings_info = S.broker.holdings_detail(configured_stocks)
+        prices = S.broker.latest_prices(list(holdings))
+        options_data = S.broker.options_positions()
+
+        S.runner.update(holdings=holdings, prices=prices, cash=account['cash'], equity=account['equity'],
+                      options=options_data)
+        S.runner.set(holdings_info=holdings_info, configured_stocks=configured_stocks)
+        return jsonify({'success': True, 'message': f'Found {len(options_data)} options'})
+
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        print(f"❌ Refresh failed: {e}")
+        return jsonify({'error': 'Could not refresh account data. See the server log for details.'}), 500

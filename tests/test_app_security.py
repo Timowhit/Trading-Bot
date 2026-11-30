@@ -43,7 +43,7 @@ def load_app(tmp_path, monkeypatch):
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         module.app.config['TESTING'] = True
-        module.ENV_FILE_PATH = str(tmp_path / '.env')
+        module.SERVICES.env_file_path = str(tmp_path / '.env')
         return module, module.app.test_client(), settings_file
     return _load
 
