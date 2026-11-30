@@ -101,8 +101,17 @@ The bot analyzes:
 
 ```text
 Trading-Bot/
-├── Trading_Bot_Dashboard.py   # Start here: Flask app, routes, Robinhood login (local and cloud mode)
+├── Trading_Bot_Dashboard.py   # Start here: builds the pieces and starts the server (local and cloud mode)
 ├── tradingbot/                # Core trading logic, testable on its own (no Flask)
+│   ├── web/                   #   the Flask app (like an Express app with routers)
+│   │   ├── __init__.py        #     create_app(): config, CSRF check, registers the blueprints
+│   │   ├── context.py         #     Services: the shared objects routes use (S.runner, S.store...)
+│   │   ├── auth.py            #     /login, /setup-password, @require_auth
+│   │   ├── connect.py         #     Robinhood credentials setup + Connect Robinhood
+│   │   ├── pages.py           #     HTML pages
+│   │   ├── api.py             #     JSON endpoints (/api/..., /healthz)
+│   │   └── pwa.py             #     manifest, service worker, icons
+│   ├── credentials.py         #   .env read/write for Robinhood credentials (local mode)
 │   ├── bot.py                 #   BotRunner: the trading loop thread, start/stop/halt, live state
 │   ├── broker.py              #   RobinhoodBroker: account, prices, holdings, options (orders disabled)
 │   ├── settings.py            #   default settings, bot_settings.json load/save, validation

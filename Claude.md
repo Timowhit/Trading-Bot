@@ -31,7 +31,7 @@ _Last updated: 2026-11-30 (restructure: templates, bot runner, broker seam)_
 | Live trading | ❌ Off on purpose. PAPER mode now trades a simulated portfolio (cash + positions in SQLite) so results are meaningful. |
 | Strategy proven? | ❌ Not yet. A backtester now exists (`python -m tradingbot.backtest`); run it on real history before going live. |
 | Tests | ✅ 92 pytest tests, including one end-to-end run of the bot loop against a fake Robinhood; CI on every PR. |
-| Code shape | Pages are templates + static CSS/JS; the trading loop, settings and Robinhood reads are in `tradingbot/`. `Trading_Bot_Dashboard.py` is down from 6,060 to ~1,800 lines (routes, login, presets). |
+| Code shape | ✅ Restructured. Pages are templates + static CSS/JS, routes are Flask Blueprints in `tradingbot/web/`, trading logic is in `tradingbot/`. `Trading_Bot_Dashboard.py` is a ~250-line entry point (was 6,060). |
 | Biggest risks | Unproven strategy; Robinhood API is unofficial and can change. All P0 safety items in §4.1 are done. |
 
 ---
@@ -55,6 +55,10 @@ partials, `before_request`/decorators = middleware.
   settings file, which reset risk limits to defaults and *cleared a kill-switch halt*. It now merges.
 - `tradingbot/rh_session.py`: `RobinhoodSession` (save/restore token, verify, never triggers 2FA).
   Removed dead code (`login_robinhood_with_persistence`, `_load_settings_simple`, the `Config` class).
+- **Blueprints + `create_app()`** (`tradingbot/web/`): routes split into `auth`, `connect`, `pages`,
+  `api`, `pwa`; shared objects passed in a `Services` container (`S.runner`, `S.store`, ...).
+  `Trading_Bot_Dashboard.py` is now a ~250-line entry point (was 6,060). Checked: same 40 routes,
+  every GET route returns the same status and body, all 9 pages pixel-identical, cloud start works.
 
 ### 2026-11-29 (evening, later): saved session never used; server quit on navigation
 Found from the owner's local run log:
@@ -262,7 +266,7 @@ only.
 | Phase | Work | Effort | Result |
 |---|---|---|---|
 | **0. Safety fixes** ✅ | P0 items in §4.1 inside the current file | M | Safe to leave running in the cloud |
-| **1. Skeleton + config** | Create `tradingbot/`, `create_app()`, move config/settings loading, `data/` folder, `.env.example` | M | New entry point `run.py`; old file becomes a shim |
+| **1. Skeleton + config** ✅ (`tradingbot/web/create_app()`, `tradingbot/settings.py`; kept the entry-point name so Render/.bat don't change) | Create `tradingbot/`, `create_app()`, move config/settings loading, `data/` folder, `.env.example` | M | New entry point `run.py`; old file becomes a shim |
 | **2. Templates out** ✅ (PR #10) | Move every `*_HTML` string to `templates/`, shared `base.html`, CSS/JS to `static/`; fold in the 3 Jan preview pages | M | Same pages, ~50% less Python |
 | **3. Broker seam** ◐ (`tradingbot/broker.py` reads, `rh_session.py` login state; no second broker yet) | `Broker` interface; move all `rh.*` calls into `broker/robinhood.py`; add `PaperBroker` | L | Paper trading mode that actually simulates fills |
 | **4. Strategy + engine** ✅ (strategy, clock, risk, engine, loop, presets, regime detection) | Split strategy, presets, regime detection, loop, market clock, risk | L | Unit tests for the trading brain |
