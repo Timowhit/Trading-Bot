@@ -33,10 +33,9 @@ REQUIRED EXTERNAL FILES:
 
 BUILT-IN CONFIGURATION (no external file needed):
 -------------------------------------------------
-3. Config class (built into this file)
-   - Located in the DEFAULT CONFIGURATION section below
+3. tradingbot/settings.py (default_settings)
    - Contains default stocks, trading parameters, market hours, etc.
-   - Edit the Config class directly to change defaults
+   - Edit default_settings() to change defaults
    - Or use the web Settings page to override without editing code
    
    Default stocks: QQQ, SPY, VOO, V, HOOD
@@ -83,15 +82,16 @@ from werkzeug.middleware.proxy_fix import ProxyFix  # Correct client IP/scheme b
 
 # Core trading logic lives in the tradingbot/ package (testable without Flask)
 from tradingbot.market_clock import MarketClock
-from tradingbot.strategy import TradingStrategy
-from tradingbot.engine import decide
-from tradingbot.risk import PDTGuard, DailyLossGuard
 from tradingbot.secret_store import SecretStore, SECRET_KEYS
 from tradingbot.web_security import LoginRateLimiter, same_origin
 from tradingbot.storage import Store
-from tradingbot.paper import PaperPortfolio, InsufficientFunds
+from tradingbot.paper import PaperPortfolio
 from tradingbot.performance import summarize
 from tradingbot.rh_auth import RobinhoodLogin
+from tradingbot.settings import (SettingsFile, PROTECTED_SETTINGS, make_market_clock, stocks_from,
+                                 validate_risk_settings)
+from tradingbot.broker import RobinhoodBroker
+from tradingbot.bot import BotRunner
 
 # Load environment variables from .env file
 # This reads ROBINHOOD_USERNAME and ROBINHOOD_PASSWORD from .env
@@ -230,9 +230,11 @@ def restore_rh_token_from_settings():
             token_dir = os.path.dirname(RH_TOKEN_PATH)
             os.makedirs(token_dir, exist_ok=True)
             
-            # Write token file
-            with open(RH_TOKEN_PATH, 'wb') as f:
+            # Write robin_stocks' session file, readable by this user only
+            fd = os.open(RH_TOKEN_PATH, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, 'wb') as f:
                 f.write(token_data)
+            os.chmod(RH_TOKEN_PATH, 0o600)   # tighten a file that already existed
             
             print(f"✅ Robinhood session token restored from {source}")
             return True
@@ -907,7 +909,7 @@ def detect_market_condition(use_cache=True):
             'weekly_change': 0,
             'vix_level': 20,
             'spy_price': 0,
-            'error': str(e),
+            'error': 'Could not detect market conditions. See the server log for details.',
             'detected_at': dt.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
         }
 
@@ -942,619 +944,42 @@ def apply_preset(preset_name):
     return settings
 
 
-# ============================================================================
-# DEFAULT CONFIGURATION - Built-in settings (replaces external config.py)
-# ============================================================================
-# These defaults are used if no bot_settings.json exists
-# Users can override these via the Settings page in the web interface
-
-class Config:
-    """
-    Default configuration for the trading bot.
-    
-    All settings can be overridden via the web interface's Settings page,
-    which saves to bot_settings.json.
-    """
-    
-    # ========================================================================
-    # STOCKS TO TRADE
-    # ========================================================================
-    # Add or remove stock tickers you want to trade
-    # These are just examples - customize via Settings page or edit here
-    STOCKS = [
-        "QQQ",   # Invesco QQQ Trust (Nasdaq-100 ETF)
-        "SPY",   # SPDR S&P 500 ETF Trust
-        "VOO",   # Vanguard S&P 500 ETF
-        "V",     # Visa Inc.
-        "HOOD",  # Robinhood Markets Inc.
-    ]
-    
-    # ========================================================================
-    # TRADING PARAMETERS
-    # ========================================================================
-    
-    # Buffer for buy/sell decisions (0.02 = 2%)
-    # Lower = more sensitive (more trades)
-    # Higher = less sensitive (fewer trades)
-    # Example: 0.02 means buy when price is 2% below SMA, sell when 2% above
-    TRADING_BUFFER = 0.02
-    
-    # SMA window size (number of price points to average)
-    # Default: 12 periods
-    # With 30-second intervals: 12 * 30s = 6 minutes of price history
-    # With 5-minute intervals: 12 * 5min = 1 hour of price history
-    SMA_WINDOW = 12
-    
-    # Maximum percentage of cash to invest in a single stock
-    # 0.25 = 25% of available cash per stock
-    # Lower = more diversified, Higher = more concentrated
-    MAX_CASH_PER_STOCK = 0.25
-    
-    # Minimum shares to buy (prevents buying too few shares)
-    # Skip buy signal if we can't afford at least this many shares
-    MIN_SHARES_TO_BUY = 1
-    
-    # ========================================================================
-    # MARKET HOURS (Eastern Time)
-    # ========================================================================
-    # Regular market hours: 9:30 AM - 4:00 PM ET
-    # Bot will only trade during these hours
-    MARKET_OPEN_HOUR = 9
-    MARKET_OPEN_MINUTE = 30
-    MARKET_CLOSE_HOUR = 15      # 3 PM (bot stops before 4 PM close)
-    MARKET_CLOSE_MINUTE = 59    # 3:59 PM
-    
-    # How often to check prices (in seconds)
-    # 30 seconds is a good balance between responsiveness and API limits
-    # Lower = more responsive but more API calls
-    # Higher = fewer API calls but slower reaction
-    CHECK_INTERVAL = 30
-    
-    # ========================================================================
-    # DISPLAY SETTINGS
-    # ========================================================================
-    
-    # Save trading graphs (True/False)
-    # If True, creates price/trade visualizations
-    SAVE_GRAPHS = True
-    
-    # Show detailed logging in console (True/False)
-    # If True, prints extra debug information
-    VERBOSE_LOGGING = True
-
-
-# Create a global config instance for easy access
-config = Config()
 
 
 # ============================================================================
-# BOT STATE - Global dictionary storing all current bot/portfolio information
+# SETTINGS AND THE TRADING BOT
+# Defaults and validation live in tradingbot/settings.py, the loop in tradingbot/bot.py,
+# Robinhood reads in tradingbot/broker.py
 # ============================================================================
 
-# This dictionary is shared between the web dashboard and the trading bot
-# It gets updated in real-time and the dashboard reads from it
-bot_state = {
-    'running': False,          # Whether the trading bot is currently active
-    'last_update': None,       # Timestamp of last data refresh
-    'holdings': {},            # Simple dict of {stock: quantity}
-    'holdings_info': {},       # Detailed holdings info (avg price, equity, P/L, etc.)
-    'options': [],             # List of options positions
-    'prices': {},              # Current prices for each stock {stock: price}
-    'signals': {},             # Trading signals for each stock {stock: 'BUY'/'SELL'/'HOLD'/'WAIT'}
-    'sma_values': {},          # Simple Moving Average values {stock: sma}
-    'ratios': {},              # Price-to-SMA ratios {stock: ratio}
-    'cash': 0,                 # Available cash in account
-    'equity': 0,               # Total portfolio equity
-    'trade_log': [],           # List of recent trades (for display in dashboard)
-    'configured_stocks': [],   # List of stocks user has configured to monitor
-    'strategy_shown_this_session': False,  # Track if strategy selection was shown
-    'active_preset': None      # Currently active market preset
-}
+SETTINGS = SettingsFile(SETTINGS_FILE)
 
-# Thread lock to prevent race conditions when multiple threads access bot_state
-# This ensures data integrity when the bot thread and web thread access the same data
-state_lock = threading.Lock()
-
-# Thread reference for the trading bot (so we can check if it's running)
-bot_thread = None
-
-# Event flag to signal the bot to stop gracefully
-# When set, the bot will finish its current iteration and exit
-stop_bot_event = threading.Event()
-
-
-# ============================================================================
-# SETTINGS MANAGEMENT - Functions for loading and saving user configuration
-# ============================================================================
 
 def load_settings():
-    """
-    Load bot settings from file or use defaults.
-    
-    Settings priority:
-    1. bot_settings.json (if exists) - User's saved settings from web interface
-    2. Built-in Config class defaults - Hard-coded in this file
-    
-    Returns:
-        dict: Settings dictionary with all configuration values
-    """
-    # Default settings from the built-in Config class
-    default_settings = {
-        'stocks': Config.STOCKS.copy(),                    # List of stock symbols to monitor
-        'trading_buffer': Config.TRADING_BUFFER,           # Deviation from SMA to trigger trade
-        'sma_window': Config.SMA_WINDOW,                   # Number of data points for SMA
-        'max_cash_per_stock': Config.MAX_CASH_PER_STOCK,   # Max % of cash per single trade
-        'min_shares_to_buy': Config.MIN_SHARES_TO_BUY,     # Min shares to make a buy worthwhile
-        'check_interval': Config.CHECK_INTERVAL,           # Seconds between price checks
-        'auto_refresh': True,                              # Auto-refresh dashboard
-        'refresh_interval': 30,                            # Dashboard refresh interval (seconds)
-        'market_open_hour': Config.MARKET_OPEN_HOUR,       # Market opens at 9:30 AM
-        'market_open_minute': Config.MARKET_OPEN_MINUTE,
-        'market_close_hour': Config.MARKET_CLOSE_HOUR,     # Market closes at 4:00 PM
-        'market_close_minute': Config.MARKET_CLOSE_MINUTE,
-        'save_graphs': Config.SAVE_GRAPHS,                 # Save trading graphs
-        'verbose_logging': Config.VERBOSE_LOGGING,         # Show detailed logging
-        # Risk management
-        'limit_offset_pct': 0.001,     # Limit orders 0.1% through the market (min 1 cent)
-        'stop_loss_pct': 0.05,         # Sell if a position falls 5% below its avg cost (0 = off)
-        'take_profit_pct': 0.0,        # Sell if a position rises this much above avg cost (0 = off)
-        'max_daily_loss_pct': 0.05,    # Halt trading if equity drops 5% in a day (0 = off)
-        'pdt_guard': True,             # Block the 4th day trade in 5 days on accounts under $25k
-        'extra_market_holidays': [],   # Extra 'YYYY-MM-DD' dates the market is closed
-        'paper_starting_cash': None,   # Paper portfolio start (None = your real cash at first run)
-    }
-    
-    # Try to load saved settings from JSON file (overrides defaults)
-    try:
-        with open(SETTINGS_FILE, 'r') as f:
-            saved = json.load(f)
-            # Merge saved settings with defaults (saved values override defaults)
-            default_settings.update(saved)
-    except FileNotFoundError:
-        # No saved settings file - use the built-in defaults
-        # Settings will be saved when user clicks "Save" on Settings page
-        pass
-    
-    return default_settings
+    """Settings from bot_settings.json merged over the built-in defaults."""
+    return SETTINGS.load()
 
 
 def save_settings(settings):
-    """
-    Save settings to JSON file.
-    
-    This is called when user clicks "Save" on the settings page.
-    Settings persist across restarts.
-    
-    Args:
-        settings (dict): Settings dictionary to save
-    """
-    with open(SETTINGS_FILE, 'w') as f:
-        json.dump(settings, f, indent=2)  # indent=2 makes file human-readable
+    SETTINGS.save(settings)
 
 
 def get_configured_stocks():
-    """
-    Get the list of stocks the user wants to monitor.
-    
-    Returns:
-        list: List of stock symbols (e.g., ['AAPL', 'MSFT', 'GOOGL'])
-    """
-    settings = load_settings()
-    if settings['stocks']:
-        return settings['stocks']
-    # Fallback to built-in Config defaults if no stocks configured
-    return Config.STOCKS.copy()
+    """Symbols the user monitors (the defaults if none are configured)."""
+    return stocks_from(load_settings())
 
 
-# ============================================================================
-# STATE MANAGEMENT - Functions for updating the global bot_state
-# ============================================================================
-
-def update_bot_state(holdings=None, prices=None, signals=None, 
-                     sma_values=None, ratios=None, cash=None, equity=None, options=None):
-    """
-    Update the global bot_state with new data.
-    
-    Uses a thread lock to prevent race conditions when both the trading bot
-    and web dashboard try to access the state simultaneously.
-    
-    All parameters are optional - only provided values are updated.
-    
-    Args:
-        holdings: Dict of {stock: quantity}
-        prices: Dict of {stock: current_price}
-        signals: Dict of {stock: 'BUY'/'SELL'/'HOLD'/'WAIT'}
-        sma_values: Dict of {stock: sma_value}
-        ratios: Dict of {stock: price_to_sma_ratio}
-        cash: Available cash amount
-        equity: Total portfolio value
-        options: List of options positions
-    """
-    with state_lock:  # Acquire lock before modifying shared state
-        if holdings is not None:
-            bot_state['holdings'] = holdings
-        if prices is not None:
-            bot_state['prices'] = prices
-        if signals is not None:
-            bot_state['signals'] = signals
-        if sma_values is not None:
-            bot_state['sma_values'] = sma_values
-        if ratios is not None:
-            bot_state['ratios'] = ratios
-        if cash is not None:
-            bot_state['cash'] = cash
-        if equity is not None:
-            bot_state['equity'] = equity
-        if options is not None:
-            bot_state['options'] = options
-        # Always update the timestamp when state changes
-        bot_state['last_update'] = dt.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+def _bot_login_check():
+    """None when the bot can trade, else why not (shown on the dashboard)."""
+    if not (os.getenv('ROBINHOOD_USERNAME') and os.getenv('ROBINHOOD_PASSWORD')):
+        return 'Missing credentials'
+    if not ensure_logged_in():   # never triggers 2FA here
+        return 'Not authenticated - go to /auth-robinhood to connect'
+    return None
 
 
-def add_trade_log(stock, action, shares, price):
-    """
-    Add a trade entry to the trade log.
-    
-    The trade log is displayed in the dashboard to show recent trading activity.
-    Keeps only the 50 most recent trades to prevent memory bloat.
-    
-    Args:
-        stock: Stock symbol (e.g., 'AAPL')
-        action: 'BUY' or 'SELL'
-        shares: Number of shares traded
-        price: Price per share
-    """
-    with state_lock:
-        # Insert new trade at the beginning of the list (most recent first)
-        bot_state['trade_log'].insert(0, {
-            'time': dt.datetime.now().strftime('%H:%M:%S'),
-            'stock': stock,
-            'action': action,
-            'shares': shares,
-            'price': price
-        })
-        # Keep only the 50 most recent trades
-        bot_state['trade_log'] = bot_state['trade_log'][:50]
-
-
-# ============================================================================
-# TRADING STRATEGY - Simple Moving Average (SMA) based strategy
-# ============================================================================
-
-# TradingStrategy now lives in tradingbot/strategy.py (imported at the top of this file)
-
-
-# ============================================================================
-# TRADING BOT LOOP - Main bot logic that runs in a background thread
-# ============================================================================
-
-def make_market_clock(settings):
-    """Market clock in Eastern time, using the bot's configured trading window."""
-    try:
-        open_time = dt.time(int(settings.get('market_open_hour', 9)), int(settings.get('market_open_minute', 30)))
-        close_time = dt.time(int(settings.get('market_close_hour', 16)), int(settings.get('market_close_minute', 0)))
-    except (TypeError, ValueError):
-        open_time, close_time = dt.time(9, 30), dt.time(16, 0)
-    return MarketClock(open_time, close_time, settings.get('extra_market_holidays') or [])
-
-
-def _save_pdt_state(guard):
-    settings = load_settings()
-    settings['pdt_state'] = guard.to_state()
-    save_settings(settings)
-
-
-def run_trading_bot():
-    """
-    Main trading bot loop - runs in a background thread.
-    
-    This function:
-    1. Checks the Robinhood login
-    2. Loads settings and risk rules
-    3. Enters main loop:
-       a. Check if the market is open (Eastern time, weekends, NYSE holidays)
-       b. Get current prices and holdings
-       c. Check the daily loss limit (halts trading if hit)
-       d. Get a signal per stock and turn it into an order decision
-          (stop-loss, take-profit, PDT guard, re-entry cooldown)
-       e. Log the trade (live order calls are disabled - paper mode)
-       f. Update dashboard state and wait for the next check
-    4. Continues until stop_bot_event is set
-    """
-    print("=" * 60)
-    print("TRADING BOT STARTED")
-    print("=" * 60)
-    
-    try:
-        # ----------------------------------------------------------------
-        # STEP 1: Check Robinhood login
-        # ----------------------------------------------------------------
-        username = os.getenv('ROBINHOOD_USERNAME')
-        password = os.getenv('ROBINHOOD_PASSWORD')
-        
-        if not username or not password:
-            print("ERROR: Missing credentials in .env file")
-            print("Required: ROBINHOOD_USERNAME and ROBINHOOD_PASSWORD")
-            with state_lock:
-                bot_state['running'] = False
-                bot_state['error'] = 'Missing credentials'
-            return
-        
-        # Check if logged in (don't trigger 2FA here)
-        if not ensure_logged_in():
-            print("ERROR: Not logged into Robinhood")
-            print("Please authenticate via /auth-robinhood first")
-            with state_lock:
-                bot_state['running'] = False
-                bot_state['error'] = 'Not authenticated - go to /auth-robinhood to connect'
-            return
-        
-        print("✓ Login verified!")
-        with state_lock:
-            bot_state['error'] = None
-        
-        # ----------------------------------------------------------------
-        # STEP 2: Load settings and risk rules
-        # ----------------------------------------------------------------
-        settings = load_settings()
-        stocks = settings['stocks'] if settings['stocks'] else Config.STOCKS.copy()
-        
-        trading_buffer = settings.get('trading_buffer', 0.002)
-        sma_window = settings.get('sma_window', 12)
-        check_interval = int(settings.get('check_interval', 30))
-        
-        clock = make_market_clock(settings)
-        pdt_guard = PDTGuard(clock, settings.get('pdt_state'), enabled=settings.get('pdt_guard', True))
-        loss_guard = DailyLossGuard(settings.get('max_daily_loss_pct', 0.0))
-        stopped_out = {}   # symbol -> date of its last stop-loss (no re-entry that day)
-        
-        print(f"Monitoring stocks: {', '.join(stocks)}")
-        print(f"Trading buffer: {trading_buffer} | SMA window: {sma_window}")
-        print(f"Stop-loss: {settings.get('stop_loss_pct')} | Take-profit: {settings.get('take_profit_pct')} | "
-              f"Daily loss limit: {settings.get('max_daily_loss_pct')} | PDT guard: {pdt_guard.enabled}")
-        
-        # ----------------------------------------------------------------
-        # STEP 3: Initialize trading strategy
-        # ----------------------------------------------------------------
-        strategy = TradingStrategy(stocks, sma_window, trading_buffer)
-        iteration = 0
-
-        # Warm up the SMA from prices saved before a restart (only if they're recent,
-        # so an old session's prices don't mix into today's average)
-        startup = MarketClock.now()
-        STORE.prune_prices(startup - dt.timedelta(days=7))
-        for stock in stocks:
-            recent = STORE.recent_prices(stock, sma_window * 2, max_age_minutes=20, now=startup)
-            if recent:
-                strategy.seed_history(stock, recent)
-                print(f"  {stock}: warmed up with {len(recent)} saved prices")
-
-        # ----------------------------------------------------------------
-        # STEP 4: Main trading loop
-        # ----------------------------------------------------------------
-        while not stop_bot_event.is_set():
-
-            market = clock.status()
-            with state_lock:
-                bot_state['market'] = market
-
-            if not market['open']:
-                print(f"Market closed ({market['reason']}). Next open: {market.get('next_open_label')}")
-                # Check for stop signal every 10 seconds, re-check the clock each minute
-                for _ in range(6):
-                    if stop_bot_event.is_set():
-                        break
-                    time.sleep(10)
-                continue
-
-            iteration += 1
-            now_et = MarketClock.now()
-            today = now_et.date()
-            print(f"\n--- Iteration {iteration} at {now_et.strftime('%H:%M:%S')} ET ---")
-
-            try:
-                # --------------------------------------------------------
-                # Get account information from Robinhood
-                # --------------------------------------------------------
-                profile = rh.account.build_user_profile()
-                cash = float(profile.get('cash', 0))
-                equity = float(profile.get('equity', 0))
-
-                prices_list = rh.stocks.get_latest_price(stocks)
-                price_dict = {}
-                for i, stock in enumerate(stocks):
-                    try:
-                        price_dict[stock] = float(prices_list[i]) if prices_list[i] else 0.0
-                    except (TypeError, ValueError, IndexError):
-                        price_dict[stock] = 0.0
-
-                rh_holdings = rh.account.build_holdings()
-                holdings = {}
-                for stock in stocks:
-                    try:
-                        holdings[stock] = float(rh_holdings[stock]['quantity'])
-                    except (KeyError, TypeError, ValueError):
-                        holdings[stock] = 0
-
-                print(f"Account cash: ${cash:,.2f} | Account equity: ${equity:,.2f}")
-
-                # --------------------------------------------------------
-                # Paper portfolio: the bot trades against simulated cash and
-                # positions, so a paper BUY really "owns" the shares afterwards
-                # --------------------------------------------------------
-                with paper_lock:
-                    if not PAPER.initialized:
-                        starting = float(settings.get('paper_starting_cash') or cash or 10_000)
-                        PAPER.start(starting, now_et)
-                        print(f"🧪 Paper portfolio started with ${starting:,.2f}")
-                    paper_equity = PAPER.equity(price_dict)
-                print(f"Paper cash: ${PAPER.cash:,.2f} | Paper equity: ${paper_equity:,.2f}")
-
-                # --------------------------------------------------------
-                # Daily loss limit (on the portfolio the bot is trading):
-                # halt for good (until resumed) if hit
-                # --------------------------------------------------------
-                tripped, loss_message = loss_guard.check(paper_equity, today)
-                if tripped:
-                    halt_trading(loss_message)
-                    break
-
-                # --------------------------------------------------------
-                # Process each stock
-                # --------------------------------------------------------
-                signals_dict = {}
-                sma_dict = {}
-                ratios_dict = {}
-                triggers_dict = {}
-                decisions_dict = {}
-
-                for stock in stocks:
-                    try:
-                        price = price_dict[stock]
-                        print(f"\n{stock}: ${price:.2f}")
-                        if price <= 0:
-                            continue
-                        STORE.record_price(now_et, stock, price)
-
-                        signal = strategy.get_trade_signal(stock, price)
-                        status = strategy.get_status(stock)
-                        signals_dict[stock] = signal
-                        sma_dict[stock] = status['sma']
-                        ratios_dict[stock] = status['price_sma_ratio']
-                        triggers_dict[stock] = {'buy_below': status['buy_below'],
-                                                'sell_above': status['sell_above'],
-                                                'prices_collected': status['prices_collected'],
-                                                'needed': sma_window}
-                        print(f"  Signal: {signal}")
-
-                        with paper_lock:
-                            held = PAPER.shares(stock)
-                            avg_cost = PAPER.avg_cost(stock)
-                            paper_cash = PAPER.cash
-                        decision = decide(signal, price, held, avg_cost, paper_cash, settings,
-                                          allow_buy=stopped_out.get(stock) != today)
-
-                        # PDT guard: don't let a same-day sell flag the account
-                        # (judged on the real account's equity, as Robinhood would)
-                        if decision.action == 'SELL':
-                            allowed, pdt_message = pdt_guard.sell_allowed(stock, equity, today)
-                            if not allowed:
-                                print(f"  ⚠️ {pdt_message}")
-                                decision.action, decision.reason = None, pdt_message
-
-                        decisions_dict[stock] = decision.reason
-
-                        if decision.action == 'BUY':
-                            try:
-                                with paper_lock:
-                                    PAPER.buy(stock, decision.shares, decision.limit)
-                            except InsufficientFunds as e:
-                                print(f"  Skipped buy: {e}")
-                                decisions_dict[stock] = 'Not enough paper cash'
-                                continue
-                            print(f"🟢 BUY: {stock} - {decision.shares} shares @ ${decision.limit} ({decision.reason})")
-                            add_trade_log(stock, 'BUY', decision.shares, decision.limit)
-                            STORE.record_trade(now_et, stock, 'BUY', decision.shares, decision.limit,
-                                               decision.reason, TRADING_MODE)
-                            pdt_guard.record_buy(stock, today)
-                            _save_pdt_state(pdt_guard)
-
-                            # ============================================
-                            # LIVE TRADING IS DISABLED (paper mode).
-                            # Before enabling, backtest the strategy
-                            # (python -m tradingbot.backtest --help).
-                            # ============================================
-                            # rh.orders.order_buy_limit(
-                            #     symbol=stock,
-                            #     quantity=decision.shares,
-                            #     limitPrice=decision.limit,
-                            #     timeInForce='gfd'
-                            # )
-
-                        elif decision.action == 'SELL':
-                            with paper_lock:
-                                pnl, sold_avg = PAPER.sell(stock, decision.shares, decision.limit)
-                            print(f"🔴 SELL: {stock} - {decision.shares} shares @ ${decision.limit} "
-                                  f"({decision.reason}) P/L ${pnl:+,.2f}")
-                            add_trade_log(stock, 'SELL', decision.shares, decision.limit)
-                            STORE.record_trade(now_et, stock, 'SELL', decision.shares, decision.limit,
-                                               decision.reason, TRADING_MODE, pnl=pnl, avg_cost=sold_avg)
-                            pdt_guard.record_sell(stock, today)
-                            _save_pdt_state(pdt_guard)
-                            if decision.reason.startswith('Stop-loss'):
-                                stopped_out[stock] = today
-
-                            # LIVE TRADING IS DISABLED (paper mode).
-                            # rh.orders.order_sell_limit(
-                            #     symbol=stock,
-                            #     quantity=decision.shares,
-                            #     limitPrice=decision.limit,
-                            #     timeInForce='gfd'
-                            # )
-
-                        elif held > 0:
-                            print(f"  Holding {held} paper shares")
-
-                        print(f"  SMA: ${status['sma']:.2f}, Ratio: {status['price_sma_ratio']:.4f}")
-
-                    except Exception as e:
-                        print(f"Error processing {stock}: {e}")
-                        continue
-
-                # --------------------------------------------------------
-                # Save an equity snapshot (at most one a minute) and
-                # update the dashboard
-                # --------------------------------------------------------
-                with paper_lock:
-                    paper_summary = PAPER.summary(price_dict)
-                STORE.record_equity(now_et, paper_summary['equity'], paper_summary['cash'], TRADING_MODE)
-
-                update_bot_state(
-                    holdings=holdings,
-                    prices=price_dict,
-                    signals=signals_dict,
-                    sma_values=sma_dict,
-                    ratios=ratios_dict,
-                    cash=cash,
-                    equity=equity
-                )
-                with state_lock:
-                    bot_state['triggers'] = triggers_dict
-                    bot_state['decisions'] = decisions_dict
-                    bot_state['paper'] = paper_summary
-                    bot_state['pdt'] = {'day_trades_in_window': pdt_guard.day_trades_in_window(today),
-                                        'limit': 3, 'applies': pdt_guard.enabled and equity < 25_000}
-                    bot_state['last_tick'] = now_et.isoformat(timespec='seconds')
-
-                strategy.increment_runtime()
-            
-            except Exception as e:
-                print(f"Error in iteration: {e}")
-                import traceback
-                traceback.print_exc()
-            
-            # --------------------------------------------------------
-            # Wait for next check interval
-            # --------------------------------------------------------
-            print(f"\nWaiting {check_interval} seconds...")
-            for _ in range(check_interval):
-                if stop_bot_event.is_set():
-                    break
-                time.sleep(1)
-    
-    except Exception as e:
-        print(f"Bot error: {e}")
-        import traceback
-        traceback.print_exc()
-    
-    finally:
-        print("\n" + "=" * 60)
-        print("TRADING BOT STOPPED")
-        print("=" * 60)
-        with state_lock:
-            bot_state['running'] = False
-
-
+BROKER = RobinhoodBroker(rh)
+RUNNER = BotRunner(BROKER, SETTINGS, STORE, PAPER, paper_lock, _bot_login_check, mode=TRADING_MODE)
 # ============================================================================
 # FLASK ROUTES - URL endpoints that the web browser can access
 # ============================================================================
@@ -1587,12 +1012,8 @@ def dashboard():
     skip_strategy = request.args.get('skip_strategy', '0')
     
     # Check if this is a fresh session that should show strategy selection
-    with state_lock:
-        strategy_shown = bot_state.get('strategy_shown_this_session', False)
-    
-    if not strategy_shown and skip_strategy != '1':
-        with state_lock:
-            bot_state['strategy_shown_this_session'] = True
+    if not RUNNER.snapshot().get('strategy_shown_this_session') and skip_strategy != '1':
+        RUNNER.set(strategy_shown_this_session=True)
         return redirect('/select-strategy')
     
     return render_template('dashboard.html')
@@ -1968,7 +1389,8 @@ def apply_strategy_api():
             return jsonify({'success': False, 'message': 'Unknown strategy'})
     
     except Exception as e:
-        return jsonify({'success': False, 'message': str(e)})
+        print(f"❌ Applying strategy failed: {e}")
+        return jsonify({'success': False, 'message': 'Could not apply the strategy. See the server log for details.'})
 
 
 @app.route('/api/presets')
@@ -2002,137 +1424,55 @@ def settings_page():
 @app.route('/api/status')
 @require_auth
 def get_status():
-    """
-    API endpoint to get current bot status.
-    
-    URL: http://127.0.0.1:5000/api/status
-    Returns JSON with all current bot state data.
-    Called by dashboard JavaScript to update the display.
-    """
+    """Everything the dashboard shows: bot state, paper portfolio, market clock, risk settings."""
     settings = load_settings()
-    with state_lock:
-        data = dict(bot_state)
+    data = RUNNER.snapshot()
     data['mode'] = TRADING_MODE
     data['paper'] = paper_summary_now()
     data['market'] = make_market_clock(settings).status()
     data['halted'] = settings.get('trading_halted')
-    data['pdt'] = bot_state.get('pdt')
     data['risk'] = {k: settings.get(k) for k in
                     ('stop_loss_pct', 'take_profit_pct', 'max_daily_loss_pct', 'limit_offset_pct', 'pdt_guard')}
     return jsonify(data)
 
 
-# Settings the bot manages itself; the settings page can't overwrite them
-PROTECTED_SETTINGS = ('trading_halted', 'pdt_state')
-
-
-def validate_risk_settings(settings):
-    """Return an error message if a risk setting is out of range, else None."""
-    limits = {
-        'limit_offset_pct': (0, 0.05),
-        'stop_loss_pct': (0, 0.5),
-        'take_profit_pct': (0, 5),
-        'max_daily_loss_pct': (0, 0.5),
-        'max_cash_per_stock': (0, 1),
-    }
-    for key, (low, high) in limits.items():
-        try:
-            value = float(settings.get(key, 0))
-        except (TypeError, ValueError):
-            return f'{key} must be a number'
-        if not low <= value <= high:
-            return f'{key} must be between {low} and {high}'
-        settings[key] = value
-    settings['pdt_guard'] = bool(settings.get('pdt_guard', True))
-    return None
-
-
 @app.route('/api/settings', methods=['GET', 'POST'])
 @require_auth
 def handle_settings():
-    """
-    API endpoint to get or save settings.
-    
-    URL: http://127.0.0.1:5000/api/settings
-    GET: Returns current settings as JSON
-    POST: Saves new settings from JSON body
-    """
+    """GET: current settings (no secrets). POST: merge and save settings from a JSON object."""
     if request.method == 'GET':
         settings = load_settings()
         for key in SECRET_KEYS + PROTECTED_SETTINGS:
             settings.pop(key, None)
         return jsonify(settings)
-    else:
-        incoming = request.json
-        if not isinstance(incoming, dict):
-            return jsonify({'success': False, 'message': 'Expected a JSON object'}), 400
-        # Merge into existing settings; secrets and bot-managed state can't be set from the browser
-        settings = load_settings()
-        for key, value in incoming.items():
-            if key not in SECRET_KEYS and key not in PROTECTED_SETTINGS:
-                settings[key] = value
-        error = validate_risk_settings(settings)
-        if error:
-            return jsonify({'success': False, 'message': error}), 400
-        save_settings(settings)
-        return jsonify({'success': True})
+    incoming = request.json
+    if not isinstance(incoming, dict):
+        return jsonify({'success': False, 'message': 'Expected a JSON object'}), 400
+    # Merge into existing settings; secrets and bot-managed state can't be set from the browser
+    settings = load_settings()
+    for key, value in incoming.items():
+        if key not in SECRET_KEYS and key not in PROTECTED_SETTINGS:
+            settings[key] = value
+    error = validate_risk_settings(settings)
+    if error:
+        return jsonify({'success': False, 'message': error}), 400
+    save_settings(settings)
+    return jsonify({'success': True})
 
 
 @app.route('/api/bot/start', methods=['POST'])
 @require_auth
 def start_bot():
-    """
-    API endpoint to start the trading bot.
-    
-    URL: http://127.0.0.1:5000/api/bot/start (POST only)
-    Starts the bot in a background thread if not already running.
-    """
-    started, message = start_bot_thread()
+    """Start the trading bot in a background thread if it isn't running."""
+    started, message = RUNNER.start()
     return jsonify({'success': started, 'message': message})
-
-
-def start_bot_thread():
-    """
-    Start the trading bot in a background thread.
-    
-    Returns:
-        (bool, str): whether it started, and a message for the user
-    """
-    global bot_thread, stop_bot_event
-    
-    halted = load_settings().get('trading_halted')
-    if halted:
-        return False, f"Trading is halted: {halted.get('reason')}. Resume it from the dashboard first."
-    
-    # Check-and-set under one lock so two callers can't both start it
-    with state_lock:
-        if bot_state['running']:
-            return False, 'Bot is already running'
-        bot_state['running'] = True
-    
-    # Clear any previous stop signal
-    stop_bot_event.clear()
-    
-    # Start bot in background thread (daemon=True means it dies when main program exits)
-    bot_thread = threading.Thread(target=run_trading_bot, daemon=True)
-    bot_thread.start()
-    return True, 'Bot started'
-
-
-def halt_trading(reason):
-    """Kill switch: stop the bot and keep it stopped (even across restarts) until resumed."""
-    settings = load_settings()
-    settings['trading_halted'] = {'at': dt.datetime.now().isoformat(timespec='seconds'), 'reason': reason}
-    save_settings(settings)
-    stop_bot_event.set()
-    print(f"🛑 TRADING HALTED: {reason}")
 
 
 @app.route('/api/bot/halt', methods=['POST'])
 @require_auth
 def halt_bot():
     """Kill switch endpoint. Note: open Robinhood orders are not cancelled (live trading is off)."""
-    halt_trading('Kill switch pressed on the dashboard')
+    RUNNER.halt('Kill switch pressed on the dashboard')
     return jsonify({'success': True, 'message': 'Trading halted'})
 
 
@@ -2140,9 +1480,7 @@ def halt_bot():
 @require_auth
 def resume_bot():
     """Clear a halt so the bot can be started again."""
-    settings = load_settings()
-    settings.pop('trading_halted', None)
-    save_settings(settings)
+    RUNNER.resume()
     return jsonify({'success': True, 'message': 'Halt cleared. You can start the bot again.'})
 
 
@@ -2160,8 +1498,7 @@ def paper_summary_now():
         if not PAPER.initialized:
             return {'initialized': False}
         symbols = list(PAPER.positions)
-    with state_lock:
-        prices = dict(bot_state.get('prices') or {})
+    prices = dict(RUNNER.snapshot().get('prices') or {})
     missing = [s for s in symbols if not prices.get(s)]
     if missing:
         prices.update(STORE.last_prices(missing))
@@ -2252,9 +1589,8 @@ def api_performance():
 @require_auth
 def api_paper_reset():
     """Start the paper portfolio over: clears paper trades and equity history."""
-    with state_lock:
-        if bot_state['running']:
-            return jsonify({'success': False, 'message': 'Stop the bot before resetting the paper portfolio'}), 409
+    if RUNNER.running:
+        return jsonify({'success': False, 'message': 'Stop the bot before resetting the paper portfolio'}), 409
     data = request.json or {}
     try:
         starting = float(data.get('starting_cash') or load_settings().get('paper_starting_cash') or 10_000)
@@ -2264,67 +1600,40 @@ def api_paper_reset():
         return jsonify({'success': False, 'message': 'starting_cash must be between 100 and 100,000,000'}), 400
     with paper_lock:
         PAPER.reset(starting, MarketClock.now())
-    with state_lock:
-        bot_state['trade_log'] = []
-        bot_state.pop('paper', None)
+    RUNNER.clear_paper_view()
     return jsonify({'success': True, 'message': f'Paper portfolio reset to ${starting:,.2f}'})
 
 
 @app.route('/healthz')
 def healthz():
     """Health check for hosting platforms and uptime monitors. No auth, no account data."""
-    with state_lock:
-        running = bot_state['running']
-    return jsonify({'status': 'ok', 'bot_running': running})
+    return jsonify({'status': 'ok', 'bot_running': RUNNER.running})
 
 
 @app.route('/api/bot/stop', methods=['POST'])
 @require_auth
 def stop_bot():
-    """
-    API endpoint to stop the trading bot.
-    
-    URL: http://127.0.0.1:5000/api/bot/stop (POST only)
-    Signals the bot to stop gracefully after current iteration.
-    """
-    global stop_bot_event
-    
-    # Check if actually running
-    with state_lock:
-        if not bot_state['running']:
-            return jsonify({'success': False, 'message': 'Bot is not running'})
-    
-    # Set the stop event - bot will check this and exit
-    stop_bot_event.set()
-    
-    return jsonify({'success': True, 'message': 'Stop signal sent'})
+    """Signal the bot to stop gracefully after its current step."""
+    sent, message = RUNNER.stop()
+    return jsonify({'success': sent, 'message': message})
 
 
 @app.route('/api/shutdown', methods=['POST'])
 @require_auth
 def shutdown_server():
     """
-    API endpoint to shut down the entire Flask server.
-    
-    URL: http://127.0.0.1:5000/api/shutdown (POST only)
-    Called when browser tab is closed to terminate the program.
+    Shut down the whole local server (stops the bot first).
     Disabled in the cloud, where the host manages the process.
     """
     if IS_CLOUD:
         return jsonify({'success': False, 'message': 'Shutdown is disabled in cloud mode'}), 403
-    
-    # Stop the trading bot first if running
-    global stop_bot_event
-    stop_bot_event.set()
-    
-    # Schedule the shutdown
+    RUNNER.stop_event.set()
+
     def shutdown():
         time.sleep(0.5)  # Brief delay to allow response to be sent
-        os._exit(0)  # Force exit the entire program
-    
-    shutdown_thread = threading.Thread(target=shutdown, daemon=True)
-    shutdown_thread.start()
-    
+        os._exit(0)      # Force exit the entire program
+
+    threading.Thread(target=shutdown, daemon=True).start()
     return jsonify({'success': True, 'message': 'Server shutting down'})
 
 
@@ -2332,179 +1641,38 @@ def shutdown_server():
 @require_auth
 def refresh_data():
     """
-    API endpoint to manually refresh account data from Robinhood.
-    
-    URL: http://127.0.0.1:5000/api/refresh
-    Fetches current portfolio, holdings, options from Robinhood
-    and updates the bot_state. Useful when bot is not running
-    but you want to see current positions.
+    Fetch the real account's cash, holdings, prices and options from Robinhood
+    into the dashboard state. Works whether or not the bot is running.
     """
     try:
-        # Check credentials
-        username = os.getenv('ROBINHOOD_USERNAME')
-        password = os.getenv('ROBINHOOD_PASSWORD')
-        
-        if not username or not password:
+        if not (os.getenv('ROBINHOOD_USERNAME') and os.getenv('ROBINHOOD_PASSWORD')):
             return jsonify({
                 'success': False,
                 'error': 'Missing ROBINHOOD_USERNAME or ROBINHOOD_PASSWORD environment variables'
             }), 400
-        
-        # Ensure logged in
         if not ensure_logged_in():
             return jsonify({
                 'success': False,
                 'error': 'Not logged into Robinhood. Click "Connect Robinhood" to authenticate.',
                 'needs_auth': True
             }), 401
-        
-        # Get account profile (cash, equity)
+
         print("Fetching account profile...")
-        profile = rh.account.build_user_profile()
-        
-        if not profile:
-            return jsonify({
-                'success': False,
-                'error': 'Failed to fetch account profile'
-            }), 500
-            
-        cash = float(profile.get('cash', 0))
-        equity = float(profile.get('equity', 0))
-        
-        # Get configured stocks
-        configured_stocks = get_configured_stocks()
-        
-        # Get current holdings from Robinhood
-        rh_holdings = rh.account.build_holdings()
-        
-        # Combine configured stocks with any stocks we actually hold
-        all_stocks = set(configured_stocks)
-        for stock in rh_holdings.keys():
-            all_stocks.add(stock)
-        all_stocks = list(all_stocks)
-        
-        # Build holdings info for each stock
-        holdings = {}
-        holdings_info = {}
-        for stock in all_stocks:
-            try:
-                holdings[stock] = float(rh_holdings[stock]['quantity'])
-                holdings_info[stock] = {
-                    'quantity': holdings[stock],
-                    'avg_price': float(rh_holdings[stock]['average_buy_price']),
-                    'equity': float(rh_holdings[stock]['equity']),
-                    'percent_change': float(rh_holdings[stock]['percent_change']),
-                    'configured': stock in configured_stocks  # Is this stock in our watch list?
-                }
-            except (KeyError, TypeError):
-                # We don't hold this stock (but it might be in our watch list)
-                holdings[stock] = 0
-                holdings_info[stock] = {
-                    'quantity': 0,
-                    'avg_price': 0,
-                    'equity': 0,
-                    'percent_change': 0,
-                    'configured': stock in configured_stocks
-                }
-        
-        # Get current prices for all stocks
-        prices_list = rh.stocks.get_latest_price(all_stocks)
-        prices = {stock: float(prices_list[i]) if prices_list[i] else 0 
-                  for i, stock in enumerate(all_stocks)}
-        
-        # ----------------------------------------------------------------
-        # Get options positions (more complex than stocks)
-        # ----------------------------------------------------------------
-        options_data = []
         try:
-            # Get all open options positions
-            options_positions = rh.options.get_open_option_positions()
-            
-            for opt in options_positions:
-                try:
-                    qty = float(opt.get('quantity', 0))
-                    if qty <= 0:
-                        continue  # Skip closed positions
-                    
-                    chain_symbol = opt.get('chain_symbol', 'N/A')  # Underlying stock
-                    option_id = opt.get('option_id', '')
-                    
-                    option_data = {}
-                    market_data = {}
-                    
-                    # Get detailed option info using option_id
-                    if option_id:
-                        try:
-                            option_data = rh.options.get_option_instrument_data_by_id(option_id) or {}
-                        except Exception as e:
-                            print(f"Error getting option instrument: {e}")
-                        
-                        try:
-                            md = rh.options.get_option_market_data_by_id(option_id)
-                            if md and isinstance(md, list) and len(md) > 0:
-                                market_data = md[0]
-                            elif md and isinstance(md, dict):
-                                market_data = md
-                        except Exception as e:
-                            print(f"Error getting market data: {e}")
-                    
-                    # Calculate prices (Robinhood stores average_price in cents)
-                    avg_price = float(opt.get('average_price', 0)) / 100
-                    
-                    # Get current price from market data
-                    current_price = 0
-                    if market_data:
-                        current_price = float(
-                            market_data.get('adjusted_mark_price') or 
-                            market_data.get('mark_price') or 
-                            market_data.get('last_trade_price') or 0
-                        )
-                    
-                    # Calculate P/L percentage
-                    pct_change = 0
-                    if avg_price > 0 and current_price > 0:
-                        pct_change = ((current_price - avg_price) / avg_price) * 100
-                    
-                    # Get option details
-                    expiration = opt.get('expiration_date') or option_data.get('expiration_date', 'N/A')
-                    option_type = (option_data.get('type', '') or 'N/A').upper()  # CALL or PUT
-                    strike = float(option_data.get('strike_price', 0) or 0)
-                    
-                    options_data.append({
-                        'symbol': chain_symbol,
-                        'type': option_type,
-                        'strike': strike,
-                        'expiration': expiration,
-                        'quantity': int(qty),
-                        'avg_price': avg_price,
-                        'current_price': current_price,
-                        'equity': qty * current_price * 100,  # Options are 100 shares each
-                        'percent_change': pct_change
-                    })
-                    
-                except Exception as e:
-                    print(f"Error processing option: {e}")
-                    continue
-                    
-        except Exception as e:
-            print(f"Error fetching options: {e}")
-        
-        # Update global state with all the new data
-        update_bot_state(
-            holdings=holdings,
-            prices=prices,
-            cash=cash,
-            equity=equity,
-            options=options_data
-        )
-        
-        # Also update the detailed holdings info
-        with state_lock:
-            bot_state['holdings_info'] = holdings_info
-            bot_state['configured_stocks'] = configured_stocks
-        
+            account = BROKER.account()
+        except RuntimeError:
+            return jsonify({'success': False, 'error': 'Failed to fetch account profile'}), 500
+
+        configured_stocks = get_configured_stocks()
+        holdings, holdings_info = BROKER.holdings_detail(configured_stocks)
+        prices = BROKER.latest_prices(list(holdings))
+        options_data = BROKER.options_positions()
+
+        RUNNER.update(holdings=holdings, prices=prices, cash=account['cash'], equity=account['equity'],
+                      options=options_data)
+        RUNNER.set(holdings_info=holdings_info, configured_stocks=configured_stocks)
         return jsonify({'success': True, 'message': f'Found {len(options_data)} options'})
-    
+
     except Exception as e:
         import traceback
         traceback.print_exc()
@@ -2627,7 +1795,7 @@ if __name__ == '__main__':
     # Optionally start the bot on boot, so restarts and redeploys don't leave it stopped
     if os.getenv('AUTO_START_BOT', '').lower() in ('1', 'true', 'yes'):
         print("▶️  AUTO_START_BOT is on - starting trading bot")
-        started, message = start_bot_thread()
+        started, message = RUNNER.start()
         if not started:
             print(f"   Not started: {message}")
     
