@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Connect Robinhood - Trading Bot</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            color: #e0e0e0;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .container { max-width: 500px; width: 100%; }
+        .card {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 16px;
+            padding: 40px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            text-align: center;
+        }
+        h1 {
+            font-size: 1.8rem;
+            margin-bottom: 10px;
+            background: linear-gradient(90deg, #00d4ff, #00ff88);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .subtitle { color: #888; margin-bottom: 30px; }
+        .phone-icon { font-size: 4rem; margin-bottom: 20px; }
+        .status {
+            padding: 20px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+        }
+        .status-waiting {
+            background: rgba(255, 193, 7, 0.1);
+            border: 1px solid rgba(255, 193, 7, 0.3);
+            color: #ffc107;
+        }
+        .status-success {
+            background: rgba(0, 200, 83, 0.1);
+            border: 1px solid rgba(0, 200, 83, 0.3);
+            color: #00c853;
+        }
+        .status-error {
+            background: rgba(255, 82, 82, 0.1);
+            border: 1px solid rgba(255, 82, 82, 0.3);
+            color: #ff5252;
+        }
+        .btn {
+            padding: 14px 30px;
+            border: none;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            margin: 5px;
+        }
+        .btn-primary {
+            background: linear-gradient(90deg, #00d4ff, #00ff88);
+            color: #000;
+        }
+        .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 5px 20px rgba(0, 212, 255, 0.3); }
+        .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+        .btn-secondary {
+            background: rgba(255, 255, 255, 0.1);
+            color: #fff;
+            text-decoration: none;
+            display: inline-block;
+        }
+        .spinner {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 2px solid rgba(0,0,0,0.3);
+            border-radius: 50%;
+            border-top-color: #000;
+            animation: spin 1s linear infinite;
+            margin-right: 10px;
+            vertical-align: middle;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .steps {
+            text-align: left;
+            background: rgba(0, 0, 0, 0.2);
+            padding: 20px;
+            border-radius: 8px;
+            margin: 20px 0;
+        }
+        .steps li { margin: 10px 0; padding-left: 10px; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="card">
+            <div class="phone-icon">📱</div>
+            <h1>Connect Robinhood</h1>
+            <p class="subtitle">Authenticate to start trading</p>
+            
+            <div id="statusBox" class="status hidden"></div>
+            
+            <div id="instructions">
+                <div class="steps">
+                    <p><strong>When you click Connect:</strong></p>
+                    <ol>
+                        <li>Robinhood sends a notification to your phone (or a code by text/email)</li>
+                        <li>Open the Robinhood app and tap <strong>"Yes, that was me"</strong>, or type the code below</li>
+                        <li>This page continues automatically once Robinhood approves</li>
+                    </ol>
+                </div>
+
+                <p style="color: #888; font-size: 0.9rem; margin-top: 15px;">
+                    💡 Tip: Open your Robinhood app BEFORE clicking Connect. You have about 2 minutes to approve.
+                </p>
+            </div>
+
+            <div id="buttons">
+                <button id="connectBtn" class="btn btn-primary" onclick="startAuth()">
+                    🔐 Connect to Robinhood
+                </button>
+                <br><br>
+                <a href="/" class="btn btn-secondary">← Back to Dashboard</a>
+            </div>
+
+            <div id="smsForm" class="hidden" style="margin-top: 20px;">
+                <p id="codePrompt" style="margin-bottom: 15px;">Enter the code Robinhood sent you:</p>
+                <input type="text" id="smsCode" placeholder="Code" maxlength="8" inputmode="numeric" autocomplete="one-time-code"
+                       style="padding: 12px; font-size: 1.2rem; text-align: center; width: 160px;
+                              background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.2);
+                              border-radius: 8px; color: #fff;">
+                <br><br>
+                <button id="codeBtn" class="btn btn-primary" onclick="submitSMSCode()">Submit Code</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let pollTimer = null;
+
+        function el(id) { return document.getElementById(id); }
+
+        function escapeHtml(text) {
+            return String(text ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+        }
+
+        function showStatus(kind, html) {
+            const box = el('statusBox');
+            box.className = 'status status-' + kind;
+            box.innerHTML = html;
+        }
+
+        function resetButton(label) {
+            const btn = el('connectBtn');
+            btn.disabled = false;
+            btn.innerHTML = label;
+            el('buttons').classList.remove('hidden');
+            el('instructions').classList.remove('hidden');
+            el('smsForm').classList.add('hidden');
+        }
+
+        function connected() {
+            clearTimeout(pollTimer);
+            showStatus('success', '✅ <strong>Connected!</strong><br>Redirecting to dashboard...');
+            el('connectBtn').innerHTML = '✅ Connected!';
+            el('smsForm').classList.add('hidden');
+            setTimeout(() => { window.location.href = '/?skip_strategy=1'; }, 1500);
+        }
+
+        function failed(message) {
+            clearTimeout(pollTimer);
+            showStatus('error', `
+                ❌ <strong>${escapeHtml(message || 'Login failed')}</strong><br><br>
+                <strong>Tips:</strong><br>
+                • Open the Robinhood app first, then click Try Again<br>
+                • Check that notifications are enabled for Robinhood<br>
+                • Double-check the email and password saved for the bot
+            `);
+            resetButton('🔄 Try Again');
+        }
+
+        // Follow the background login until it succeeds, fails or needs a code
+        async function poll() {
+            try {
+                const response = await fetch('/api/auth-status');
+                const data = await response.json();
+                const login = data.login || {};
+
+                if (data.logged_in || login.status === 'success') return connected();
+                if (login.status === 'failed') return failed(login.message);
+
+                if (login.status === 'needs_code') {
+                    showStatus('waiting', '📨 ' + escapeHtml(login.message));
+                    if (el('smsForm').classList.contains('hidden')) {
+                        el('codePrompt').textContent = login.code_channel === 'email'
+                            ? 'Enter the code Robinhood emailed you:' : 'Enter the code Robinhood texted you:';
+                        el('smsForm').classList.remove('hidden');
+                        el('smsCode').value = '';
+                        el('smsCode').focus();
+                    }
+                } else if (login.status === 'pending') {
+                    el('smsForm').classList.add('hidden');
+                    showStatus('waiting', `
+                        📱 <strong>Check your phone now!</strong><br><br>
+                        <div style="font-size: 1.1em;">${escapeHtml(login.message)}</div>
+                        <div style="opacity: 0.6; margin-top: 10px;">Waiting ${login.elapsed_seconds || 0}s…
+                        If you don't see a notification, open the Robinhood app.</div>
+                    `);
+                }
+            } catch (e) {
+                console.error('Status check failed:', e);
+            }
+            pollTimer = setTimeout(poll, 2000);
+        }
+
+        async function startAuth() {
+            const btn = el('connectBtn');
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner"></span> Connecting...';
+            el('instructions').classList.add('hidden');
+            showStatus('waiting', '📱 Contacting Robinhood…');
+
+            try {
+                const response = await fetch('/api/auth-robinhood', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+                const data = await response.json();
+                if (data.success) return connected();
+                if (!data.pending) throw new Error(data.error || 'Could not start the login');
+                clearTimeout(pollTimer);
+                poll();
+            } catch (error) {
+                failed(error.message);
+            }
+        }
+
+        // Send the SMS/email code to the waiting login
+        async function submitSMSCode() {
+            const code = el('smsCode').value.trim();
+            if (!/^\d{4,8}$/.test(code)) {
+                showStatus('error', '❌ Please enter the numeric code Robinhood sent you');
+                return;
+            }
+            el('codeBtn').disabled = true;
+            showStatus('waiting', '🔐 Checking the code with Robinhood…');
+            try {
+                const response = await fetch('/api/auth-robinhood-sms-verify', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ code: code })
+                });
+                const data = await response.json();
+                if (!data.success) throw new Error(data.error || 'Code not accepted');
+                el('smsForm').classList.add('hidden');
+            } catch (error) {
+                showStatus('error', '❌ ' + escapeHtml(error.message));
+            } finally {
+                el('codeBtn').disabled = false;
+            }
+        }
+
+        el('smsCode').addEventListener('keydown', e => { if (e.key === 'Enter') submitSMSCode(); });
+
+        // On load: already connected, or a login already in progress (e.g. page refreshed)?
+        (async function checkStatus() {
+            try {
+                const response = await fetch('/api/auth-status');
+                const data = await response.json();
+                const login = data.login || {};
+                if (data.logged_in) {
+                    showStatus('success', '✅ Already connected to Robinhood!');
+                    el('connectBtn').innerHTML = '✅ Already Connected';
+                    el('connectBtn').disabled = true;
+                    el('instructions').classList.add('hidden');
+                } else if (login.status === 'pending' || login.status === 'needs_code') {
+                    el('connectBtn').disabled = true;
+                    el('connectBtn').innerHTML = '<span class="spinner"></span> Connecting...';
+                    el('instructions').classList.add('hidden');
+                    poll();
+                }
+            } catch (e) {
+                console.error('Status check failed:', e);
+            }
+        })();
+    </script>
+</body>
+</html>

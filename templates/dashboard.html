@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Trading Bot Dashboard</title>
+    
+    <!-- PWA Meta Tags -->
+    <meta name="theme-color" content="#00d4ff">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="TradingBot">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="apple-touch-icon" href="/icon-192.png">
+    
+    <style>
+        /* ============================================================
+           CSS STYLES - Dark theme with gradient background
+           ============================================================ */
+        
+        /* Reset default margins/padding */
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        /* Body - dark gradient background */
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            color: #e0e0e0;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        /* Main container - centers content */
+        .container { max-width: 1400px; margin: 0 auto; }
+        
+        /* Header - flexbox layout for title and controls */
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 30px;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+        
+        /* Title with gradient text effect */
+        h1 {
+            font-size: 2rem;
+            background: linear-gradient(90deg, #00d4ff, #00ff88);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        
+        /* Status badge (RUNNING/STOPPED) */
+        .status-badge {
+            padding: 8px 20px;
+            border-radius: 20px;
+            font-weight: 600;
+            font-size: 0.9rem;
+        }
+        .status-running { background: #00c853; color: #000; }
+        .status-stopped { background: #ff5252; color: #fff; }
+        .status-halted { background: #ff9100; color: #000; }
+        
+        /* Trading mode badge (PAPER / LIVE) */
+        .mode-badge { padding: 8px 14px; border-radius: 20px; font-weight: 700; font-size: 0.8rem; letter-spacing: 0.05em; }
+        .mode-paper { background: #1e3a5f; color: #7cc4ff; border: 1px solid #2f6aa3; }
+        .mode-live { background: #5f1e1e; color: #ffb3b3; border: 1px solid #a32f2f; }
+        
+        /* Market status line and halt banner */
+        .market-line { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center;
+                       margin: -10px 0 20px; color: #9aa0b4; font-size: 0.9rem; }
+        .market-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+        .market-dot.open { background: #00c853; }
+        .market-dot.closed { background: #6b6f80; }
+        .halt-banner { display: none; background: #3d2400; border: 1px solid #ff9100; color: #ffd8a8;
+                       padding: 14px 18px; border-radius: 12px; margin-bottom: 20px; }
+        .halt-banner strong { color: #ffb74d; }
+        .halt-banner .btn { margin-left: 12px; padding: 6px 14px; }
+        .btn-nav { background: #2d2d44; color: #e0e0e0; text-decoration: none; display: inline-block; }
+        .btn-nav:hover { background: #3d3d5c; transform: translateY(-2px); }
+        .btn-kill { background: #3a1010; color: #ff8a80; border: 1px solid #ff5252; }
+        .btn-kill:hover { background: #ff5252; color: #fff; }
+        .btn-resume { background: #ff9100; color: #000; }
+        .signal-hint { display: block; font-size: 0.75rem; color: #8a8fa3; font-weight: 400; margin-top: 2px; }
+        
+        /* Control buttons container */
+        .controls { display: flex; gap: 10px; flex-wrap: wrap; }
+        
+        /* Button base styles */
+        .btn {
+            padding: 10px 25px;
+            border: none;
+            border-radius: 8px;
+            font-size: 0.95rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        /* Button variants */
+        .btn-start { background: #00c853; color: #000; }
+        .btn-start:hover { background: #00e676; transform: translateY(-2px); }
+        .btn-stop { background: #ff5252; color: #fff; }
+        .btn-stop:hover { background: #ff1744; transform: translateY(-2px); }
+        .btn-refresh { background: #2196f3; color: #fff; }
+        .btn-refresh:hover { background: #42a5f5; transform: translateY(-2px); }
+        .btn-settings { background: #9c27b0; color: #fff; }
+        .btn-settings:hover { background: #ab47bc; transform: translateY(-2px); }
+        .btn-logout { background: rgba(255,255,255,0.1); color: #888; padding: 8px 12px; }
+        .btn-logout:hover { background: rgba(255,82,82,0.2); color: #ff5252; }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+        
+        /* Grid layout for cards */
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; margin-bottom: 20px; }
+        
+        /* Card component - glass morphism effect */
+        .card {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 16px;
+            padding: 20px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .card h2 {
+            font-size: 1.1rem;
+            color: #888;
+            margin-bottom: 15px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        
+        /* Big numbers for summary cards */
+        .big-number {
+            font-size: 2.5rem;
+            font-weight: 700;
+            color: #00d4ff;
+        }
+        .sub-text { color: #666; font-size: 0.9rem; margin-top: 5px; }
+        
+        /* Full width card */
+        .full-width { grid-column: 1 / -1; }
+        
+        /* Table styles */
+        table { width: 100%; border-collapse: collapse; }
+        th, td {
+            padding: 12px 15px;
+            text-align: left;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        th { color: #888; font-weight: 600; font-size: 0.85rem; text-transform: uppercase; }
+        tr:hover { background: rgba(255, 255, 255, 0.05); }
+        
+        /* Signal colors */
+        .signal-buy { color: #00c853; font-weight: 600; }
+        .signal-sell { color: #ff5252; font-weight: 600; }
+        .signal-hold { color: #ffd600; font-weight: 600; }
+        .signal-wait { color: #888; }
+        
+        /* Positive/negative colors for P/L */
+        .positive { color: #00c853; }
+        .negative { color: #ff5252; }
+        
+        /* Trade log styles */
+        .trade-log { max-height: 300px; overflow-y: auto; }
+        .log-entry {
+            padding: 10px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .log-buy { border-left: 3px solid #00c853; }
+        .log-sell { border-left: 3px solid #ff5252; }
+        
+        /* Last update timestamp */
+        .last-update { color: #666; font-size: 0.85rem; margin-top: 20px; text-align: center; }
+        
+        /* Loading animation */
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+        .loading { animation: pulse 1.5s infinite; }
+        
+        /* Empty state message */
+        .empty-state { text-align: center; padding: 40px; color: #666; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Header with title and controls -->
+        <header>
+            <h1>🤖 Trading Bot Dashboard</h1>
+            <div class="controls">
+                <!-- PAPER = orders are simulated and logged only; LIVE = real orders -->
+                <span id="modeBadge" class="mode-badge mode-paper" title="Orders are simulated and logged only. No real trades are placed.">PAPER</span>
+                <!-- Status badge shows RUNNING, STOPPED or HALTED -->
+                <span id="statusBadge" class="status-badge status-stopped">STOPPED</span>
+                <!-- Control buttons -->
+                <button id="startBtn" class="btn btn-start" onclick="startBot()">▶ Start</button>
+                <button id="stopBtn" class="btn btn-stop" onclick="stopBot()" disabled>■ Stop</button>
+                <button class="btn btn-refresh" onclick="refreshData()">↻ Refresh</button>
+                <button id="killBtn" class="btn btn-kill" onclick="killSwitch()" title="Stop the bot and keep it stopped, even after restarts, until you resume">⛔ Kill switch</button>
+                <a href="/journal" class="btn btn-nav" title="Every trade with the reason it was made">📒 Journal</a>
+                <a href="/performance" class="btn btn-nav" title="Equity curve, win rate, daily P/L">📈 Performance</a>
+                <a href="/settings" class="btn btn-settings">⚙ Settings</a>
+                <button class="btn btn-logout" onclick="logout()" title="Logout">🚪</button>
+            </div>
+        </header>
+        
+        <!-- Market status, PDT counter and last bot tick -->
+        <div class="market-line">
+            <span><span id="marketDot" class="market-dot closed"></span><span id="marketText">Market status loading…</span></span>
+            <span id="pdtText"></span>
+            <span id="tickText"></span>
+        </div>
+        
+        <!-- Shown when trading is halted (kill switch or daily loss limit) -->
+        <div id="haltBanner" class="halt-banner">
+            <strong>⛔ Trading halted.</strong> <span id="haltReason"></span>
+            <button class="btn btn-resume" onclick="resumeTrading()">Resume</button>
+        </div>
+        
+        <!-- Summary cards row -->
+        <div class="grid">
+            <div class="card">
+                <h2>💰 Portfolio Value</h2>
+                <div class="big-number" id="equity">$0.00</div>
+                <div class="sub-text">Total Equity</div>
+            </div>
+            <div class="card">
+                <h2>💵 Available Cash</h2>
+                <div class="big-number" id="cash">$0.00</div>
+                <div class="sub-text">Ready to Trade</div>
+            </div>
+            <div class="card">
+                <h2>📊 Positions</h2>
+                <div class="big-number" id="positionCount">0</div>
+                <div class="sub-text">Active Holdings</div>
+            </div>
+            <div class="card">
+                <h2>🧪 Paper Portfolio</h2>
+                <div class="big-number" id="paperEquity">–</div>
+                <div class="sub-text" id="paperSub">Starts when the bot first runs</div>
+            </div>
+        </div>
+        
+        <!-- Holdings table -->
+        <div class="grid">
+            <div class="card full-width">
+                <h2>📈 Stock Holdings</h2>
+                <div id="holdingsTable">
+                    <div class="empty-state">Click "Refresh" to load data</div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Options table -->
+        <div class="grid">
+            <div class="card full-width">
+                <h2>📋 Options Positions</h2>
+                <div id="optionsTable">
+                    <div class="empty-state">No options positions</div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Trade log -->
+        <div class="grid">
+            <div class="card">
+                <h2>📜 Trade Log</h2>
+                <div id="tradeLog" class="trade-log">
+                    <div class="empty-state">No trades yet</div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Last update timestamp -->
+        <div class="last-update">Last updated: <span id="lastUpdate">Never</span></div>
+    </div>
+    
+    <script>
+        /* ============================================================
+           JAVASCRIPT - Dashboard functionality
+           ============================================================ */
+        
+        // Auto-refresh settings
+        let autoRefresh = true;
+        let refreshInterval = 30000;  // 30 seconds
+        
+        /**
+         * Format a number as currency (e.g., $1,234.56)
+         */
+        function formatMoney(value) {
+            return '$' + parseFloat(value || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        }
+        
+        /**
+         * Format a number as percentage with sign (e.g., +5.23%)
+         */
+        function formatPercent(value) {
+            const num = parseFloat(value || 0);
+            const sign = num >= 0 ? '+' : '';
+            return sign + num.toFixed(2) + '%';
+        }
+        
+        /**
+         * Get CSS class for a trading signal
+         */
+        function getSignalClass(signal) {
+            if (!signal) return 'signal-wait';
+            switch(signal.toUpperCase()) {
+                case 'BUY': return 'signal-buy';
+                case 'SELL': return 'signal-sell';
+                case 'HOLD': return 'signal-hold';
+                default: return 'signal-wait';
+            }
+        }
+        
+        /**
+         * Fetch current bot status from server
+         */
+        async function fetchStatus() {
+            try {
+                const response = await fetch('/api/status');
+                const data = await response.json();
+                updateDashboard(data);
+            } catch (e) {
+                console.error('Error fetching status:', e);
+            }
+        }
+        
+        /**
+         * Update all dashboard elements with new data
+         */
+        function updateDashboard(data) {
+            // Update status badge and button states
+            const badge = document.getElementById('statusBadge');
+            const startBtn = document.getElementById('startBtn');
+            const stopBtn = document.getElementById('stopBtn');
+            
+            if (data.running) {
+                badge.textContent = 'RUNNING';
+                badge.className = 'status-badge status-running';
+                startBtn.disabled = true;
+                stopBtn.disabled = false;
+            } else if (data.halted) {
+                badge.textContent = 'HALTED';
+                badge.className = 'status-badge status-halted';
+                startBtn.disabled = true;
+                stopBtn.disabled = true;
+            } else {
+                badge.textContent = 'STOPPED';
+                badge.className = 'status-badge status-stopped';
+                startBtn.disabled = false;
+                stopBtn.disabled = true;
+            }
+            
+            updateMarketLine(data);
+            updatePaperCard(data.paper);
+            
+            // Update summary cards
+            document.getElementById('equity').textContent = formatMoney(data.equity);
+            document.getElementById('cash').textContent = formatMoney(data.cash);
+            
+            // Count active positions (stocks + options)
+            let posCount = 0;
+            if (data.holdings_info) {
+                posCount = Object.values(data.holdings_info).filter(h => h.quantity > 0).length;
+            }
+            posCount += (data.options || []).length;
+            document.getElementById('positionCount').textContent = posCount;
+            
+            // Update tables
+            updateHoldingsTable(data);
+            updateOptionsTable(data.options || []);
+            updateTradeLog(data.trade_log || []);
+            
+            // Update timestamp
+            document.getElementById('lastUpdate').textContent = data.last_update || 'Never';
+        }
+        
+        /**
+         * Mode badge, market status, PDT counter, last tick and halt banner
+         */
+        function updateMarketLine(data) {
+            const mode = document.getElementById('modeBadge');
+            const live = data.mode === 'LIVE';
+            mode.textContent = live ? 'LIVE' : 'PAPER';
+            mode.className = 'mode-badge ' + (live ? 'mode-live' : 'mode-paper');
+            mode.title = live ? 'Real orders are being placed with Robinhood.'
+                              : 'Orders are simulated and logged only. No real trades are placed.';
+            
+            const m = data.market || {};
+            document.getElementById('marketDot').className = 'market-dot ' + (m.open ? 'open' : 'closed');
+            let text;
+            if (m.open) {
+                const closes = m.closes_at ? new Date(m.closes_at).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) : '';
+                text = 'Market open' + (closes ? ' · bot stops at ' + closes : '') + (m.early_close ? ' (early close)' : '');
+            } else {
+                text = 'Market closed · ' + (m.reason || '') + (m.next_open_label ? ' · next window ' + m.next_open_label : '');
+            }
+            document.getElementById('marketText').textContent = text;
+            
+            const pdt = data.pdt;
+            document.getElementById('pdtText').textContent = (pdt && pdt.applies)
+                ? `Day trades: ${pdt.day_trades_in_window}/${pdt.limit} in 5 days` : '';
+            document.getElementById('tickText').textContent = data.last_tick
+                ? 'Last bot check: ' + new Date(data.last_tick).toLocaleTimeString() : '';
+            
+            const banner = document.getElementById('haltBanner');
+            if (data.halted) {
+                document.getElementById('haltReason').textContent =
+                    `${data.halted.reason} (${new Date(data.halted.at).toLocaleString()})`;
+                banner.style.display = 'block';
+            } else {
+                banner.style.display = 'none';
+            }
+            document.getElementById('killBtn').disabled = !!data.halted;
+        }
+        
+        /**
+         * Simulated portfolio the bot trades in PAPER mode
+         */
+        function updatePaperCard(paper) {
+            const big = document.getElementById('paperEquity');
+            const sub = document.getElementById('paperSub');
+            if (!paper || !paper.initialized) {
+                big.textContent = '–';
+                sub.textContent = 'Starts when the bot first runs';
+                return;
+            }
+            big.textContent = formatMoney(paper.equity);
+            const held = Object.entries(paper.positions || {}).map(([s, p]) => `${s} ×${p.shares}`).join(', ');
+            const ret = (paper.return_pct * 100).toFixed(2) + '%';
+            sub.innerHTML = `<span class="${paper.pnl >= 0 ? 'positive' : 'negative'}">${paper.pnl >= 0 ? '+' : ''}${escapeHtml(ret)}</span>`
+                + ` · cash ${escapeHtml(formatMoney(paper.cash))}` + (held ? ` · ${escapeHtml(held)}` : '');
+        }
+        
+        /**
+         * Plain-language explanation of what would trigger the next trade
+         */
+        function signalHint(data, stock) {
+            const t = (data.triggers || {})[stock];
+            const reason = (data.decisions || {})[stock];
+            if (!t) return '';
+            if (t.prices_collected < t.needed) {
+                return `Collecting prices ${t.prices_collected}/${t.needed}`;
+            }
+            // In paper mode the bot's position is the simulated one, not the real account's
+            const held = data.mode === 'PAPER'
+                ? !!((data.paper || {}).positions || {})[stock]
+                : ((data.holdings_info || {})[stock] || {}).quantity > 0;
+            let hint = held ? `Sells above ${formatMoney(t.sell_above)}` : `Buys below ${formatMoney(t.buy_below)}`;
+            if (reason && !['Holding', 'No signal'].includes(reason)) hint += ' · ' + reason;
+            return hint;
+        }
+        
+        /**
+         * Render the holdings table
+         */
+        function updateHoldingsTable(data) {
+            const container = document.getElementById('holdingsTable');
+            const holdings = data.holdings_info || {};
+            
+            // Show stocks that either have holdings or are configured to monitor
+            const stocks = Object.keys(holdings).filter(s => holdings[s].quantity > 0 || holdings[s].configured);
+            
+            if (stocks.length === 0) {
+                container.innerHTML = '<div class="empty-state">No holdings</div>';
+                return;
+            }
+            
+            // Build table HTML
+            let html = `<table>
+                <thead>
+                    <tr>
+                        <th>Symbol</th>
+                        <th>Shares</th>
+                        <th>Avg Price</th>
+                        <th>Current</th>
+                        <th>Equity</th>
+                        <th>P/L %</th>
+                        <th>Signal</th>
+                        <th>SMA</th>
+                        <th>Ratio</th>
+                    </tr>
+                </thead>
+                <tbody>`;
+            
+            stocks.forEach(stock => {
+                const info = holdings[stock] || {};
+                const price = data.prices ? data.prices[stock] : 0;
+                const signal = data.signals ? data.signals[stock] : '';
+                const sma = data.sma_values ? data.sma_values[stock] : 0;
+                const ratio = data.ratios ? data.ratios[stock] : 1;
+                const pctClass = info.percent_change >= 0 ? 'positive' : 'negative';
+                
+                html += `<tr>
+                    <td><strong>${stock}</strong></td>
+                    <td>${info.quantity || 0}</td>
+                    <td>${formatMoney(info.avg_price)}</td>
+                    <td>${formatMoney(price)}</td>
+                    <td>${formatMoney(info.equity)}</td>
+                    <td class="${pctClass}">${formatPercent(info.percent_change)}</td>
+                    <td class="${getSignalClass(signal)}">${signal || '-'}<span class="signal-hint">${escapeHtml(signalHint(data, stock))}</span></td>
+                    <td>${sma ? formatMoney(sma) : '-'}</td>
+                    <td>${ratio ? ratio.toFixed(4) : '-'}</td>
+                </tr>`;
+            });
+            
+            html += '</tbody></table>';
+            container.innerHTML = html;
+        }
+        
+        /**
+         * Render the options table
+         */
+        function updateOptionsTable(options) {
+            const container = document.getElementById('optionsTable');
+            
+            if (!options || options.length === 0) {
+                container.innerHTML = '<div class="empty-state">No options positions</div>';
+                return;
+            }
+            
+            let html = `<table>
+                <thead>
+                    <tr>
+                        <th>Symbol</th>
+                        <th>Type</th>
+                        <th>Strike</th>
+                        <th>Expiration</th>
+                        <th>Qty</th>
+                        <th>Avg Price</th>
+                        <th>Current</th>
+                        <th>Value</th>
+                        <th>P/L %</th>
+                    </tr>
+                </thead>
+                <tbody>`;
+            
+            options.forEach(opt => {
+                const pctClass = opt.percent_change >= 0 ? 'positive' : 'negative';
+                const typeClass = opt.type === 'CALL' ? 'signal-buy' : 'signal-sell';
+                
+                html += `<tr>
+                    <td><strong>${opt.symbol}</strong></td>
+                    <td class="${typeClass}">${opt.type}</td>
+                    <td>${formatMoney(opt.strike)}</td>
+                    <td>${opt.expiration}</td>
+                    <td>${opt.quantity}</td>
+                    <td>${formatMoney(opt.avg_price)}</td>
+                    <td>${formatMoney(opt.current_price)}</td>
+                    <td>${formatMoney(opt.equity)}</td>
+                    <td class="${pctClass}">${formatPercent(opt.percent_change)}</td>
+                </tr>`;
+            });
+            
+            html += '</tbody></table>';
+            container.innerHTML = html;
+        }
+        
+        /**
+         * Render the trade log
+         */
+        function updateTradeLog(logs) {
+            const container = document.getElementById('tradeLog');
+            
+            if (!logs || logs.length === 0) {
+                container.innerHTML = '<div class="empty-state">No trades yet</div>';
+                return;
+            }
+            
+            let html = '';
+            logs.forEach(log => {
+                const logClass = log.action === 'BUY' ? 'log-buy' : 'log-sell';
+                html += `<div class="log-entry ${logClass}">
+                    <span><strong>${log.stock}</strong> ${log.action} ${log.shares} @ ${formatMoney(log.price)}</span>
+                    <span style="color: #666">${log.time}</span>
+                </div>`;
+            });
+            
+            container.innerHTML = html;
+        }
+        
+        /**
+         * Start the trading bot
+         */
+        async function startBot() {
+            try {
+                const response = await fetch('/api/bot/start', { method: 'POST' });
+                const data = await response.json();
+                if (data.success) {
+                    fetchStatus();  // Refresh dashboard
+                } else {
+                    alert(data.message || 'Failed to start bot');
+                }
+            } catch (e) {
+                console.error('Error starting bot:', e);
+                alert('Error starting bot');
+            }
+        }
+        
+        /**
+         * Stop the trading bot
+         */
+        async function killSwitch() {
+            if (!confirm('Kill switch: stop the bot and keep it stopped, even after restarts, until you press Resume?')) return;
+            try {
+                const response = await fetch('/api/bot/halt', { method: 'POST' });
+                const data = await response.json();
+                if (!data.success) alert(data.message || 'Failed to halt trading');
+                setTimeout(fetchStatus, 1000);
+            } catch (e) {
+                alert('Error halting trading');
+            }
+        }
+        
+        async function resumeTrading() {
+            if (!confirm('Clear the halt? The bot stays stopped until you press Start.')) return;
+            try {
+                const response = await fetch('/api/bot/resume', { method: 'POST' });
+                const data = await response.json();
+                if (!data.success) alert(data.message || 'Failed to resume');
+                fetchStatus();
+            } catch (e) {
+                alert('Error resuming');
+            }
+        }
+        
+        function escapeHtml(text) {
+            return String(text).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+        }
+        
+        async function stopBot() {
+            try {
+                const response = await fetch('/api/bot/stop', { method: 'POST' });
+                const data = await response.json();
+                if (data.success) {
+                    setTimeout(fetchStatus, 1000);  // Refresh after 1 second
+                } else {
+                    alert(data.message || 'Failed to stop bot');
+                }
+            } catch (e) {
+                console.error('Error stopping bot:', e);
+                alert('Error stopping bot');
+            }
+        }
+        
+        /**
+         * Manually refresh data from Robinhood
+         */
+        async function refreshData() {
+            const btn = document.querySelector('.btn-refresh');
+            btn.textContent = '↻ Loading...';
+            btn.disabled = true;
+            
+            try {
+                const response = await fetch('/api/refresh');
+                const data = await response.json();
+                
+                if (response.status === 401 && data.needs_auth) {
+                    // Show auth required message
+                    showMfaError(data.error);
+                } else if (data.success === false) {
+                    console.error('Refresh failed:', data.error);
+                } else {
+                    // Success - update dashboard
+                    await fetchStatus();
+                    hideMfaError();
+                }
+            } catch (e) {
+                console.error('Error refreshing:', e);
+            } finally {
+                btn.textContent = '↻ Refresh';
+                btn.disabled = false;
+            }
+        }
+        
+        /**
+         * Show MFA required error banner
+         */
+        function showMfaError(message) {
+            let banner = document.getElementById('mfaBanner');
+            if (!banner) {
+                banner = document.createElement('div');
+                banner.id = 'mfaBanner';
+                banner.style.cssText = 'background: linear-gradient(90deg, #ff6b35, #f7c59f); color: #000; padding: 20px; border-radius: 12px; margin-bottom: 20px; text-align: center;';
+                banner.innerHTML = `
+                    <h3 style="margin: 0 0 10px 0;">🔐 Robinhood Connection Required</h3>
+                    <p style="margin: 0 0 15px 0;">You need to authenticate with Robinhood to view your portfolio.</p>
+                    <a href="/auth-robinhood" style="display: inline-block; background: #000; color: #fff; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: 600;">
+                        📱 Connect Robinhood
+                    </a>
+                    <p style="margin: 15px 0 0 0; font-size: 0.85em; opacity: 0.8;">
+                        You'll approve the login on your phone - no codes needed!
+                    </p>
+                `;
+                document.querySelector('.container').insertBefore(banner, document.querySelector('.grid'));
+            }
+        }
+        
+        /**
+         * Hide MFA error banner
+         */
+        function hideMfaError() {
+            const banner = document.getElementById('mfaBanner');
+            if (banner) banner.remove();
+        }
+        
+        /**
+         * Logout and redirect to login page
+         */
+        async function logout() {
+            if (confirm('Are you sure you want to logout?')) {
+                await fetch('/api/logout', { method: 'POST' });
+                window.location.href = '/login';
+            }
+        }
+        
+        // Initial load: show local status (market, badges, paper portfolio) right away,
+        // then refresh account data from Robinhood
+        fetchStatus();
+        refreshData();
+        
+        // Auto-refresh every 30 seconds
+        setInterval(() => {
+            if (autoRefresh) fetchStatus();
+        }, refreshInterval);
+        
+        // Register Service Worker for PWA
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('/sw.js')
+                .then(reg => console.log('Service Worker registered'))
+                .catch(err => console.log('Service Worker registration failed:', err));
+        }
+        
+        // Closing or leaving this page doesn't stop the server: the bot keeps trading in the
+        // background. Stop it with Ctrl+C or by closing its console window.    </script>
+</body>
+</html>
