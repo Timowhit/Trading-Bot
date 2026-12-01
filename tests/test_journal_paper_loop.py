@@ -104,6 +104,15 @@ def test_bot_loop_trades_paper_portfolio(load_app, monkeypatch):
         if ticks['n'] >= 6:
             runner.stop_event.set()
     runner.sleep = fake_sleep
+    sent = []
+
+    class Rec:
+        name = 'rec'
+
+        def send(self, title, message, priority='default'):
+            sent.append(title)
+    from tradingbot.notify import Notifier
+    runner.notifier = Notifier([Rec()], background=False)
 
     runner.set(running=True)
     runner.stop_event.clear()
@@ -121,3 +130,4 @@ def test_bot_loop_trades_paper_portfolio(load_app, monkeypatch):
     assert m.STORE.recent_prices('TEST', 10, 60, m.MarketClock.now()), 'prices saved for warm-up'
     assert runner.running is False
     assert [t['action'] for t in runner.snapshot()['trade_log']] == ['SELL', 'BUY']
+    assert sent == ['🟢 PAPER BUY TEST', '🔴 PAPER SELL TEST']

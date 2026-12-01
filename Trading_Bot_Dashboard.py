@@ -32,6 +32,7 @@ from tradingbot.bot import BotRunner
 from tradingbot.broker import RobinhoodBroker
 from tradingbot.credentials import credentials_exist
 from tradingbot.market_clock import MarketClock  # noqa: F401  (tests use it through this module)
+from tradingbot.notify import Notifier, channels_from_env
 from tradingbot.paper import PaperPortfolio
 from tradingbot.presets import MarketRegimeDetector
 from tradingbot.rh_auth import RobinhoodLogin
@@ -105,8 +106,12 @@ def _bot_login_check():
     return None
 
 
+# Trade / halt / error / daily-summary messages; channels come from NOTIFY_* env vars
+NOTIFIER = Notifier(channels_from_env(), settings_loader=SETTINGS.load)
+
 BROKER = RobinhoodBroker(rh)
-RUNNER = BotRunner(BROKER, SETTINGS, STORE, PAPER, paper_lock, _bot_login_check, mode=TRADING_MODE)
+RUNNER = BotRunner(BROKER, SETTINGS, STORE, PAPER, paper_lock, _bot_login_check, mode=TRADING_MODE,
+                   notifier=NOTIFIER)
 MARKET_REGIME = MarketRegimeDetector(BROKER, _bot_login_check)
 
 SERVICES = Services(
@@ -114,7 +119,7 @@ SERVICES = Services(
     paper_lock=paper_lock, runner=RUNNER, broker=BROKER, regime=MARKET_REGIME,
     rh_session=RH_SESSION, rh_login=RH_LOGIN,
     login_limiter=LoginRateLimiter(max_failures=5, window_seconds=15 * 60),
-    env_file_path=ENV_FILE_PATH, trading_mode=TRADING_MODE,
+    env_file_path=ENV_FILE_PATH, notifier=NOTIFIER, trading_mode=TRADING_MODE,
 )
 app = create_app(SERVICES, secret_key=_load_secret_key())   # stable key: logins survive redeploys
 

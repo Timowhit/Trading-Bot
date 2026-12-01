@@ -17,6 +17,7 @@ A Python-based trading bot with a real-time web dashboard for monitoring and man
 - **Configurable Settings** - Customize stocks, trading parameters, and timing
 - **Auto-setup** - Guided credential setup if `.env` file is missing
 - **Trade Logging** - Track all trading activity in real-time
+- **Notifications** - Phone push (ntfy), Discord, Telegram or email on trades, halts, errors, and a daily summary
 
 ## 🚀 Quickstart
 
@@ -115,6 +116,7 @@ Trading-Bot/
 │   ├── bot.py                 #   BotRunner: the trading loop thread, start/stop/halt, live state
 │   ├── broker.py              #   RobinhoodBroker: account, prices, holdings, options (orders disabled)
 │   ├── settings.py            #   default settings, bot_settings.json load/save, validation
+│   ├── notify.py              #   notifications: ntfy, Discord, Telegram, email
 │   ├── presets.py             #   the 6 market presets + market-regime detection (SPY/VIXY)
 │   ├── strategy.py            #   SMA mean-reversion signals
 │   ├── engine.py              #   signal + account → order decision (shared with backtests)
@@ -400,6 +402,27 @@ cd /d "%~dp0"
 python Trading_Bot_Dashboard.py
 ```
 
+## 🔔 Notifications
+
+The bot can message you when it buys or sells, when trading is halted (kill switch or daily loss
+limit), when it hits an error (at most once per 30 minutes for the same error), and with a summary
+after the market closes. Turn each one on or off under **Settings → Notifications**, then press
+**Send test notification**.
+
+Pick one or more channels and add their settings to `.env` (locally) or your Render environment,
+then restart:
+
+| Channel | Settings | Setup |
+|---|---|---|
+| **ntfy** (easiest) | `NOTIFY_NTFY_TOPIC` | Install the free ntfy app, subscribe to a long random topic name, put the same name here. |
+| Discord | `NOTIFY_DISCORD_WEBHOOK` | Channel settings → Integrations → Webhooks → copy URL. |
+| Telegram | `NOTIFY_TELEGRAM_BOT_TOKEN`, `NOTIFY_TELEGRAM_CHAT_ID` | Create a bot with @BotFather, message it, read your chat id from `getUpdates`. |
+| Email | `NOTIFY_SMTP_HOST`, `NOTIFY_SMTP_USER`, `NOTIFY_SMTP_PASSWORD`, `NOTIFY_EMAIL_TO` | Gmail: `smtp.gmail.com`, port 587, and an App Password. |
+
+These values are secrets (anyone with the webhook URL or token can post to you), so they live in
+environment variables and are never shown in the dashboard. Messages are sent in the background,
+so a slow or broken channel never delays trading. The daily summary is sent only while the bot is running.
+
 ## 📋 API Endpoints
 
 | Endpoint | Method | Description |
@@ -421,6 +444,8 @@ python Trading_Bot_Dashboard.py
 | `/api/refresh` | GET | Refresh data from Robinhood |
 | `/api/setup/credentials` | POST | Save Robinhood credentials |
 | `/api/shutdown` | POST | Shut down the server (local mode only; not called automatically) |
+| `/api/notifications` | GET | Configured notification channels (names only) and which events are on |
+| `/api/notifications/test` | POST | Send a test message to every channel |
 
 ## ⚖️ Disclaimer
 

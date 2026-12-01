@@ -115,6 +115,10 @@ function populateForm(settings) {
     document.getElementById('maxDailyLossPct').value = pct(settings.max_daily_loss_pct, 0.05);
     document.getElementById('limitOffsetPct').value = pct(settings.limit_offset_pct, 0.001);
     document.getElementById('pdtGuard').checked = settings.pdt_guard !== false;
+    document.getElementById('notifyTrades').checked = settings.notify_trades !== false;
+    document.getElementById('notifyHalts').checked = settings.notify_halts !== false;
+    document.getElementById('notifyErrors').checked = settings.notify_errors !== false;
+    document.getElementById('notifyDailySummary').checked = settings.notify_daily_summary !== false;
 }
 
 // Get current form values
@@ -136,6 +140,10 @@ function getFormValues() {
         max_daily_loss_pct: (parseFloat(document.getElementById('maxDailyLossPct').value) || 0) / 100,
         limit_offset_pct: (parseFloat(document.getElementById('limitOffsetPct').value) || 0) / 100,
         pdt_guard: document.getElementById('pdtGuard').checked,
+        notify_trades: document.getElementById('notifyTrades').checked,
+        notify_halts: document.getElementById('notifyHalts').checked,
+        notify_errors: document.getElementById('notifyErrors').checked,
+        notify_daily_summary: document.getElementById('notifyDailySummary').checked,
         custom_presets: customPresets
     };
 }
@@ -324,3 +332,34 @@ async function confirmDelete() {
 
 // Initialize
 loadSettings();
+
+// ---------------- Notifications ----------------
+async function loadNotificationStatus() {
+    const box = document.getElementById('notifyStatus');
+    try {
+        const data = await (await fetch('/api/notifications')).json();
+        const channels = data.channels || [];
+        box.className = 'notify-status ' + (channels.length ? 'on' : 'off');
+        box.textContent = channels.length
+            ? 'Sending to: ' + channels.join(', ')
+            : 'No channel set up yet. Add a NOTIFY_* setting to your .env (or Render environment) '
+              + 'and restart. The easiest is NOTIFY_NTFY_TOPIC with the free ntfy phone app; see README.';
+        document.getElementById('notifyTestBtn').disabled = !channels.length;
+    } catch (e) {
+        box.textContent = 'Could not check notification channels.';
+    }
+}
+
+async function sendTestNotification() {
+    const out = document.getElementById('notifyTestResult');
+    out.textContent = 'Sending…';
+    try {
+        const r = await fetch('/api/notifications/test', {method: 'POST'});
+        const data = await r.json();
+        out.textContent = (data.success ? '✓ ' : '✗ ') + data.message;
+    } catch (e) {
+        out.textContent = '✗ Could not send the test notification.';
+    }
+}
+
+loadNotificationStatus();

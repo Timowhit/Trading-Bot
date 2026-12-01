@@ -38,6 +38,17 @@ _Last updated: 2026-11-30 (restructure: templates, bot runner, broker seam)_
 
 ## 2. Activity log
 
+### 2026-11-30 (later): notifications (P6)
+- `tradingbot/notify.py`: `Notifier` with ntfy, Discord, Telegram and SMTP email channels, set up with
+  `NOTIFY_*` env vars (secrets, so not in settings). Sends from a background thread; a failing channel
+  is logged (error text only, never the URL/token) and doesn't stop the others. Plain-http URLs refused.
+- Events: every paper BUY/SELL, halts (kill switch and daily loss limit), errors (can't start / iteration
+  error / loop crash; the same error at most every 30 min), and a daily summary when the market closes.
+- Settings page: Notifications card (channel status, 4 toggles, Send test). API: `GET /api/notifications`,
+  `POST /api/notifications/test`.
+- Checked: 114 tests (14 new, plus the end-to-end loop test now asserts BUY/SELL notifications); real
+  HTTPS requests to a local test server for ntfy and Discord; the Settings card in Chromium in both states.
+
 ### 2026-11-30: restructure, steps 1–3
 Owner asked whether the structure made sense and whether to add Express (as in CSE340). Answer: no
 Express. All the logic is Python, so a Node server would mean two runtimes and duplicated auth.
@@ -331,7 +342,7 @@ Phases 0–2 are mechanical and low-risk. Phases 3–6 are where the project gai
 | P3 | 🟠 | L | **Backtest lab** | Pick symbols, dates, strategy, preset → run → charts + metrics; "apply these settings" button. |
 | P4 | 🟠 | M | **Per-symbol detail** | Price chart with SMA band, buy/sell markers, current signal and distance to trigger. |
 | P5 | ◐ | S | **Partly done 2026-11-29** (`/healthz`, market status line and last-check time on the dashboard; no token-expiry view yet.) **Health / status page** | Robinhood session age and expiry, last loop tick, last error, market open/closed, next open. Doubles as an uptime-monitor endpoint (`/healthz`). |
-| P6 | 🟡 | M | **Notifications** | Email / Telegram / Discord / web push on trades, errors, token expiring, daily summary. |
+| P6 | ✅ | M | **Done 2026-11-30:** ntfy / Discord / Telegram / email; trades, halts, errors (deduplicated), daily summary; per-event toggles + test button. Token-expiry alert not yet (needs a way to know expiry). **Notifications** | Email / Telegram / Discord / web push on trades, errors, token expiring, daily summary. |
 | P7 | 🟡 | S | **Watchlist manager** | Add/remove tickers with validation (ticker exists, tradable, price, avg volume). |
 | P8 | 🟡 | M | **Onboarding wizard** | One flow: credentials → 2FA → dashboard password → pick preset → paper mode on. Replaces today's 4 separate setup pages. |
 | P9 | 🟡 | S | **Activity/audit page** | The audit log from S12, human-readable. |
