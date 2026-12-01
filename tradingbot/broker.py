@@ -9,6 +9,8 @@ Live order placement is disabled on purpose: PAPER mode fills orders in
 tradingbot.paper instead. See Claude.md before enabling it.
 """
 
+import datetime as dt
+
 
 class LiveTradingDisabled(RuntimeError):
     pass
@@ -49,6 +51,24 @@ class RobinhoodBroker:
         """Daily closing prices over `span`, oldest first (0.0 where a close is missing)."""
         bars = self.rh.stocks.get_stock_historicals(symbol, interval='day', span=span) or []
         return [float(bar.get('close_price') or 0) for bar in bars]
+
+    def daily_bars(self, symbol, days):
+        """
+        [(date, close)] for the last completed trading days, oldest first, enough to
+        cover `days` bars. Robinhood labels each daily bar with the date it covers.
+        """
+        span = '3month' if days <= 55 else 'year' if days <= 240 else '5year'
+        bars = self.rh.stocks.get_stock_historicals(symbol, interval='day', span=span) or []
+        out = []
+        for bar in bars:
+            try:
+                day = dt.date.fromisoformat(str(bar['begins_at'])[:10])
+                close = float(bar['close_price'])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if close > 0:
+                out.append((day, close))
+        return out
 
     def raw_holdings(self):
         return self.rh.account.build_holdings() or {}

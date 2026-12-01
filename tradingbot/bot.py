@@ -17,7 +17,7 @@ from .market_clock import ET, MarketClock
 from .notify import NullNotifier, daily_summary_message, trade_message
 from .paper import InsufficientFunds
 from .risk import DailyLossGuard, PDTGuard
-from .settings import make_market_clock, stocks_from
+from .settings import is_swing, make_market_clock, stocks_from, strategy_params
 from .strategy import TradingStrategy
 
 
@@ -176,9 +176,10 @@ class BotRunner:
 
             settings = self.settings.load()
             stocks = stocks_from(settings)
-            trading_buffer = settings.get('trading_buffer', 0.002)
-            sma_window = settings.get('sma_window', 12)
+            swing = is_swing(settings)
+            sma_window, trading_buffer = strategy_params(settings)
             check_interval = int(settings.get('check_interval', 30))
+            lead = dt.timedelta(minutes=int(settings.get('swing_decision_lead_minutes', 15)))
 
             clock = self.clock_factory(settings)
             pdt_guard = PDTGuard(clock, settings.get('pdt_state'), enabled=settings.get('pdt_guard', True))
@@ -186,7 +187,11 @@ class BotRunner:
             stopped_out = {}   # symbol -> date of its last stop-loss (no re-entry that day)
 
             log(f"Monitoring stocks: {', '.join(stocks)}")
-            log(f"Trading buffer: {trading_buffer} | SMA window: {sma_window}")
+            if swing:
+                log(f"Style: DAILY SWING | SMA: {sma_window} daily closes | buffer: {trading_buffer} | "
+                    f"decides {lead.seconds // 60} min before the close")
+            else:
+                log(f"Style: intraday | Trading buffer: {trading_buffer} | SMA window: {sma_window}")
             log(f"Stop-loss: {settings.get('stop_loss_pct')} | Take-profit: {settings.get('take_profit_pct')} | "
                 f"Daily loss limit: {settings.get('max_daily_loss_pct')} | PDT guard: {pdt_guard.enabled}")
 
@@ -196,7 +201,7 @@ class BotRunner:
             # so an old session's prices don't mix into today's average)
             startup = MarketClock.now()
             self.store.prune_prices(startup - dt.timedelta(days=7))
-            for stock in stocks:
+            for stock in ([] if swing else stocks):
                 recent = self.store.recent_prices(stock, sma_window * 2, max_age_minutes=20, now=startup)
                 if recent:
                     strategy.seed_history(stock, recent)
@@ -204,6 +209,7 @@ class BotRunner:
 
             iteration = 0
             traded_today = None   # date the market was last seen open (for the daily summary)
+            decided_on = None     # swing: date of the last daily decision
             while not self.stop_event.is_set():
                 market = clock.status()
                 self.set(market=market)
@@ -217,8 +223,23 @@ class BotRunner:
                     self._wait(60, step=10)   # re-check the clock each minute
                     continue
 
+                if swing:
+                    now = MarketClock.now()
+                    decides_at = dt.datetime.fromisoformat(market['closes_at']) - lead
+                    self.set(swing={'decides_at': decides_at.isoformat(timespec='minutes'),
+                                    'decided_today': decided_on == now.date()})
+                    if decided_on == now.date() or now < decides_at:
+                        self._wait(60, step=10)   # one decision a day, near the close
+                        continue
+                    decided_on = now.date()
+                    self.set(swing={'decides_at': decides_at.isoformat(timespec='minutes'),
+                                    'decided_today': True})
+                    log(f"Daily swing decision for {decided_on}")
+
                 iteration += 1
                 try:
+                    if swing:
+                        strategy = self._swing_strategy(stocks, sma_window, trading_buffer, decided_on)
                     if not self._tick(iteration, settings, stocks, sma_window, strategy, pdt_guard,
                                       loss_guard, stopped_out):
                         break
@@ -227,6 +248,9 @@ class BotRunner:
                     traceback.print_exc()
                     self.notifier.notify('error', '⚠️ Bot error', f"Error in iteration: {e}", priority='high')
 
+                if swing:
+                    log(f"Next swing decision: next trading day, {lead.seconds // 60} min before the close")
+                    continue
                 log(f"\nWaiting {check_interval} seconds...")
                 self._wait(check_interval)
         except Exception as e:
@@ -238,6 +262,24 @@ class BotRunner:
             log("TRADING BOT STOPPED")
             log("=" * 60)
             self.set(running=False)
+
+    def _swing_strategy(self, stocks, sma_days, buffer, today):
+        """
+        A strategy seeded with each stock's previous daily closes, so today's price
+        (added by _tick) is compared with the SMA of the last `sma_days` closes,
+        the same way the backtester treats daily bars.
+        """
+        strategy = TradingStrategy(stocks, sma_days, buffer)
+        for stock in stocks:
+            try:
+                closes = [close for day, close in self.broker.daily_bars(stock, sma_days) if day < today]
+            except Exception as e:
+                self.log(f"  {stock}: couldn't load daily history ({e})")
+                continue
+            strategy.seed_history(stock, closes[-(sma_days - 1):] if sma_days > 1 else [])
+            if len(closes) < sma_days - 1:
+                self.log(f"  {stock}: only {len(closes)} daily closes, need {sma_days - 1}: waiting")
+        return strategy
 
     def send_daily_summary(self, day):
         """Trades, realized P/L and paper equity change for `day` (an Eastern-time date)."""

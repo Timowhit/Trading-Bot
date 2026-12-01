@@ -12,6 +12,10 @@ Usage:
     # From Robinhood history (needs a saved Robinhood login on this computer)
     python -m tradingbot.backtest --symbols QQQ SPY --interval 5minute --span week
 
+    # Daily swing mode: daily closes, swing_sma_days / swing_buffer (5 years by default)
+    python -m tradingbot.backtest --symbols QQQ SPY --swing
+    python -m tradingbot.backtest --symbols QQQ SPY --swing --set swing_sma_days=50 --set swing_buffer=0.05
+
 Robinhood's historicals give one price per bar, so a 5-minute bar stands in
 for the bot's 30-second checks. Treat results as a rough guide, not a promise.
 """
@@ -38,6 +42,20 @@ DEFAULTS = {
     'take_profit_pct': 0.0,
     'max_daily_loss_pct': 0.0,
 }
+
+# Swing mode settings: map onto sma_window / trading_buffer for the replay
+SWING_DEFAULTS = {
+    'swing_sma_days': 20,
+    'swing_buffer': 0.03,
+}
+
+
+def swing_to_strategy(settings):
+    """Settings with the swing SMA/buffer in place of the intraday ones."""
+    out = {k: v for k, v in settings.items() if k not in SWING_DEFAULTS}
+    out['sma_window'] = int(settings.get('swing_sma_days', SWING_DEFAULTS['swing_sma_days']))
+    out['trading_buffer'] = float(settings.get('swing_buffer', SWING_DEFAULTS['swing_buffer']))
+    return out
 
 
 def run_backtest(bars, settings=None, starting_cash=10_000.0):
@@ -179,8 +197,10 @@ def main(argv=None):
     src = parser.add_mutually_exclusive_group(required=True)
     src.add_argument('--csv', help='CSV with timestamp,symbol,price columns')
     src.add_argument('--symbols', nargs='+', help='Fetch history from Robinhood for these symbols')
-    parser.add_argument('--interval', default='5minute', help='Robinhood bar size (5minute, 10minute, hour, day)')
-    parser.add_argument('--span', default='week', help='Robinhood span (day, week, month, 3month, year, 5year)')
+    parser.add_argument('--swing', action='store_true',
+                        help='Daily swing mode: daily bars and the swing_sma_days / swing_buffer settings')
+    parser.add_argument('--interval', default=None, help='Robinhood bar size (5minute, 10minute, hour, day)')
+    parser.add_argument('--span', default=None, help='Robinhood span (day, week, month, 3month, year, 5year)')
     parser.add_argument('--cash', type=float, default=10_000)
     parser.add_argument('--settings', help='bot_settings.json to take strategy settings from')
     parser.add_argument('--set', action='append', default=[], metavar='KEY=VALUE',
@@ -188,17 +208,24 @@ def main(argv=None):
     parser.add_argument('--json', action='store_true', help='Print full results as JSON')
     args = parser.parse_args(argv)
 
+    known = {**DEFAULTS, **(SWING_DEFAULTS if args.swing else {})}
     settings = {}
     if args.settings:
         with open(args.settings) as f:
-            settings = {k: v for k, v in json.load(f).items() if k in DEFAULTS}
+            settings = {k: v for k, v in json.load(f).items() if k in known}
     for item in args.set:
         key, _, value = item.partition('=')
-        if key not in DEFAULTS:
-            parser.error(f"unknown setting '{key}'. Choose from: {', '.join(DEFAULTS)}")
-        settings[key] = type(DEFAULTS[key])(float(value)) if isinstance(DEFAULTS[key], (int, float)) else value
+        if key not in known:
+            parser.error(f"unknown setting '{key}'. Choose from: {', '.join(known)}")
+        settings[key] = type(known[key])(float(value)) if isinstance(known[key], (int, float)) else value
+    if args.swing:
+        settings = swing_to_strategy(settings)
+        if args.interval not in (None, 'day'):
+            parser.error('--swing uses daily bars; leave out --interval')
+    interval = 'day' if args.swing else (args.interval or '5minute')
+    span = args.span or ('5year' if args.swing else 'week')
 
-    bars = load_csv(args.csv) if args.csv else load_robinhood(args.symbols, args.interval, args.span)
+    bars = load_csv(args.csv) if args.csv else load_robinhood(args.symbols, interval, span)
     result = run_backtest(bars, settings, args.cash)
     print(json.dumps(result, indent=2) if args.json else format_report(result))
 

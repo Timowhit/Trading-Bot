@@ -88,6 +88,8 @@ def get_status():
     data['paper'] = paper_summary_now()
     data['market'] = make_market_clock(settings).status()
     data['halted'] = settings.get('trading_halted')
+    data['timeframe'] = settings.get('timeframe', 'intraday')
+    data['swing_lead_minutes'] = settings.get('swing_decision_lead_minutes', 15)
     data['risk'] = {k: settings.get(k) for k in
                     ('stop_loss_pct', 'take_profit_pct', 'max_daily_loss_pct', 'limit_offset_pct', 'pdt_guard')}
     return jsonify(data)

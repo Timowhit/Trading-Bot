@@ -344,3 +344,11 @@ input:focus {
 .notify-status.off { background: rgba(255, 152, 0, 0.12); border: 1px solid rgba(255, 152, 0, 0.4); }
 #notifyTestBtn:disabled { opacity: 0.5; cursor: not-allowed; }
 #notifyTestResult { margin-top: 8px; }
+
+.style-options { display: grid; gap: 10px; margin-bottom: 18px; }
+.style-option { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 10px;
+                border: 1px solid rgba(255, 255, 255, 0.12); cursor: pointer; line-height: 1.5; color: #b0b0b0; }
+.style-option:has(input:checked) { border-color: #00d4ff; background: rgba(0, 212, 255, 0.08); }
+.style-option input { margin-top: 4px; }
+.style-option strong { display: block; color: #fff; }
+code { background: rgba(0, 0, 0, 0.3); padding: 1px 5px; border-radius: 4px; font-size: 0.85em; }
