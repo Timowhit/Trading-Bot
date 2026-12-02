@@ -5,7 +5,7 @@
 {% endblock %}
 {% block body %}
 <div class="container">
-    {% with title='📈 Performance', active='performance' %}{% include '_header.html' %}{% endwith %}
+    {% with icon='📈', title='Performance', active='performance' %}{% include '_header.html' %}{% endwith %}
 
     <div class="filters">
         <select id="days" onchange="load()">

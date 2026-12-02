@@ -44,3 +44,20 @@ def test_static_files_referenced_by_templates_are_served(load_app):
         r = c.get('/static/' + ref)
         assert r.status_code == 200, ref
         r.close()
+
+
+@pytest.mark.parametrize('path', ['/login', '/setup', '/setup-password', '/auth-robinhood', '/select-strategy',
+                                  '/settings', '/journal', '/performance', '/?skip_strategy=1'])
+def test_every_page_loads_the_shared_theme_first(load_app, path):
+    m, c, _ = load_app()
+    html = c.get(path, follow_redirects=True).get_data(as_text=True)
+    theme = html.index('css/theme.css')
+    page_css = [i for i in (html.find('css/', theme + 1),) if i != -1]
+    assert page_css and page_css[0] > theme      # page stylesheet comes after the theme
+
+
+def test_page_stylesheets_do_not_redefine_theme_tokens():
+    css_dir = os.path.join(os.path.dirname(TEMPLATES), 'static', 'css')
+    for name in os.listdir(css_dir):
+        if name != 'theme.css':
+            assert ':root' not in open(os.path.join(css_dir, name)).read(), name

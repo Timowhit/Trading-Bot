@@ -131,7 +131,7 @@ Trading-Bot/
 │   ├── secret_store.py        #   tokens/password hash in .bot_secrets.json
 │   └── web_security.py        #   login rate limit, cross-site request check
 ├── templates/                 # Jinja pages; every page extends base.html
-├── static/                    # css/ and js/, one file per page (plus shared app.css)
+├── static/                    # css/theme.css (shared colors and components) + one css/js file per page
 ├── scripts/
 │   └── generate_token.py      # Optional: ROBINHOOD_TOKEN for hosts without a disk
 ├── tests/                     # pytest suite (python -m pytest)

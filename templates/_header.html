@@ -1,5 +1,5 @@
 <header>
-    <h1>{{ title }}</h1>
+    <h1>{% if icon %}<span class="h1-icon">{{ icon }}</span> {% endif %}{{ title }}</h1>
     <nav>
         <span class="mode-badge" title="{{ 'Orders are simulated and logged only. No real trades are placed.' if mode == 'PAPER' else 'Real orders are being placed.' }}">{{ mode }}</span>
         <a href="/?skip_strategy=1">🤖 Dashboard</a>

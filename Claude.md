@@ -38,6 +38,18 @@ _Last updated: 2026-11-30 (restructure: templates, bot runner, broker seam)_
 
 ## 2. Activity log
 
+### 2026-12-02: one shared theme (U1)
+- `static/css/theme.css`, loaded first on every page by `base.html`: color/radius/font tokens and the
+  shared reset, body, title, card, button, form and message styles. A script replaced raw colors in the
+  page CSS with tokens and removed 173 declarations the theme now provides.
+- Intentional look changes, reviewed in before/after screenshots at desktop and phone width:
+  Settings title uses the brand gradient (was purple/pink); Journal and Performance use the same
+  background, cards and colors as the other pages; title emoji show in color (the gradient used to
+  flatten them, and turned 📈/📒 into solid squares); buttons use the page font; secondary buttons
+  all have the same border.
+- Caught and fixed in review: the password field's focus highlight disappeared (a page rule with equal
+  specificity loaded after the theme); the theme's focus rule now wins regardless of order.
+
 ### 2026-12-01: daily swing mode (T8, owner's A6 answer)
 - New `timeframe` setting: `intraday` (unchanged) or `swing`. Presets don't touch it, so every preset
   runs in either style.
@@ -369,7 +381,7 @@ Phases 0–2 are mechanical and low-risk. Phases 3–6 are where the project gai
 
 | # | Pri | Effort | Idea |
 |---|---|---|---|
-| U1 | ◐ | M | **Partly done 2026-11-30** (every page extends `base.html`; each page still has its own CSS file, not yet one shared theme.) **One shared layout** (`base.html`): nav bar, theme, footer. Pages currently each carry their own copy-pasted CSS. |
+| U1 | ✅ | M | **Done 2026-12-02:** `static/css/theme.css` (tokens + shared components) on every page; page CSS holds only page-specific rules. **One shared layout** (`base.html`): nav bar, theme, footer. Pages currently each carry their own copy-pasted CSS. |
 | U2 | ✅ | S | **Done 2026-11-29:** **Always-visible mode badge**: `PAPER` (blue) / `LIVE` (red) / `STOPPED` (grey) in the header. The single most important thing to know at a glance. |
 | U3 | ◐ | S | **Partly done 2026-11-29** (Confirmation on kill switch and resume; not yet on presets.) **Confirmations for risky actions**: start live, apply preset, kill switch. Show a diff of what changes. |
 | U4 | ✅ | S | **Done 2026-11-29:** **Explain the signal**: "BUY triggers if QQQ < $481.20 (−0.4% from SMA)". Today ratios like `0.9987` mean little to most users. |
