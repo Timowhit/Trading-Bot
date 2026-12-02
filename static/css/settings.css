@@ -334,3 +334,6 @@ input[type="text"], input[type="number"] {
 .style-option input { margin-top: 4px; }
 .style-option strong { display: block; color: #fff; }
 code { background: rgba(0, 0, 0, 0.3); padding: 1px 5px; border-radius: 4px; font-size: 0.85em; }
+
+.strategy-select { width: 100%; padding: 12px 15px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+                   background: var(--field); color: var(--text-strong); font-size: 0.95rem; }

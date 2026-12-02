@@ -12,6 +12,9 @@ Usage:
     # From Robinhood history (needs a saved Robinhood login on this computer)
     python -m tradingbot.backtest --symbols QQQ SPY --interval 5minute --span week
 
+    # Other strategies: sma (default), rsi, bollinger, sma_cross, macd
+    python -m tradingbot.backtest --symbols QQQ --swing --set strategy=rsi --set rsi_buy_below=25
+
     # Daily swing mode: daily closes, swing_sma_days / swing_buffer (5 years by default)
     python -m tradingbot.backtest --symbols QQQ SPY --swing
     python -m tradingbot.backtest --symbols QQQ SPY --swing --set swing_sma_days=50 --set swing_buffer=0.05
@@ -30,7 +33,7 @@ from .engine import decide
 from .performance import max_drawdown
 from .market_clock import ET
 from .risk import DailyLossGuard
-from .strategy import TradingStrategy
+from .strategy import STRATEGIES, make_strategy
 
 DEFAULTS = {
     'trading_buffer': 0.02,
@@ -41,6 +44,11 @@ DEFAULTS = {
     'stop_loss_pct': 0.0,
     'take_profit_pct': 0.0,
     'max_daily_loss_pct': 0.0,
+    'strategy': 'sma',
+    'rsi_period': 14, 'rsi_buy_below': 30.0, 'rsi_sell_above': 70.0,
+    'bb_period': 20, 'bb_std': 2.0,
+    'cross_fast': 10, 'cross_slow': 30,
+    'macd_fast': 12, 'macd_slow': 26, 'macd_signal': 9,
 }
 
 # Swing mode settings: map onto sma_window / trading_buffer for the replay
@@ -74,7 +82,9 @@ def run_backtest(bars, settings=None, starting_cash=10_000.0):
     if not bars:
         raise ValueError("No price data to backtest")
 
-    strategy = TradingStrategy(symbols, cfg['sma_window'], cfg['trading_buffer'])
+    if cfg['strategy'] not in STRATEGIES:
+        raise ValueError(f"unknown strategy '{cfg['strategy']}'. Choose from: {', '.join(STRATEGIES)}")
+    strategy = make_strategy(cfg, symbols)
     loss_guard = DailyLossGuard(cfg['max_daily_loss_pct'])
 
     cash = float(starting_cash)
@@ -218,6 +228,8 @@ def main(argv=None):
         if key not in known:
             parser.error(f"unknown setting '{key}'. Choose from: {', '.join(known)}")
         settings[key] = type(known[key])(float(value)) if isinstance(known[key], (int, float)) else value
+    if settings.get('strategy', 'sma') not in STRATEGIES:
+        parser.error(f"unknown strategy. Choose from: {', '.join(STRATEGIES)}")
     if args.swing:
         settings = swing_to_strategy(settings)
         if args.interval not in (None, 'day'):

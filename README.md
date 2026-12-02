@@ -301,6 +301,27 @@ With `trading_buffer = 0.02` (2%):
 - If SMA = $100 and price rises to $103 → **SELL** signal
 - If SMA = $100 and price is $99-$101 → **HOLD** signal
 
+### Choosing a strategy
+
+**Settings → Strategy** picks the rule; every strategy works in both trading styles below and with
+every preset. Periods count prices: one per check intraday, one per day in swing mode.
+
+| Strategy | Buys when | Sells when | Kind |
+|---|---|---|---|
+| `sma` (default) | price is `trading_buffer` below its SMA | price is `trading_buffer` above it | mean reversion |
+| `rsi` | RSI(`rsi_period`) < `rsi_buy_below` (30) | RSI > `rsi_sell_above` (70) | mean reversion |
+| `bollinger` | price < SMA − `bb_std`·σ over `bb_period` | price > SMA + `bb_std`·σ | mean reversion |
+| `sma_cross` | `cross_fast` SMA is above `cross_slow` SMA | fast SMA drops below slow | trend following |
+| `macd` | MACD(`macd_fast`, `macd_slow`) is above its `macd_signal` line | MACD drops below it | trend following |
+
+Stop-loss, take-profit, position sizing and the PDT guard apply to all of them. Compare them in the
+backtester before switching:
+
+```bash
+python -m tradingbot.backtest --symbols QQQ SPY --swing --set strategy=rsi
+python -m tradingbot.backtest --symbols QQQ SPY --swing --set strategy=sma_cross --set cross_slow=50
+```
+
 ### Trading styles: intraday or daily swing
 
 Pick one under **Settings → Trading Style**. Every preset works with either style.

@@ -77,14 +77,32 @@ def test_live_swing_signals_match_backtester(tmp_path, sma_days, buffer):
     """Day by day, the live swing strategy gives the same signal the backtest replay does."""
     days, closes = daily_series()
     runner = make_runner(tmp_path, SeriesBroker(days, closes))
+    settings = {'timeframe': 'swing', 'swing_sma_days': sma_days, 'swing_buffer': buffer}
     replay = TradingStrategy(['X'], sma_days, buffer)
     signals = set()
     for day, close in zip(days, closes):
         expected = replay.get_trade_signal('X', close)
-        live = runner._swing_strategy(['X'], sma_days, buffer, day).get_trade_signal('X', close)
+        live = runner._swing_strategy(settings, ['X'], day).get_trade_signal('X', close)
         assert live == expected, day
         signals.add(live)
     assert {'BUY', 'SELL', 'WAIT'} <= signals      # the series exercises every branch
+
+
+@pytest.mark.parametrize('strategy', ['rsi', 'bollinger', 'sma_cross', 'macd'])
+def test_live_swing_matches_backtester_for_every_strategy(tmp_path, strategy):
+    """Same parity check through make_strategy, for the other strategies."""
+    from tradingbot.strategy import make_strategy
+    days, closes = daily_series(250)
+    runner = make_runner(tmp_path, SeriesBroker(days, closes))
+    settings = {**default_settings(), 'timeframe': 'swing', 'strategy': strategy}
+    replay = make_strategy(settings, ['X'])
+    signals = set()
+    for day, close in zip(days, closes):
+        expected = replay.get_trade_signal('X', close)
+        live = runner._swing_strategy(settings, ['X'], day).get_trade_signal('X', close)
+        assert live == expected, (strategy, day)
+        signals.add(live)
+    assert {'BUY', 'SELL', 'WAIT'} <= signals, (strategy, signals)
 
 
 def test_backtest_swing_settings_mapping():

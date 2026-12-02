@@ -18,7 +18,7 @@ from .notify import NullNotifier, daily_summary_message, trade_message
 from .paper import InsufficientFunds
 from .risk import DailyLossGuard, PDTGuard
 from .settings import is_swing, make_market_clock, stocks_from, strategy_params
-from .strategy import TradingStrategy
+from .strategy import STRATEGIES, make_strategy
 
 
 def initial_state():
@@ -187,22 +187,25 @@ class BotRunner:
             stopped_out = {}   # symbol -> date of its last stop-loss (no re-entry that day)
 
             log(f"Monitoring stocks: {', '.join(stocks)}")
+            strategy = make_strategy(settings, stocks)
+            log(f"Strategy: {STRATEGIES.get(strategy.name, strategy.name)} (needs {strategy.lookback} prices)")
             if swing:
-                log(f"Style: DAILY SWING | SMA: {sma_window} daily closes | buffer: {trading_buffer} | "
-                    f"decides {lead.seconds // 60} min before the close")
-            else:
+                log(f"Style: DAILY SWING | decides {lead.seconds // 60} min before the close")
+                if strategy.name == 'sma':
+                    log(f"  SMA: {sma_window} daily closes | buffer: {trading_buffer}")
+            elif strategy.name == 'sma':
                 log(f"Style: intraday | Trading buffer: {trading_buffer} | SMA window: {sma_window}")
+            else:
+                log("Style: intraday")
             log(f"Stop-loss: {settings.get('stop_loss_pct')} | Take-profit: {settings.get('take_profit_pct')} | "
                 f"Daily loss limit: {settings.get('max_daily_loss_pct')} | PDT guard: {pdt_guard.enabled}")
-
-            strategy = TradingStrategy(stocks, sma_window, trading_buffer)
 
             # Warm up the SMA from prices saved before a restart (only recent ones,
             # so an old session's prices don't mix into today's average)
             startup = MarketClock.now()
             self.store.prune_prices(startup - dt.timedelta(days=7))
             for stock in ([] if swing else stocks):
-                recent = self.store.recent_prices(stock, sma_window * 2, max_age_minutes=20, now=startup)
+                recent = self.store.recent_prices(stock, strategy.history_cap, max_age_minutes=20, now=startup)
                 if recent:
                     strategy.seed_history(stock, recent)
                     log(f"  {stock}: warmed up with {len(recent)} saved prices")
@@ -239,8 +242,8 @@ class BotRunner:
                 iteration += 1
                 try:
                     if swing:
-                        strategy = self._swing_strategy(stocks, sma_window, trading_buffer, decided_on)
-                    if not self._tick(iteration, settings, stocks, sma_window, strategy, pdt_guard,
+                        strategy = self._swing_strategy(settings, stocks, decided_on)
+                    if not self._tick(iteration, settings, stocks, strategy.lookback, strategy, pdt_guard,
                                       loss_guard, stopped_out):
                         break
                 except Exception as e:
@@ -263,22 +266,22 @@ class BotRunner:
             log("=" * 60)
             self.set(running=False)
 
-    def _swing_strategy(self, stocks, sma_days, buffer, today):
+    def _swing_strategy(self, settings, stocks, today):
         """
-        A strategy seeded with each stock's previous daily closes, so today's price
-        (added by _tick) is compared with the SMA of the last `sma_days` closes,
-        the same way the backtester treats daily bars.
+        The configured strategy, seeded with each stock's previous daily closes, so
+        today's price (added by _tick) is judged the same way the backtester judges
+        a daily bar.
         """
-        strategy = TradingStrategy(stocks, sma_days, buffer)
+        strategy = make_strategy(settings, stocks)
         for stock in stocks:
             try:
-                closes = [close for day, close in self.broker.daily_bars(stock, sma_days) if day < today]
+                closes = [close for day, close in self.broker.daily_bars(stock, strategy.history_cap) if day < today]
             except Exception as e:
                 self.log(f"  {stock}: couldn't load daily history ({e})")
                 continue
-            strategy.seed_history(stock, closes[-(sma_days - 1):] if sma_days > 1 else [])
-            if len(closes) < sma_days - 1:
-                self.log(f"  {stock}: only {len(closes)} daily closes, need {sma_days - 1}: waiting")
+            strategy.seed_history(stock, closes)
+            if len(closes) < strategy.lookback - 1:
+                self.log(f"  {stock}: only {len(closes)} daily closes, need {strategy.lookback - 1}: waiting")
         return strategy
 
     def send_daily_summary(self, day):
@@ -341,7 +344,9 @@ class BotRunner:
                 smas[stock] = status['sma']
                 ratios[stock] = status['price_sma_ratio']
                 triggers[stock] = {'buy_below': status['buy_below'], 'sell_above': status['sell_above'],
-                                   'prices_collected': status['prices_collected'], 'needed': sma_window}
+                                   'prices_collected': status['prices_collected'], 'needed': sma_window,
+                                   'indicator': status.get('indicator', ''), 'hint_buy': status.get('hint_buy', ''),
+                                   'hint_sell': status.get('hint_sell', '')}
                 log(f"  Signal: {signal}")
 
                 with self.paper_lock:
@@ -398,7 +403,8 @@ class BotRunner:
                 elif held > 0:
                     log(f"  Holding {held} paper shares")
 
-                log(f"  SMA: ${status['sma']:.2f}, Ratio: {status['price_sma_ratio']:.4f}")
+                if status.get('indicator'):
+                    log(f"  {status['indicator']}")
             except Exception as e:
                 log(f"Error processing {stock}: {e}")
 

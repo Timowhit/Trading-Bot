@@ -1,3 +1,11 @@
+// Strategy parameter inputs: [element id, setting key, default]
+const STRATEGY_FIELDS = [
+    ['rsiPeriod', 'rsi_period', 14], ['rsiBuyBelow', 'rsi_buy_below', 30], ['rsiSellAbove', 'rsi_sell_above', 70],
+    ['bbPeriod', 'bb_period', 20], ['bbStd', 'bb_std', 2],
+    ['crossFast', 'cross_fast', 10], ['crossSlow', 'cross_slow', 30],
+    ['macdFast', 'macd_fast', 12], ['macdSlow', 'macd_slow', 26], ['macdSignal', 'macd_signal', 9],
+];
+
 // Built-in presets (same as server-side MARKET_PRESETS)
 const builtinPresets = {
     bullish: {
@@ -115,6 +123,11 @@ function populateForm(settings) {
     document.getElementById('maxDailyLossPct').value = pct(settings.max_daily_loss_pct, 0.05);
     document.getElementById('limitOffsetPct').value = pct(settings.limit_offset_pct, 0.001);
     document.getElementById('pdtGuard').checked = settings.pdt_guard !== false;
+    document.getElementById('strategySelect').value = settings.strategy || 'sma';
+    STRATEGY_FIELDS.forEach(([id, key, dflt]) => {
+        document.getElementById(id).value = settings[key] ?? dflt;
+    });
+    updateStrategyFields();
     const swing = settings.timeframe === 'swing';
     document.getElementById(swing ? 'timeframeSwing' : 'timeframeIntraday').checked = true;
     document.getElementById('swingSmaDays').value = settings.swing_sma_days || 20;
@@ -146,6 +159,9 @@ function getFormValues() {
         max_daily_loss_pct: (parseFloat(document.getElementById('maxDailyLossPct').value) || 0) / 100,
         limit_offset_pct: (parseFloat(document.getElementById('limitOffsetPct').value) || 0) / 100,
         pdt_guard: document.getElementById('pdtGuard').checked,
+        strategy: document.getElementById('strategySelect').value,
+        ...Object.fromEntries(STRATEGY_FIELDS.map(([id, key, dflt]) =>
+            [key, parseFloat(document.getElementById(id).value) || dflt])),
         timeframe: document.getElementById('timeframeSwing').checked ? 'swing' : 'intraday',
         swing_sma_days: parseInt(document.getElementById('swingSmaDays').value) || 20,
         swing_buffer: (parseFloat(document.getElementById('swingBufferPct').value) || 3) / 100,
@@ -381,3 +397,13 @@ function updateSwingFields() {
 }
 document.querySelectorAll('input[name="timeframe"]').forEach(r => r.addEventListener('change', updateSwingFields));
 updateSwingFields();
+
+// ---------------- Strategy ----------------
+function updateStrategyFields() {
+    const chosen = document.getElementById('strategySelect').value;
+    document.querySelectorAll('.strategy-fields').forEach(el => {
+        el.style.display = el.dataset.strategy === chosen ? 'block' : 'none';
+    });
+}
+document.getElementById('strategySelect').addEventListener('change', updateStrategyFields);
+updateStrategyFields();

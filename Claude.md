@@ -38,6 +38,16 @@ _Last updated: 2026-11-30 (restructure: templates, bot runner, broker seam)_
 
 ## 2. Activity log
 
+### 2026-12-02: more strategies (T9)
+- `tradingbot/strategy.py`: `PriceStrategy` base (history, WAIT until `lookback`, bounded memory) and
+  `RsiStrategy`, `BollingerStrategy`, `SmaCrossStrategy`, `MacdStrategy` beside the unchanged SMA one.
+  `make_strategy(settings, stocks)` is used by the live loop, swing mode and the backtester.
+- Each strategy explains itself on the dashboard ("Indicator" column, "Buys when RSI < 30 (now 41.2)").
+- RSI matches StockCharts' published Wilder RSI(14) example to 0.01. Swing parity (live = backtest,
+  day by day) now runs for all five strategies.
+- Found while testing: a Bollinger band can be impossible to cross, since the current price is in the
+  window and can be at most (n−1)/√n σ from the mean (1.79 for 5 bars). Settings now reject such combos.
+
 ### 2026-12-02: one shared theme (U1)
 - `static/css/theme.css`, loaded first on every page by `base.html`: color/radius/font tokens and the
   shared reset, body, title, card, button, form and message styles. A script replaced raw colors in the
@@ -354,7 +364,7 @@ Phases 0–2 are mechanical and low-risk. Phases 3–6 are where the project gai
 | T6 | ✅ | M | **Done 2026-11-29:** recent prices saved; SMA warms up from them after a restart if under 20 minutes old. **Persist price history** (or warm up from Robinhood historicals on start). | SMA history lives in memory, so every restart means ~6 minutes of `WAIT`. |
 | T7 | 🟠 | M | **Order lifecycle tracking**: pending → filled/partial/cancelled; cancel stale limits at close. | Needed for live trading; currently fire-and-forget. |
 | T8 | ✅ | M | **Done 2026-12-01:** `timeframe: swing` setting (any preset), one decision a day before the close, SMA over daily closes, `backtest --swing`. **Real swing mode.** Daily bars, multi-day holds, signals once per day near close. Pick: rename the project or add the mode. | The repo was called SwingTrader but trades on 6-minute windows. Swing timeframes also avoid PDT. |
-| T9 | 🟡 | M | **Strategy plug-ins**: RSI reversion, MACD trend, Bollinger bands, dual-SMA crossover, DCA. Same interface, selectable per preset. | Presets today only tune one strategy's knobs. |
+| T9 | ✅ | M | **Done 2026-12-02:** RSI, Bollinger, SMA crossover, MACD next to SMA; `strategy` setting; same factory for bot, swing and backtest. **Strategy plug-ins**: RSI reversion, MACD trend, Bollinger bands, dual-SMA crossover, DCA. Same interface, selectable per preset. | Presets today only tune one strategy's knobs. |
 | T10 | 🟡 | S | **Scale in/out** instead of all-in/all-out (currently buys only when holding 0 and sells the whole position). | Smoother risk. |
 | T11 | ✅ | S | **Done 2026-11-29:** **NYSE holiday + half-day calendar** (`pandas_market_calendars` or `exchange_calendars`). | Avoids running on Thanksgiving, closing early on half days. |
 | T12 | 🟡 | M | **Walk-forward / parameter sweep** in the backtester, with an overfitting warning. | Stops "best preset" being fitted to noise. |

@@ -42,6 +42,14 @@ def default_settings():
         'pdt_guard': True,             # Block the 4th day trade in 5 days on accounts under $25k
         'extra_market_holidays': [],   # Extra 'YYYY-MM-DD' dates the market is closed
         'paper_starting_cash': None,   # Paper portfolio start (None = your real cash at first run)
+        # Strategy (tradingbot/strategy.py): sma, rsi, bollinger, sma_cross, macd.
+        # 'sma' uses sma_window/trading_buffer (or the swing_* values in swing mode); the others
+        # use their own settings below, counted in bars (checks intraday, days in swing mode).
+        'strategy': 'sma',
+        'rsi_period': 14, 'rsi_buy_below': 30, 'rsi_sell_above': 70,
+        'bb_period': 20, 'bb_std': 2.0,
+        'cross_fast': 10, 'cross_slow': 30,
+        'macd_fast': 12, 'macd_slow': 26, 'macd_signal': 9,
         # Trading style: 'intraday' (check every check_interval seconds, SMA over recent checks)
         # or 'swing' (one decision a day near the close, SMA over daily closes, multi-day holds)
         'timeframe': 'intraday',
@@ -153,4 +161,43 @@ def validate_risk_settings(settings):
     if not 0.001 <= buffer <= 0.5:
         return 'swing_buffer must be between 0.001 and 0.5'
     settings['swing_buffer'] = buffer
+    return validate_strategy_settings(settings)
+
+
+STRATEGY_NUMBERS = {
+    # key: (type, low, high)
+    'rsi_period': (int, 2, 100), 'rsi_buy_below': (float, 1, 99), 'rsi_sell_above': (float, 1, 99),
+    'bb_period': (int, 3, 200), 'bb_std': (float, 0.5, 5),
+    'cross_fast': (int, 2, 200), 'cross_slow': (int, 3, 400),
+    'macd_fast': (int, 2, 100), 'macd_slow': (int, 3, 200), 'macd_signal': (int, 2, 100),
+}
+
+
+def validate_strategy_settings(settings):
+    """Error message for a bad strategy choice or parameter, else None (normalizes in place)."""
+    from .strategy import STRATEGIES
+    name = settings.get('strategy', 'sma')
+    if name not in STRATEGIES:
+        return f"strategy must be one of: {', '.join(STRATEGIES)}"
+    defaults = default_settings()
+    for key, (kind, low, high) in STRATEGY_NUMBERS.items():
+        try:
+            value = kind(float(settings.get(key, defaults[key])))
+        except (TypeError, ValueError):
+            return f'{key} must be a number'
+        if not low <= value <= high:
+            return f'{key} must be between {low} and {high}'
+        settings[key] = value
+    if settings['rsi_buy_below'] >= settings['rsi_sell_above']:
+        return 'rsi_buy_below must be lower than rsi_sell_above'
+    if settings['cross_fast'] >= settings['cross_slow']:
+        return 'cross_fast must be shorter than cross_slow'
+    if settings['macd_fast'] >= settings['macd_slow']:
+        return 'macd_fast must be shorter than macd_slow'
+    # The band includes the current price, which can be at most (n-1)/sqrt(n) standard
+    # deviations from the mean, so a wider band could never be crossed
+    reach = (settings['bb_period'] - 1) / settings['bb_period'] ** 0.5
+    if settings['bb_std'] >= reach:
+        return (f"bb_std {settings['bb_std']:g} can never trigger with a {settings['bb_period']}-bar band "
+                f"(the most a price can reach is {reach:.2f}); use a smaller bb_std or a longer bb_period")
     return None

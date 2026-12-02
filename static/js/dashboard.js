@@ -177,7 +177,8 @@ function signalHint(data, stock) {
     const held = data.mode === 'PAPER'
         ? !!((data.paper || {}).positions || {})[stock]
         : ((data.holdings_info || {})[stock] || {}).quantity > 0;
-    let hint = held ? `Sells above ${formatMoney(t.sell_above)}` : `Buys below ${formatMoney(t.buy_below)}`;
+    let hint = held ? (t.hint_sell || `Sells above ${formatMoney(t.sell_above)}`)
+                    : (t.hint_buy || `Buys below ${formatMoney(t.buy_below)}`);
     if (reason && !['Holding', 'No signal'].includes(reason)) hint += ' · ' + reason;
     return hint;
 }
@@ -208,7 +209,7 @@ function updateHoldingsTable(data) {
                 <th>Equity</th>
                 <th>P/L %</th>
                 <th>Signal</th>
-                <th>SMA</th>
+                <th>Indicator</th>
                 <th>Ratio</th>
             </tr>
         </thead>
@@ -219,6 +220,7 @@ function updateHoldingsTable(data) {
         const price = data.prices ? data.prices[stock] : 0;
         const signal = data.signals ? data.signals[stock] : '';
         const sma = data.sma_values ? data.sma_values[stock] : 0;
+        const indicator = ((data.triggers || {})[stock] || {}).indicator || (sma ? 'SMA ' + formatMoney(sma) : '-');
         const ratio = data.ratios ? data.ratios[stock] : 1;
         const pctClass = info.percent_change >= 0 ? 'positive' : 'negative';
 
@@ -230,7 +232,7 @@ function updateHoldingsTable(data) {
             <td>${formatMoney(info.equity)}</td>
             <td class="${pctClass}">${formatPercent(info.percent_change)}</td>
             <td class="${getSignalClass(signal)}">${signal || '-'}<span class="signal-hint">${escapeHtml(signalHint(data, stock))}</span></td>
-            <td>${sma ? formatMoney(sma) : '-'}</td>
+            <td>${escapeHtml(indicator)}</td>
             <td>${ratio ? ratio.toFixed(4) : '-'}</td>
         </tr>`;
     });

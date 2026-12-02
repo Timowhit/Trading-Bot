@@ -21,19 +21,22 @@ items to the archive at the bottom.
       only been tested against a local server. The test button confirms it end to end.
 - **Answer:** which channel(s) do you use? →
 
-### A14 🟠 Review and merge PR #13 (daily swing mode)
-- [x] PR #10, #11 (restructure) and #12 (notifications) merged.
-- [ ] PR #13: daily swing mode. Mark it ready for review, then merge.
+### A14 🟠 Review and merge PR #14 (shared theme + more strategies)
+- [x] PR #10–#13 merged (restructure, notifications, daily swing mode).
+- [ ] PR #14: one shared theme, plus RSI / Bollinger / SMA-crossover / MACD strategies. Mark it ready
+      for review, then merge.
 - [ ] Run the app locally once (`run_dashboard.bat`) and click through Connect Robinhood with your
       real account. Claude can't test against real Robinhood.
-- **Answer (optional):** what next? Claude's suggestion: U1 one shared theme instead of per-page CSS,
-  D4 gunicorn for Render, T9 more strategies (RSI, MACD, dual-SMA crossover). →
+- **Answer (optional):** what next? Remaining suggestion: D4 gunicorn for Render; or P3 a Backtest
+  page in the dashboard so strategies can be compared without the command line. →
 
 ### A17 🔴 Backtest swing mode on real prices before relying on it
 - [ ] On your computer (needs your saved Robinhood login):
       `python -m tradingbot.backtest --symbols QQQ SPY VOO --swing`
       then try a slower and a faster setting, e.g. `--set swing_sma_days=50 --set swing_buffer=0.05`
       and `--set swing_sma_days=10 --set swing_buffer=0.02`.
+- [ ] Also compare strategies on the same symbols: add `--set strategy=rsi`, `--set strategy=bollinger`,
+      `--set strategy=sma_cross` and `--set strategy=macd` to the first command.
 - [ ] Compare "Strategy return" with "Buy & hold". Paste the three reports under **Answer** and Claude
       will suggest settings (or say the strategy isn't worth it on these symbols).
 - **Why:** Claude can't reach Robinhood or public price data from its sandbox, so swing mode has only
