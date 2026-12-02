@@ -38,6 +38,22 @@ _Last updated: 2026-11-30 (restructure: templates, bot runner, broker seam)_
 
 ## 2. Activity log
 
+### 2026-12-01: daily swing mode (T8, owner's A6 answer)
+- New `timeframe` setting: `intraday` (unchanged) or `swing`. Presets don't touch it, so every preset
+  runs in either style.
+- Swing: the bot decides once per trading day, `swing_decision_lead_minutes` (15) before the session
+  close. It seeds the SMA with the previous `swing_sma_days - 1` daily closes (`RobinhoodBroker.daily_bars`)
+  and adds today's price, then runs the same `_tick` (decide, risk rules, paper fills, journal,
+  notifications) as intraday. Today's partial daily bar is excluded.
+- Backtester: `--swing` uses daily bars over 5 years and maps `swing_sma_days`/`swing_buffer` onto the
+  replay. A parity test checks the live swing signal equals the backtest signal day by day.
+- UI: Settings → Trading Style card; the dashboard says "daily swing · decides at 3:44 PM" or "done".
+- Known limits: stop-loss/take-profit are only checked at the daily decision; the daily loss limit
+  doesn't apply in swing mode; a restart after the decision can re-run that day's decision (harmless:
+  positions already held just HOLD).
+- Tests: 125 (11 new). Couldn't run a backtest on real prices (Robinhood and public price sites are
+  unreachable from the sandbox): Action.md A17.
+
 ### 2026-11-30 (later): notifications (P6)
 - `tradingbot/notify.py`: `Notifier` with ntfy, Discord, Telegram and SMTP email channels, set up with
   `NOTIFY_*` env vars (secrets, so not in settings). Sends from a background thread; a failing channel
@@ -325,7 +341,7 @@ Phases 0–2 are mechanical and low-risk. Phases 3–6 are where the project gai
 | T5 | ✅ | M | **Done 2026-11-29:** **Stop-loss and take-profit per position** (fixed %, ATR-based, or trailing). | No exit except "price went above SMA". A falling stock is held indefinitely. |
 | T6 | ✅ | M | **Done 2026-11-29:** recent prices saved; SMA warms up from them after a restart if under 20 minutes old. **Persist price history** (or warm up from Robinhood historicals on start). | SMA history lives in memory, so every restart means ~6 minutes of `WAIT`. |
 | T7 | 🟠 | M | **Order lifecycle tracking**: pending → filled/partial/cancelled; cancel stale limits at close. | Needed for live trading; currently fire-and-forget. |
-| T8 | 🟠 | M | **Real swing mode.** Daily bars, multi-day holds, signals once per day near close. Pick: rename the project or add the mode. | The repo was called SwingTrader but trades on 6-minute windows. Swing timeframes also avoid PDT. |
+| T8 | ✅ | M | **Done 2026-12-01:** `timeframe: swing` setting (any preset), one decision a day before the close, SMA over daily closes, `backtest --swing`. **Real swing mode.** Daily bars, multi-day holds, signals once per day near close. Pick: rename the project or add the mode. | The repo was called SwingTrader but trades on 6-minute windows. Swing timeframes also avoid PDT. |
 | T9 | 🟡 | M | **Strategy plug-ins**: RSI reversion, MACD trend, Bollinger bands, dual-SMA crossover, DCA. Same interface, selectable per preset. | Presets today only tune one strategy's knobs. |
 | T10 | 🟡 | S | **Scale in/out** instead of all-in/all-out (currently buys only when holding 0 and sells the whole position). | Smoother risk. |
 | T11 | ✅ | S | **Done 2026-11-29:** **NYSE holiday + half-day calendar** (`pandas_market_calendars` or `exchange_calendars`). | Avoids running on Thanksgiving, closing early on half days. |

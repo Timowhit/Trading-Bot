@@ -112,11 +112,19 @@ function updateMarketLine(data) {
     const m = data.market || {};
     document.getElementById('marketDot').className = 'market-dot ' + (m.open ? 'open' : 'closed');
     let text;
-    if (m.open) {
-        const closes = m.closes_at ? new Date(m.closes_at).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) : '';
+    const swing = data.timeframe === 'swing';
+    const time = d => d.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
+    if (m.open && swing) {
+        const decides = m.closes_at ? new Date(new Date(m.closes_at) - (data.swing_lead_minutes || 15) * 60000) : null;
+        const done = data.swing && data.swing.decided_today;
+        text = 'Market open · daily swing · ' + (done ? "today's decision is done"
+            : (decides ? 'decides at ' + time(decides) : 'decides near the close'));
+    } else if (m.open) {
+        const closes = m.closes_at ? time(new Date(m.closes_at)) : '';
         text = 'Market open' + (closes ? ' · bot stops at ' + closes : '') + (m.early_close ? ' (early close)' : '');
     } else {
-        text = 'Market closed · ' + (m.reason || '') + (m.next_open_label ? ' · next window ' + m.next_open_label : '');
+        text = 'Market closed · ' + (m.reason || '') + (m.next_open_label ? ' · next window ' + m.next_open_label : '')
+            + (swing ? ' · daily swing' : '');
     }
     document.getElementById('marketText').textContent = text;
 

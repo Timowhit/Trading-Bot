@@ -100,6 +100,64 @@
             </div>
         </div>
 
+        <!-- Trading Style -->
+        <div class="card">
+            <h2>🗓 Trading Style</h2>
+            <p class="card-description">
+                How often the bot decides. Works with any preset; the stock list and position sizing
+                stay the same.
+            </p>
+
+            <div class="style-options">
+                <label class="style-option">
+                    <input type="radio" name="timeframe" value="intraday" id="timeframeIntraday" checked>
+                    <span>
+                        <strong>Intraday</strong>
+                        Checks every few seconds (Timing below) and trades moves over the last few minutes.
+                        Positions can open and close the same day, so the PDT guard matters.
+                    </span>
+                </label>
+                <label class="style-option">
+                    <input type="radio" name="timeframe" value="swing" id="timeframeSwing">
+                    <span>
+                        <strong>Daily swing</strong>
+                        Decides once a day shortly before the close, comparing today's price with the
+                        average of recent daily closes. Holds for days or weeks, so it never day-trades.
+                    </span>
+                </label>
+            </div>
+
+            <div id="swingFields">
+                <div class="form-group">
+                    <label>Swing SMA</label>
+                    <div class="input-with-suffix">
+                        <input type="number" id="swingSmaDays" step="1" min="2" max="200" value="20">
+                        <span class="input-suffix">daily closes</span>
+                    </div>
+                    <div class="help-text">20 ≈ one month of trading. Longer = slower, fewer trades.</div>
+                </div>
+                <div class="form-group">
+                    <label>Swing Buffer</label>
+                    <div class="input-with-suffix">
+                        <input type="number" id="swingBufferPct" step="0.5" min="0.1" max="50" value="3">
+                        <span class="input-suffix">% from the SMA</span>
+                    </div>
+                    <div class="help-text">Buy this far below the daily SMA, sell this far above it.</div>
+                </div>
+                <div class="form-group">
+                    <label>Decision Time</label>
+                    <div class="input-with-suffix">
+                        <input type="number" id="swingLeadMinutes" step="5" min="1" max="120" value="15">
+                        <span class="input-suffix">minutes before the close</span>
+                    </div>
+                    <div class="help-text">
+                        Stop-loss and take-profit are also checked at this time, once a day. Try it first with
+                        <code>python -m tradingbot.backtest --symbols QQQ SPY --swing</code>.
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <!-- Trading Parameters -->
         <div class="card">
             <h2>📈 Trading Parameters</h2>

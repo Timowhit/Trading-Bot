@@ -115,6 +115,12 @@ function populateForm(settings) {
     document.getElementById('maxDailyLossPct').value = pct(settings.max_daily_loss_pct, 0.05);
     document.getElementById('limitOffsetPct').value = pct(settings.limit_offset_pct, 0.001);
     document.getElementById('pdtGuard').checked = settings.pdt_guard !== false;
+    const swing = settings.timeframe === 'swing';
+    document.getElementById(swing ? 'timeframeSwing' : 'timeframeIntraday').checked = true;
+    document.getElementById('swingSmaDays').value = settings.swing_sma_days || 20;
+    document.getElementById('swingBufferPct').value = pct(settings.swing_buffer, 0.03);
+    document.getElementById('swingLeadMinutes').value = settings.swing_decision_lead_minutes || 15;
+    updateSwingFields();
     document.getElementById('notifyTrades').checked = settings.notify_trades !== false;
     document.getElementById('notifyHalts').checked = settings.notify_halts !== false;
     document.getElementById('notifyErrors').checked = settings.notify_errors !== false;
@@ -140,6 +146,10 @@ function getFormValues() {
         max_daily_loss_pct: (parseFloat(document.getElementById('maxDailyLossPct').value) || 0) / 100,
         limit_offset_pct: (parseFloat(document.getElementById('limitOffsetPct').value) || 0) / 100,
         pdt_guard: document.getElementById('pdtGuard').checked,
+        timeframe: document.getElementById('timeframeSwing').checked ? 'swing' : 'intraday',
+        swing_sma_days: parseInt(document.getElementById('swingSmaDays').value) || 20,
+        swing_buffer: (parseFloat(document.getElementById('swingBufferPct').value) || 3) / 100,
+        swing_decision_lead_minutes: parseInt(document.getElementById('swingLeadMinutes').value) || 15,
         notify_trades: document.getElementById('notifyTrades').checked,
         notify_halts: document.getElementById('notifyHalts').checked,
         notify_errors: document.getElementById('notifyErrors').checked,
@@ -363,3 +373,11 @@ async function sendTestNotification() {
 }
 
 loadNotificationStatus();
+
+// ---------------- Trading style ----------------
+function updateSwingFields() {
+    const swing = document.getElementById('timeframeSwing').checked;
+    document.getElementById('swingFields').style.display = swing ? 'block' : 'none';
+}
+document.querySelectorAll('input[name="timeframe"]').forEach(r => r.addEventListener('change', updateSwingFields));
+updateSwingFields();

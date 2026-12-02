@@ -42,6 +42,12 @@ def default_settings():
         'pdt_guard': True,             # Block the 4th day trade in 5 days on accounts under $25k
         'extra_market_holidays': [],   # Extra 'YYYY-MM-DD' dates the market is closed
         'paper_starting_cash': None,   # Paper portfolio start (None = your real cash at first run)
+        # Trading style: 'intraday' (check every check_interval seconds, SMA over recent checks)
+        # or 'swing' (one decision a day near the close, SMA over daily closes, multi-day holds)
+        'timeframe': 'intraday',
+        'swing_sma_days': 20,               # daily closes in the swing SMA
+        'swing_buffer': 0.03,               # 3% from the daily SMA triggers a swing trade
+        'swing_decision_lead_minutes': 15,  # decide this long before the close
         # Notifications (channels are set with NOTIFY_* environment variables, see tradingbot/notify.py)
         'notify_trades': True,
         'notify_halts': True,
@@ -86,6 +92,20 @@ def stocks_from(settings):
     return list(settings.get('stocks') or DEFAULT_STOCKS)
 
 
+TIMEFRAMES = ('intraday', 'swing')
+
+
+def is_swing(settings):
+    return settings.get('timeframe') == 'swing'
+
+
+def strategy_params(settings):
+    """(SMA window, buffer) for the selected trading style."""
+    if is_swing(settings):
+        return int(settings.get('swing_sma_days', 20)), float(settings.get('swing_buffer', 0.03))
+    return int(settings.get('sma_window', 12)), float(settings.get('trading_buffer', 0.002))
+
+
 def make_market_clock(settings):
     """Market clock in Eastern time, using the bot's configured trading window."""
     try:
@@ -114,4 +134,23 @@ def validate_risk_settings(settings):
             return f'{key} must be between {low} and {high}'
         settings[key] = value
     settings['pdt_guard'] = bool(settings.get('pdt_guard', True))
+
+    if settings.get('timeframe', 'intraday') not in TIMEFRAMES:
+        return f"timeframe must be one of: {', '.join(TIMEFRAMES)}"
+    whole_numbers = {'swing_sma_days': (2, 200), 'swing_decision_lead_minutes': (1, 120)}
+    for key, (low, high) in whole_numbers.items():
+        try:
+            value = int(settings.get(key, low))
+        except (TypeError, ValueError):
+            return f'{key} must be a whole number'
+        if not low <= value <= high:
+            return f'{key} must be between {low} and {high}'
+        settings[key] = value
+    try:
+        buffer = float(settings.get('swing_buffer', 0.03))
+    except (TypeError, ValueError):
+        return 'swing_buffer must be a number'
+    if not 0.001 <= buffer <= 0.5:
+        return 'swing_buffer must be between 0.001 and 0.5'
+    settings['swing_buffer'] = buffer
     return None

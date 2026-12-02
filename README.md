@@ -301,6 +301,30 @@ With `trading_buffer = 0.02` (2%):
 - If SMA = $100 and price rises to $103 → **SELL** signal
 - If SMA = $100 and price is $99-$101 → **HOLD** signal
 
+### Trading styles: intraday or daily swing
+
+Pick one under **Settings → Trading Style**. Every preset works with either style.
+
+| | Intraday (default) | Daily swing |
+|---|---|---|
+| Decides | every `check_interval` seconds while the market is open | once a day, `swing_decision_lead_minutes` (15) before the close |
+| SMA over | the last `sma_window` checks (12 × 30 s ≈ 6 min) | the last `swing_sma_days` daily closes (20 ≈ 1 month), today's price included |
+| Buffer | `trading_buffer` | `swing_buffer` (3%) |
+| Holds | minutes to hours | days to weeks |
+| Day trades | possible (the PDT guard limits them) | none: one decision a day |
+
+Stop-loss, take-profit, position sizing and the paper portfolio work the same in both. In swing mode
+they're checked at the daily decision time, not continuously, and the daily loss limit (which compares
+against the day's first check) has nothing to compare with, so it effectively applies to intraday only.
+The bot must be running at decision time; a missed day is simply skipped.
+
+Backtest swing mode before using it. Live and backtest use the same SMA, so the results line up:
+
+```bash
+python -m tradingbot.backtest --symbols QQQ SPY --swing
+python -m tradingbot.backtest --symbols QQQ SPY --swing --set swing_sma_days=50 --set swing_buffer=0.05
+```
+
 ## ⚠️ Important Notes
 
 ### Paper Trading Mode (Default)
