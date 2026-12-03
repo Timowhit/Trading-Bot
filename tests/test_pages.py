@@ -112,9 +112,10 @@ def test_pages_have_no_inline_script_or_style_and_send_csp(load_app, path):
     r = c.get(path, follow_redirects=True)
     html = r.get_data(as_text=True)
     assert not INLINE_HANDLER.search(html), INLINE_HANDLER.search(html).group(0)
-    assert 'style="' not in html
-    assert '<style' not in html
-    assert not re.search(r'<script(?![^>]*\ssrc=)[^>]*>', html), 'inline <script> block'
+    # HTML tag and attribute names are case-insensitive, so the checks are too (<SCRIPT>, STYLE=)
+    assert not re.search(r'\sstyle\s*=', html, re.I), 'inline style attribute'
+    assert not re.search(r'<style\b', html, re.I), 'inline <style> block'
+    assert not re.search(r'<script\b(?![^>]*\ssrc\s*=)[^>]*>', html, re.I), 'inline <script> block'
     csp = r.headers['Content-Security-Policy']
     assert "script-src 'self'" in csp and "style-src 'self'" in csp and "frame-ancestors 'none'" in csp
     assert r.headers['X-Content-Type-Options'] == 'nosniff'
