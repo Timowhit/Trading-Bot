@@ -12,6 +12,32 @@ items to the archive at the bottom.
 
 ## Open
 
+---
+
+## Archive (done)
+
+### A1 🔴 Review and merge the merge PR
+- [O] Review the PR for branch `claude/eager-hamilton-xmobjb` and merge it into the default branch.
+- **Why:** Everything below builds on it, and SwingTrader shouldn't be deleted until it's merged.
+_Done: PR #4 merged 2026-11-29._
+
+### A4 🟠 Approve the roadmap
+- [O] Approve Phase 0 (safety fixes, Claude.md §4.1 S1–S6) as the next piece of work.
+- [O] Approve the restructure (Claude.md §3) to follow: Phase 1–2 first, then reassess.
+- **Answer:** →
+_Done: approved 2026-11-29 ("Yes please work on it"). Phase 0 complete._
+
+### A7 🟡 `bot_settings.json` in git
+- **Question:** OK to stop tracking `bot_settings.json` (add it to `.gitignore`, ship
+  `bot_settings.example.json` instead)?
+- **Why:** The app writes the Robinhood session token and password hash into it, so it shouldn't
+  be committed.
+- **Heads-up:** When you `git pull` that change, git deletes your local copy. Back it up first, or
+  Claude can make the app copy the example file on first run.
+- **Answer:** →
+_Resolved differently, 2026-11-29: secrets moved to `.bot_secrets.json` (gitignored), so `bot_settings.json` can stay tracked and holds nothing sensitive. Nothing to do._
+
+
 ### A2 🔴 Delete the SwingTrader repo (after A1)
 - [O] Confirm the merged default branch contains `scripts/generate_token.py` and the cloud version of
       `Trading_Bot_Dashboard.py` (look for `IS_CLOUD`, `/auth-robinhood`, `/login`).
@@ -19,17 +45,17 @@ items to the archive at the bottom.
 - **Why:** All of SwingTrader's commits now live in Trading-Bot's history, so nothing is lost.
 
 ### A3 🔴 Move hosting from Railway to Render
-- [x] Merge PR #4 first (done). `render.yaml` deploys from the `Stock_market` branch.
-- [ ] Render dashboard → **New → Blueprint** → pick `Trading-Bot`. Check the plan and price Render
+- [O] Merge PR #4 first (done). `render.yaml` deploys from the `Stock_market` branch.
+- [O] Render dashboard → **New → Blueprint** → pick `Trading-Bot`. Check the plan and price Render
       shows before confirming. The blueprint asks for **Starter** (paid) + a 1 GB disk; see
       README "Cloud Deployment" for why the free plan doesn't suit a trading bot.
-- [ ] Enter `DASHBOARD_PASSWORD`, `ROBINHOOD_USERNAME` and `ROBINHOOD_PASSWORD` when Render asks.
+- [O] Enter `DASHBOARD_PASSWORD`, `ROBINHOOD_USERNAME` and `ROBINHOOD_PASSWORD` when Render asks.
       Leave `ROBINHOOD_TOKEN` empty (only needed without a disk; see README).
-- [ ] Open the Render URL, log in, click **Connect Robinhood** and approve on your phone. Check that
+- [O] Open the Render URL, log in, click **Connect Robinhood** and approve on your phone. Check that
       the dashboard then loads your Robinhood data.
-- [ ] Then delete the Railway project, so two copies of the bot aren't running against one account.
+- [O] Then delete the Railway project, so two copies of the bot aren't running against one account.
 - **Why:** You chose Render. Railway's deploy also points at SwingTrader, which you're deleting.
-- **Answer:** Starter (paid, always on) or free (sleeps)? →
+- **Answer:** Starter (paid, always on) or free (sleeps)? → I am running free until proven to do well
 
 ### A5 🟠 Project direction
 - **Question:** Personal tool only, or something others will use, maybe paid? This decides how much
@@ -47,13 +73,13 @@ items to the archive at the bottom.
 - **Answer:** → Yes, it should have as many possibilities as we can reliably make.
 
 ### A8 🟡 Rotate the Robinhood token (precaution)
-- [ ] If the SwingTrader app ever ran in the cloud with the token saved in `bot_settings.json`, or if
+- [O] If the SwingTrader app ever ran in the cloud with the token saved in `bot_settings.json`, or if
       that file was ever shared, log out all sessions in Robinhood (Account → Security → Devices),
       then run `python scripts/generate_token.py` locally for a fresh token.
 - **Why:** That file stores the token as plain base64, which is not encryption.
 
 ### A9 🟡 Re-set your dashboard password if you set one before (only if it applies)
-- [ ] If you ever set a dashboard password through the web page (not the `DASHBOARD_PASSWORD` env
+- [O] If you ever set a dashboard password through the web page (not the `DASHBOARD_PASSWORD` env
       var), it was stored in an old, weak format that is no longer accepted. Login will fail. To fix,
       either set `DASHBOARD_PASSWORD`, or delete the `dashboard_password_hash` line from
       `.bot_secrets.json` (it moves there from `bot_settings.json` automatically) and set a new
@@ -61,17 +87,17 @@ items to the archive at the bottom.
 - **Why:** PR #4 switched to salted password hashing (CodeQL security alert).
 
 ### A10 🔴 Backtest the strategy on real history before any live trading
-- [ ] On your computer (logged in to Robinhood once via the app or `scripts/generate_token.py`):
+- [O] On your computer (logged in to Robinhood once via the app or `scripts/generate_token.py`):
       `pip install -r requirements.txt` then
       `python -m tradingbot.backtest --symbols QQQ SPY --interval 5minute --span week`
-- [ ] Try a few settings, e.g. `--set trading_buffer=0.005 --set stop_loss_pct=0.03`, and
+- [O] Try a few settings, e.g. `--set trading_buffer=0.005 --set stop_loss_pct=0.03`, and
       `--interval day --span year` for a swing-style view.
 - **Why:** On test data the strategy lost money in a steady decline (it buys dips that keep dipping).
   Real history is the only way to know whether it's worth keeping.
 - **Answer:** paste the output here →
 
 ### A11 🔴 Reinstall requirements after pulling (fixes the `'detail'` login error)
-- [ ] After pulling the latest `Stock_market`, run `pip install -r requirements.txt`.
+- [O] After pulling the latest `Stock_market`, run `pip install -r requirements.txt`.
 - **Why:** `robin-stocks` must be 3.4.0. Older versions fail Robinhood's login with `'detail'`
   (the app and `scripts/generate_token.py` now warn about this at startup). The market clock also needs
   the `tzdata` package on Windows. On Render, the next deploy installs both automatically.
@@ -79,40 +105,14 @@ items to the archive at the bottom.
   the same Wi-Fi, set `HOST=0.0.0.0` in `.env` (and set a dashboard password first).
 
 ### A12 🟡 Check your Render settings after this update
-- [ ] Nothing to change if you followed A3. The token and password hash now live in
+- [O] Nothing to change if you followed A3. The token and password hash now live in
       `/var/data/.bot_secrets.json` on the disk and move there automatically on first start.
-- [ ] Open the dashboard once and check that the market line shows the correct status in Eastern time.
+- [O] Open the dashboard once and check that the market line shows the correct status in Eastern time.
 
 ### A13 🟡 Let the paper portfolio run, then check the Performance page
-- [ ] After merging, start the bot (or let `AUTO_START_BOT` do it on Render). The paper portfolio
+- [O] After merging, start the bot (or let `AUTO_START_BOT` do it on Render). The paper portfolio
       starts with your real cash balance. To pick an amount, set `"paper_starting_cash": 10000` in
       `bot_settings.json` first, or use **Reset paper portfolio** on the Performance page.
-- [ ] After a week, look at `/performance` and `/journal`. Together with the backtest (A10), that
+- [O] After a week, look at `/performance` and `/journal`. Together with the backtest (A10), that
       shows whether the strategy is worth keeping.
 - **Note:** trades logged before this update were never real positions, so the journal starts fresh.
-
----
-
-## Archive (done)
-
-### A1 🔴 Review and merge the merge PR
-- [ ] Review the PR for branch `claude/eager-hamilton-xmobjb` and merge it into the default branch.
-- **Why:** Everything below builds on it, and SwingTrader shouldn't be deleted until it's merged.
-_Done: PR #4 merged 2026-11-29._
-
-### A4 🟠 Approve the roadmap
-- [ ] Approve Phase 0 (safety fixes, Claude.md §4.1 S1–S6) as the next piece of work.
-- [ ] Approve the restructure (Claude.md §3) to follow: Phase 1–2 first, then reassess.
-- **Answer:** →
-_Done: approved 2026-11-29 ("Yes please work on it"). Phase 0 complete._
-
-### A7 🟡 `bot_settings.json` in git
-- **Question:** OK to stop tracking `bot_settings.json` (add it to `.gitignore`, ship
-  `bot_settings.example.json` instead)?
-- **Why:** The app writes the Robinhood session token and password hash into it, so it shouldn't
-  be committed.
-- **Heads-up:** When you `git pull` that change, git deletes your local copy. Back it up first, or
-  Claude can make the app copy the example file on first run.
-- **Answer:** →
-_Resolved differently, 2026-11-29: secrets moved to `.bot_secrets.json` (gitignored), so `bot_settings.json` can stay tracked and holds nothing sensitive. Nothing to do._
-
