@@ -13,9 +13,9 @@ bp = Blueprint('pages', __name__)
 def dashboard():
     """
     Main dashboard page.
-    
+
     URL: http://127.0.0.1:5000/
-    
+
     If credentials are not configured, redirects to the setup page.
     If authentication is enabled and not logged in, redirects to login.
     On first visit (session), redirects to strategy selection.
@@ -28,19 +28,19 @@ def dashboard():
     # Check if credentials exist, redirect to setup if not
     if not credentials_exist(S.env_file_path):
         return redirect('/setup')
-    
+
     # Check authentication - if password is set, require login
     if is_auth_enabled() and not is_authenticated():
         return redirect('/login')
-    
+
     # Check if user wants to skip strategy selection
     skip_strategy = request.args.get('skip_strategy', '0')
-    
+
     # Check if this is a fresh session that should show strategy selection
     if not S.runner.snapshot().get('strategy_shown_this_session') and skip_strategy != '1':
         S.runner.set(strategy_shown_this_session=True)
         return redirect('/select-strategy')
-    
+
     return render_template('dashboard.html')
 
 
@@ -49,14 +49,14 @@ def dashboard():
 def strategy_select_page():
     """
     Strategy selection page shown on startup.
-    
+
     URL: http://127.0.0.1:5000/select-strategy
     Allows user to choose between saved strategy or market-based presets.
     """
     # Check if credentials exist, redirect to setup if not
     if not credentials_exist(S.env_file_path):
         return redirect('/setup')
-    
+
     return render_template('select_strategy.html')
 
 
@@ -65,7 +65,7 @@ def strategy_select_page():
 def settings_page():
     """
     Settings configuration page.
-    
+
     URL: http://127.0.0.1:5000/settings
     Returns the settings HTML which allows users to configure
     stocks to monitor and trading parameters.
@@ -73,7 +73,7 @@ def settings_page():
     # Check if credentials exist, redirect to setup if not
     if not credentials_exist(S.env_file_path):
         return redirect('/setup')
-    
+
     return render_template('settings.html')
 
 

@@ -22,27 +22,25 @@
                 </ol>
             </div>
 
-            <p style="color: #888; font-size: 0.9rem; margin-top: 15px;">
+            <p class="tip">
                 💡 Tip: Open your Robinhood app BEFORE clicking Connect. You have about 2 minutes to approve.
             </p>
         </div>
 
         <div id="buttons">
-            <button id="connectBtn" class="btn btn-primary" onclick="startAuth()">
+            <button id="connectBtn" class="btn btn-primary" data-click="startAuth">
                 🔐 Connect to Robinhood
             </button>
             <br><br>
             <a href="/" class="btn btn-secondary">← Back to Dashboard</a>
         </div>
 
-        <div id="smsForm" class="hidden" style="margin-top: 20px;">
-            <p id="codePrompt" style="margin-bottom: 15px;">Enter the code Robinhood sent you:</p>
+        <div id="smsForm" class="hidden sms-form">
+            <label id="codePrompt" for="smsCode">Enter the code Robinhood sent you:</label>
             <input type="text" id="smsCode" placeholder="Code" maxlength="8" inputmode="numeric" autocomplete="one-time-code"
-                   style="padding: 12px; font-size: 1.2rem; text-align: center; width: 160px;
-                          background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.2);
-                          border-radius: 8px; color: #fff;">
+                   class="code-input">
             <br><br>
-            <button id="codeBtn" class="btn btn-primary" onclick="submitSMSCode()">Submit Code</button>
+            <button id="codeBtn" class="btn btn-primary" data-click="submitSMSCode">Submit Code</button>
         </div>
     </div>
 </div>

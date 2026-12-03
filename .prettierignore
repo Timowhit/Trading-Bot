@@ -1,0 +1,10 @@
+# Python and its outputs are formatted by ruff (pyproject.toml)
+*.py
+.venv
+__pycache__
+# Jinja templates: Prettier's HTML parser doesn't understand {% %} blocks
+templates
+node_modules
+package-lock.json
+# Prose written by hand; reflowing it would bury real changes in diffs
+*.md

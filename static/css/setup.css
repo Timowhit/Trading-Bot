@@ -44,7 +44,8 @@ label {
     color: var(--muted);
     font-size: 0.9rem;
 }
-input[type="text"], input[type="password"] {
+input[type='text'],
+input[type='password'] {
     width: 100%;
     padding: 14px 16px;
     border: 1px solid var(--border-strong);
@@ -91,7 +92,7 @@ input::placeholder {
     color: var(--faint);
     cursor: pointer;
 }
-.show-password input[type="checkbox"] {
+.show-password input[type='checkbox'] {
     width: auto;
     cursor: pointer;
 }

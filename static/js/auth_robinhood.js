@@ -1,9 +1,17 @@
+/* exported startAuth, submitSMSCode */
+// Functions above are called from data-click/data-submit/data-change in the page (static/js/actions.js).
+
 let pollTimer = null;
 
-function el(id) { return document.getElementById(id); }
+function el(id) {
+    return document.getElementById(id);
+}
 
 function escapeHtml(text) {
-    return String(text ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+    return String(text ?? '').replace(
+        /[&<>"']/g,
+        (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]
+    );
 }
 
 function showStatus(kind, html) {
@@ -26,18 +34,23 @@ function connected() {
     showStatus('success', '✅ <strong>Connected!</strong><br>Redirecting to dashboard...');
     el('connectBtn').innerHTML = '✅ Connected!';
     el('smsForm').classList.add('hidden');
-    setTimeout(() => { window.location.href = '/?skip_strategy=1'; }, 1500);
+    setTimeout(() => {
+        window.location.href = '/?skip_strategy=1';
+    }, 1500);
 }
 
 function failed(message) {
     clearTimeout(pollTimer);
-    showStatus('error', `
+    showStatus(
+        'error',
+        `
         ❌ <strong>${escapeHtml(message || 'Login failed')}</strong><br><br>
         <strong>Tips:</strong><br>
         • Open the Robinhood app first, then click Try Again<br>
         • Check that notifications are enabled for Robinhood<br>
         • Double-check the email and password saved for the bot
-    `);
+    `
+    );
     resetButton('🔄 Try Again');
 }
 
@@ -54,20 +67,25 @@ async function poll() {
         if (login.status === 'needs_code') {
             showStatus('waiting', '📨 ' + escapeHtml(login.message));
             if (el('smsForm').classList.contains('hidden')) {
-                el('codePrompt').textContent = login.code_channel === 'email'
-                    ? 'Enter the code Robinhood emailed you:' : 'Enter the code Robinhood texted you:';
+                el('codePrompt').textContent =
+                    login.code_channel === 'email'
+                        ? 'Enter the code Robinhood emailed you:'
+                        : 'Enter the code Robinhood texted you:';
                 el('smsForm').classList.remove('hidden');
                 el('smsCode').value = '';
                 el('smsCode').focus();
             }
         } else if (login.status === 'pending') {
             el('smsForm').classList.add('hidden');
-            showStatus('waiting', `
+            showStatus(
+                'waiting',
+                `
                 📱 <strong>Check your phone now!</strong><br><br>
-                <div style="font-size: 1.1em;">${escapeHtml(login.message)}</div>
-                <div style="opacity: 0.6; margin-top: 10px;">Waiting ${login.elapsed_seconds || 0}s…
+                <div class="status-lead">${escapeHtml(login.message)}</div>
+                <div class="status-note">Waiting ${login.elapsed_seconds || 0}s…
                 If you don't see a notification, open the Robinhood app.</div>
-            `);
+            `
+            );
         }
     } catch (e) {
         console.error('Status check failed:', e);
@@ -122,7 +140,9 @@ async function submitSMSCode() {
     }
 }
 
-el('smsCode').addEventListener('keydown', e => { if (e.key === 'Enter') submitSMSCode(); });
+el('smsCode').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') submitSMSCode();
+});
 
 // On load: already connected, or a login already in progress (e.g. page refreshed)?
 (async function checkStatus() {

@@ -27,7 +27,7 @@ label {
     color: var(--muted);
     font-size: 0.9rem;
 }
-input[type="password"] {
+input[type='password'] {
     width: 100%;
     padding: 14px 16px;
     border: 1px solid var(--border-strong);
@@ -51,4 +51,6 @@ input[type="password"] {
 .error-msg {
     text-align: center;
 }
-.error-msg.show { display: block; }
+.error-msg.show {
+    display: block;
+}

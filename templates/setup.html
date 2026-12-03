@@ -18,7 +18,7 @@
         <div id="errorMsg" class="error-msg"></div>
         <div id="successMsg" class="success-msg"></div>
 
-        <form id="setupForm" onsubmit="saveCredentials(event)">
+        <form id="setupForm" data-submit="saveCredentials">
             <div class="form-group">
                 <label for="username">Robinhood Email/Username</label>
                 <input type="text" id="username" name="username" 
@@ -30,7 +30,7 @@
                 <input type="password" id="password" name="password" 
                        placeholder="••••••••••••" required autocomplete="current-password">
                 <label class="show-password">
-                    <input type="checkbox" onclick="togglePassword()"> Show password
+                    <input type="checkbox" data-click="togglePassword"> Show password
                 </label>
             </div>
 

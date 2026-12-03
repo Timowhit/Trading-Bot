@@ -22,14 +22,14 @@
             <!-- Status badge shows RUNNING, STOPPED or HALTED -->
             <span id="statusBadge" class="status-badge status-stopped">STOPPED</span>
             <!-- Control buttons -->
-            <button id="startBtn" class="btn btn-start" onclick="startBot()">▶ Start</button>
-            <button id="stopBtn" class="btn btn-stop" onclick="stopBot()" disabled>■ Stop</button>
-            <button class="btn btn-refresh" onclick="refreshData()">↻ Refresh</button>
-            <button id="killBtn" class="btn btn-kill" onclick="killSwitch()" title="Stop the bot and keep it stopped, even after restarts, until you resume">⛔ Kill switch</button>
+            <button id="startBtn" class="btn btn-start" data-click="startBot">▶ Start</button>
+            <button id="stopBtn" class="btn btn-stop" data-click="stopBot" disabled>■ Stop</button>
+            <button class="btn btn-refresh" data-click="refreshData">↻ Refresh</button>
+            <button id="killBtn" class="btn btn-kill" data-click="killSwitch" title="Stop the bot and keep it stopped, even after restarts, until you resume">⛔ Kill switch</button>
             <a href="/journal" class="btn btn-nav" title="Every trade with the reason it was made">📒 Journal</a>
             <a href="/performance" class="btn btn-nav" title="Equity curve, win rate, daily P/L">📈 Performance</a>
             <a href="/settings" class="btn btn-settings">⚙ Settings</a>
-            <button class="btn btn-logout" onclick="logout()" title="Logout">🚪</button>
+            <button class="btn btn-logout" data-click="logout" title="Logout">🚪</button>
         </div>
     </header>
 
@@ -43,7 +43,7 @@
     <!-- Shown when trading is halted (kill switch or daily loss limit) -->
     <div id="haltBanner" class="halt-banner">
         <strong>⛔ Trading halted.</strong> <span id="haltReason"></span>
-        <button class="btn btn-resume" onclick="resumeTrading()">Resume</button>
+        <button class="btn btn-resume" data-click="resumeTrading">Resume</button>
     </div>
 
     <!-- Summary cards row -->

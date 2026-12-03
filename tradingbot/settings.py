@@ -11,7 +11,7 @@ import json
 from .market_clock import MarketClock
 
 # Symbols watched when none are configured
-DEFAULT_STOCKS = ["QQQ", "SPY", "VOO", "V", "HOOD"]
+DEFAULT_STOCKS = ['QQQ', 'SPY', 'VOO', 'V', 'HOOD']
 
 # Settings the bot manages itself; the Settings page can't overwrite them
 PROTECTED_SETTINGS = ('trading_halted', 'pdt_state')
@@ -20,41 +20,47 @@ PROTECTED_SETTINGS = ('trading_halted', 'pdt_state')
 def default_settings():
     """A fresh copy of the built-in defaults."""
     return {
-        'stocks': list(DEFAULT_STOCKS),   # Symbols to monitor
-        'trading_buffer': 0.02,           # Deviation from SMA that triggers a trade (0.02 = 2%)
-        'sma_window': 12,                 # Price points in the SMA (12 x 30s = 6 minutes)
-        'max_cash_per_stock': 0.25,       # Max share of cash per single buy
-        'min_shares_to_buy': 1,           # Skip a buy that can't afford at least this many shares
-        'check_interval': 30,             # Seconds between price checks
-        'auto_refresh': True,             # Dashboard auto-refresh
-        'refresh_interval': 30,           # Dashboard refresh interval (seconds)
-        'market_open_hour': 9,            # Trading window, Eastern time
+        'stocks': list(DEFAULT_STOCKS),  # Symbols to monitor
+        'trading_buffer': 0.02,  # Deviation from SMA that triggers a trade (0.02 = 2%)
+        'sma_window': 12,  # Price points in the SMA (12 x 30s = 6 minutes)
+        'max_cash_per_stock': 0.25,  # Max share of cash per single buy
+        'min_shares_to_buy': 1,  # Skip a buy that can't afford at least this many shares
+        'check_interval': 30,  # Seconds between price checks
+        'auto_refresh': True,  # Dashboard auto-refresh
+        'refresh_interval': 30,  # Dashboard refresh interval (seconds)
+        'market_open_hour': 9,  # Trading window, Eastern time
         'market_open_minute': 30,
-        'market_close_hour': 15,          # 3:59 PM: stop just before the 4 PM close
+        'market_close_hour': 15,  # 3:59 PM: stop just before the 4 PM close
         'market_close_minute': 59,
         'save_graphs': True,
         'verbose_logging': True,
         # Risk management
-        'limit_offset_pct': 0.001,     # Limit orders 0.1% through the market (min 1 cent)
-        'stop_loss_pct': 0.05,         # Sell if a position falls 5% below its avg cost (0 = off)
-        'take_profit_pct': 0.0,        # Sell if a position rises this much above avg cost (0 = off)
-        'max_daily_loss_pct': 0.05,    # Halt trading if equity drops 5% in a day (0 = off)
-        'pdt_guard': True,             # Block the 4th day trade in 5 days on accounts under $25k
-        'extra_market_holidays': [],   # Extra 'YYYY-MM-DD' dates the market is closed
-        'paper_starting_cash': None,   # Paper portfolio start (None = your real cash at first run)
+        'limit_offset_pct': 0.001,  # Limit orders 0.1% through the market (min 1 cent)
+        'stop_loss_pct': 0.05,  # Sell if a position falls 5% below its avg cost (0 = off)
+        'take_profit_pct': 0.0,  # Sell if a position rises this much above avg cost (0 = off)
+        'max_daily_loss_pct': 0.05,  # Halt trading if equity drops 5% in a day (0 = off)
+        'pdt_guard': True,  # Block the 4th day trade in 5 days on accounts under $25k
+        'extra_market_holidays': [],  # Extra 'YYYY-MM-DD' dates the market is closed
+        'paper_starting_cash': None,  # Paper portfolio start (None = your real cash at first run)
         # Strategy (tradingbot/strategy.py): sma, rsi, bollinger, sma_cross, macd.
         # 'sma' uses sma_window/trading_buffer (or the swing_* values in swing mode); the others
         # use their own settings below, counted in bars (checks intraday, days in swing mode).
         'strategy': 'sma',
-        'rsi_period': 14, 'rsi_buy_below': 30, 'rsi_sell_above': 70,
-        'bb_period': 20, 'bb_std': 2.0,
-        'cross_fast': 10, 'cross_slow': 30,
-        'macd_fast': 12, 'macd_slow': 26, 'macd_signal': 9,
+        'rsi_period': 14,
+        'rsi_buy_below': 30,
+        'rsi_sell_above': 70,
+        'bb_period': 20,
+        'bb_std': 2.0,
+        'cross_fast': 10,
+        'cross_slow': 30,
+        'macd_fast': 12,
+        'macd_slow': 26,
+        'macd_signal': 9,
         # Trading style: 'intraday' (check every check_interval seconds, SMA over recent checks)
         # or 'swing' (one decision a day near the close, SMA over daily closes, multi-day holds)
         'timeframe': 'intraday',
-        'swing_sma_days': 20,               # daily closes in the swing SMA
-        'swing_buffer': 0.03,               # 3% from the daily SMA triggers a swing trade
+        'swing_sma_days': 20,  # daily closes in the swing SMA
+        'swing_buffer': 0.03,  # 3% from the daily SMA triggers a swing trade
         'swing_decision_lead_minutes': 15,  # decide this long before the close
         # Notifications (channels are set with NOTIFY_* environment variables, see tradingbot/notify.py)
         'notify_trades': True,
@@ -73,7 +79,7 @@ class SettingsFile:
     def load(self):
         settings = default_settings()
         try:
-            with open(self.path, 'r') as f:
+            with open(self.path) as f:
                 settings.update(json.load(f))
         except FileNotFoundError:
             pass
@@ -144,7 +150,7 @@ def validate_risk_settings(settings):
     settings['pdt_guard'] = bool(settings.get('pdt_guard', True))
 
     if settings.get('timeframe', 'intraday') not in TIMEFRAMES:
-        return f"timeframe must be one of: {', '.join(TIMEFRAMES)}"
+        return f'timeframe must be one of: {", ".join(TIMEFRAMES)}'
     whole_numbers = {'swing_sma_days': (2, 200), 'swing_decision_lead_minutes': (1, 120)}
     for key, (low, high) in whole_numbers.items():
         try:
@@ -166,19 +172,26 @@ def validate_risk_settings(settings):
 
 STRATEGY_NUMBERS = {
     # key: (type, low, high)
-    'rsi_period': (int, 2, 100), 'rsi_buy_below': (float, 1, 99), 'rsi_sell_above': (float, 1, 99),
-    'bb_period': (int, 3, 200), 'bb_std': (float, 0.5, 5),
-    'cross_fast': (int, 2, 200), 'cross_slow': (int, 3, 400),
-    'macd_fast': (int, 2, 100), 'macd_slow': (int, 3, 200), 'macd_signal': (int, 2, 100),
+    'rsi_period': (int, 2, 100),
+    'rsi_buy_below': (float, 1, 99),
+    'rsi_sell_above': (float, 1, 99),
+    'bb_period': (int, 3, 200),
+    'bb_std': (float, 0.5, 5),
+    'cross_fast': (int, 2, 200),
+    'cross_slow': (int, 3, 400),
+    'macd_fast': (int, 2, 100),
+    'macd_slow': (int, 3, 200),
+    'macd_signal': (int, 2, 100),
 }
 
 
 def validate_strategy_settings(settings):
     """Error message for a bad strategy choice or parameter, else None (normalizes in place)."""
     from .strategy import STRATEGIES
+
     name = settings.get('strategy', 'sma')
     if name not in STRATEGIES:
-        return f"strategy must be one of: {', '.join(STRATEGIES)}"
+        return f'strategy must be one of: {", ".join(STRATEGIES)}'
     defaults = default_settings()
     for key, (kind, low, high) in STRATEGY_NUMBERS.items():
         try:
@@ -198,6 +211,8 @@ def validate_strategy_settings(settings):
     # deviations from the mean, so a wider band could never be crossed
     reach = (settings['bb_period'] - 1) / settings['bb_period'] ** 0.5
     if settings['bb_std'] >= reach:
-        return (f"bb_std {settings['bb_std']:g} can never trigger with a {settings['bb_period']}-bar band "
-                f"(the most a price can reach is {reach:.2f}); use a smaller bb_std or a longer bb_period")
+        return (
+            f'bb_std {settings["bb_std"]:g} can never trigger with a {settings["bb_period"]}-bar band '
+            f'(the most a price can reach is {reach:.2f}); use a smaller bb_std or a longer bb_period'
+        )
     return None

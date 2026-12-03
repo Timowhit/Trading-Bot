@@ -38,7 +38,15 @@
     --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
 }
 
-* { margin: 0; padding: 0; box-sizing: border-box; }
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+[hidden] {
+    display: none !important;
+}
 
 body {
     font-family: var(--font);
@@ -55,7 +63,9 @@ h1 {
     -webkit-text-fill-color: transparent;
 }
 /* Emoji in a title keep their own colors (the gradient would flatten them) */
-.h1-icon { -webkit-text-fill-color: initial; }
+.h1-icon {
+    -webkit-text-fill-color: initial;
+}
 
 .card {
     background: var(--surface);
@@ -64,9 +74,15 @@ h1 {
     backdrop-filter: blur(10px);
 }
 
-.subtitle { color: var(--muted); }
-.positive { color: var(--green); }
-.negative { color: var(--red); }
+.subtitle {
+    color: var(--muted);
+}
+.positive {
+    color: var(--green);
+}
+.negative {
+    color: var(--red);
+}
 
 /* Buttons */
 .btn {
@@ -77,22 +93,50 @@ h1 {
     cursor: pointer;
     transition: all 0.3s ease;
 }
-.btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
-.btn-primary { background: var(--brand-gradient); color: #000; }
-.btn-secondary { background: var(--surface-raised); color: var(--text-strong); border: 1px solid var(--border-strong); }
-.btn-danger { background: var(--red); color: var(--text-strong); }
+.btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    transform: none;
+}
+.btn-primary {
+    background: var(--brand-gradient);
+    color: #000;
+}
+.btn-secondary {
+    background: var(--surface-raised);
+    color: var(--text-strong);
+    border: 1px solid var(--border-strong);
+}
+.btn-danger {
+    background: var(--red);
+    color: var(--text-strong);
+}
 
 /* Forms */
-.form-group { margin-bottom: 20px; }
+.form-group {
+    margin-bottom: 20px;
+}
 /* `body` raises specificity so a page's own input border can't hide the focus color */
-body :is(input, select, textarea):focus { outline: none; border-color: var(--accent); }
+body :is(input, select, textarea):focus {
+    outline: none;
+    border-color: var(--accent);
+}
 
 /* Messages */
-.error-msg, .success-msg {
+.error-msg,
+.success-msg {
     padding: 12px;
     border-radius: var(--radius-sm);
     margin-bottom: 20px;
     display: none;
 }
-.error-msg { background: rgba(255, 82, 82, 0.1); border: 1px solid rgba(255, 82, 82, 0.3); color: var(--red); }
-.success-msg { background: rgba(0, 200, 83, 0.1); border: 1px solid rgba(0, 200, 83, 0.3); color: var(--green); }
+.error-msg {
+    background: rgba(255, 82, 82, 0.1);
+    border: 1px solid rgba(255, 82, 82, 0.3);
+    color: var(--red);
+}
+.success-msg {
+    background: rgba(0, 200, 83, 0.1);
+    border: 1px solid rgba(0, 200, 83, 0.3);
+    color: var(--green);
+}

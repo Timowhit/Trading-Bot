@@ -53,3 +53,4 @@ Thumbs.db
 build/
 dist/
 *.egg-info/
+node_modules/

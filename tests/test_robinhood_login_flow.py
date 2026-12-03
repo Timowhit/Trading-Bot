@@ -3,10 +3,8 @@ Runs the REAL robin_stocks 3.4 login code with Robinhood's network responses fak
 to check the verification workflow (the one that crashed 3.0.6 with KeyError 'detail')
 works with codes entered on the Connect page.
 """
-import time
 
 import pytest
-
 from test_app_security import load_app  # noqa: F401  (fixture)
 from test_rh_auth import wait_for
 
@@ -52,6 +50,7 @@ def fake_robinhood(monkeypatch):
         monkeypatch.setattr(auth, 'request_get', fake.get)
         monkeypatch.setattr(auth.time, 'sleep', lambda s: None)
         return fake
+
     return install
 
 

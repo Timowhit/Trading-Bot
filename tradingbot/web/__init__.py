@@ -17,7 +17,30 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from ..web_security import same_origin
 from .context import EXTENSION_KEY, S, Services
 
-__all__ = ["create_app", "Services", "S"]
+__all__ = ['create_app', 'Services', 'S']
+
+# No inline <script>, on*="" handlers or style="" anywhere: scripts and styles come from static/
+# (tests/test_pages.py checks every page). The service worker and manifest are same-origin too.
+CONTENT_SECURITY_POLICY = '; '.join(
+    [
+        "default-src 'self'",
+        "script-src 'self'",
+        "style-src 'self'",
+        "img-src 'self' data:",
+        "connect-src 'self'",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+    ]
+)
+
+SECURITY_HEADERS = {
+    'Content-Security-Policy': CONTENT_SECURITY_POLICY,
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'same-origin',
+    'X-Frame-Options': 'DENY',
+}
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -40,11 +63,20 @@ def create_app(services, secret_key):
     @app.before_request
     def reject_cross_site_writes():
         """CSRF protection: state-changing requests must come from this site's own pages."""
-        if request.method in ('POST', 'PUT', 'PATCH', 'DELETE'):
-            if not same_origin(request.headers.get('Origin'), request.headers.get('Referer'), request.host):
-                return jsonify({'success': False, 'error': 'Cross-site request blocked'}), 403
+        if request.method in ('POST', 'PUT', 'PATCH', 'DELETE') and not same_origin(
+            request.headers.get('Origin'), request.headers.get('Referer'), request.host
+        ):
+            return jsonify({'success': False, 'error': 'Cross-site request blocked'}), 403
+
+    @app.after_request
+    def security_headers(response):
+        """Strict browser policy: only this site's own files may run or style a page."""
+        for header, value in SECURITY_HEADERS.items():
+            response.headers.setdefault(header, value)
+        return response
 
     from . import api, auth, connect, pages, pwa
+
     for module in (auth, connect, pages, api, pwa):
         app.register_blueprint(module.bp)
     return app

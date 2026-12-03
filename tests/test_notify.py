@@ -1,16 +1,24 @@
 """Notifications: channels, toggles, error de-duplication, bot hooks and the API."""
+
 import datetime as dt
 import json
 import threading
 
 import pytest
+from test_app_security import load_app  # noqa: F401  (fixture)
 
 import tradingbot.notify as notify
-from test_app_security import load_app  # noqa: F401  (fixture)
 from tradingbot.bot import BotRunner
 from tradingbot.market_clock import ET
-from tradingbot.notify import (DiscordChannel, Notifier, NtfyChannel, TelegramChannel, channels_from_env,
-                               daily_summary_message, trade_message)
+from tradingbot.notify import (
+    DiscordChannel,
+    Notifier,
+    NtfyChannel,
+    TelegramChannel,
+    channels_from_env,
+    daily_summary_message,
+    trade_message,
+)
 from tradingbot.paper import PaperPortfolio
 from tradingbot.settings import SettingsFile
 from tradingbot.storage import Store
@@ -37,9 +45,14 @@ def posts(monkeypatch):
 
 def test_channels_from_env():
     assert channels_from_env({}) == []
-    env = {'NOTIFY_NTFY_TOPIC': 'my-bot', 'NOTIFY_DISCORD_WEBHOOK': 'https://discord.com/api/webhooks/1/x',
-           'NOTIFY_TELEGRAM_BOT_TOKEN': 't', 'NOTIFY_TELEGRAM_CHAT_ID': '42',
-           'NOTIFY_SMTP_HOST': 'smtp.example.com', 'NOTIFY_EMAIL_TO': 'me@example.com'}
+    env = {
+        'NOTIFY_NTFY_TOPIC': 'my-bot',
+        'NOTIFY_DISCORD_WEBHOOK': 'https://discord.com/api/webhooks/1/x',
+        'NOTIFY_TELEGRAM_BOT_TOKEN': 't',
+        'NOTIFY_TELEGRAM_CHAT_ID': '42',
+        'NOTIFY_SMTP_HOST': 'smtp.example.com',
+        'NOTIFY_EMAIL_TO': 'me@example.com',
+    }
     assert [c.name for c in channels_from_env(env)] == ['ntfy', 'discord', 'telegram', 'email']
     # Telegram needs both values
     assert channels_from_env({'NOTIFY_TELEGRAM_BOT_TOKEN': 't'}) == []
@@ -51,7 +64,7 @@ def test_ntfy_request(posts):
     assert url == 'https://ntfy.sh/my%20bot%2Ftopic'
     assert data.decode() == 'Bought 5 QQQ'
     assert headers['Priority'] == '4'
-    headers['Title'].encode('latin-1')            # emoji stripped: header must be latin-1
+    headers['Title'].encode('latin-1')  # emoji stripped: header must be latin-1
     assert headers['Title'] == 'PAPER BUY QQQ'
 
 
@@ -127,9 +140,16 @@ def test_message_text():
 def runner(tmp_path):
     store = Store.next_to(str(tmp_path / 'bot_settings.json'))
     rec = Recorder()
-    r = BotRunner(broker=None, settings=SettingsFile(str(tmp_path / 'bot_settings.json')), store=store,
-                  paper=PaperPortfolio(store), paper_lock=threading.Lock(), login_check=lambda: None,
-                  log=lambda *a: None, notifier=Notifier([rec], background=False))
+    r = BotRunner(
+        broker=None,
+        settings=SettingsFile(str(tmp_path / 'bot_settings.json')),
+        store=store,
+        paper=PaperPortfolio(store),
+        paper_lock=threading.Lock(),
+        login_check=lambda: None,
+        log=lambda *a: None,
+        notifier=Notifier([rec], background=False),
+    )
     r.rec = rec
     return r
 
@@ -145,7 +165,10 @@ def test_halt_and_login_failure_notify(runner):
 
 def test_daily_summary_uses_that_days_trades_and_equity(runner):
     day = dt.date(2026, 12, 1)
-    at = lambda h: dt.datetime(2026, 12, 1, h, 0, tzinfo=ET)
+
+    def at(hour):
+        return dt.datetime(2026, 12, 1, hour, 0, tzinfo=ET)
+
     runner.store.record_trade(at(10), 'QQQ', 'BUY', 2, 100, 'x')
     runner.store.record_trade(at(11), 'QQQ', 'SELL', 2, 110, 'y', pnl=20.0)
     runner.store.record_trade(dt.datetime(2026, 12, 2, 10, tzinfo=ET), 'QQQ', 'BUY', 1, 1, 'next day')

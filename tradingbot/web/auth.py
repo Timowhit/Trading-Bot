@@ -15,7 +15,7 @@ bp = Blueprint('auth', __name__)
 def get_dashboard_password(secrets=None):
     """
     Get the dashboard access password from environment or settings.
-    
+
     Returns:
         str or None: The hashed password, or None if not set
     """
@@ -23,7 +23,7 @@ def get_dashboard_password(secrets=None):
     password = os.getenv('DASHBOARD_PASSWORD')
     if password:
         return password
-    
+
     # Check the secret store
     return (secrets or S.secrets).get('dashboard_password_hash')
 
@@ -31,13 +31,13 @@ def get_dashboard_password(secrets=None):
 def set_dashboard_password(secrets, password):
     """
     Set a new dashboard password.
-    
+
     Args:
         password: Plain text password to hash and store
     """
     # Hash the password (salted, slow hash - safe against brute force)
     password_hash = generate_password_hash(password)
-    
+
     # Save to the secret store
     secrets.set('dashboard_password_hash', password_hash)
     return password_hash
@@ -46,28 +46,28 @@ def set_dashboard_password(secrets, password):
 def verify_password(password):
     """
     Verify a password against the stored hash.
-    
+
     Args:
         password: Plain text password to verify
-        
+
     Returns:
         bool: True if password matches
     """
     stored_hash = get_dashboard_password()
     if not stored_hash:
         return False
-    
+
     # Hashes created by set_dashboard_password() look like "scrypt:..." or "pbkdf2:..."
     if stored_hash.startswith(('scrypt:', 'pbkdf2:')):
         return check_password_hash(stored_hash, password)
-    
+
     # Legacy unsalted SHA-256 hashes (older versions) are no longer accepted
     if len(stored_hash) == 64 and all(c in '0123456789abcdef' for c in stored_hash):
         print("⚠️ Dashboard password uses an outdated hash format and can't be verified.")
         print("   Set the DASHBOARD_PASSWORD env var, or remove 'dashboard_password_hash'")
-        print("   from bot_settings.json and set a new password at /setup-password.")
+        print('   from bot_settings.json and set a new password at /setup-password.')
         return False
-    
+
     # Otherwise it's a plain text password from the DASHBOARD_PASSWORD env var
     return hmac.compare_digest(password.encode(), stored_hash.encode())
 
@@ -79,6 +79,7 @@ def is_authenticated():
 
 def require_auth(f):
     """Decorator to require authentication for a route."""
+
     @wraps(f)
     def decorated_function(*args, **kwargs):
         # Check if auth is enabled
@@ -87,22 +88,24 @@ def require_auth(f):
             if S.is_cloud:
                 return cloud_locked_response()
             return f(*args, **kwargs)
-        
+
         # Check if authenticated
         if not is_authenticated():
             if request.is_json or request.path.startswith('/api/'):
                 return jsonify({'error': 'Authentication required', 'authenticated': False}), 401
             return redirect('/login')
-        
+
         return f(*args, **kwargs)
+
     return decorated_function
 
 
 def cloud_locked_response():
     """Response for every protected route when a cloud deploy has no password."""
     if request.is_json or request.path.startswith('/api/'):
-        return jsonify({'error': 'Set the DASHBOARD_PASSWORD environment variable to unlock this dashboard',
-                        'locked': True}), 503
+        return jsonify(
+            {'error': 'Set the DASHBOARD_PASSWORD environment variable to unlock this dashboard', 'locked': True}
+        ), 503
     return render_template('cloud_locked.html'), 503
 
 
@@ -127,12 +130,13 @@ def api_login():
     client = request.remote_addr or 'unknown'
     wait = S.login_limiter.retry_after(client)
     if wait:
-        return jsonify({'success': False,
-                        'message': f'Too many failed attempts. Try again in {wait // 60 + 1} minutes.'}), 429
-    
+        return jsonify(
+            {'success': False, 'message': f'Too many failed attempts. Try again in {wait // 60 + 1} minutes.'}
+        ), 429
+
     data = request.json or {}
     password = data.get('password', '')
-    
+
     if verify_password(password):
         S.login_limiter.reset(client)
         session['authenticated'] = True
@@ -171,17 +175,17 @@ def api_setup_password():
     # In the cloud the password comes from the DASHBOARD_PASSWORD env var
     if S.is_cloud and not is_auth_enabled():
         return cloud_locked_response()
-    
+
     data = request.json
     password = data.get('password', '')
-    
+
     if len(password) < 6:
         return jsonify({'success': False, 'message': 'Password too short'})
-    
+
     set_dashboard_password(S.secrets, password)
     session['authenticated'] = True
     session.permanent = True
-    
+
     return jsonify({'success': True})
 
 

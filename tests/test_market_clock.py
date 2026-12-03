@@ -5,7 +5,7 @@ import pytest
 
 from tradingbot.market_clock import ET, MarketClock, nyse_holidays
 
-UTC = ZoneInfo("UTC")
+UTC = ZoneInfo('UTC')
 
 
 def et(y, m, d, h, mi=0):
@@ -15,9 +15,16 @@ def et(y, m, d, h, mi=0):
 def test_2026_holidays():
     days = nyse_holidays(2026)
     expected = {
-        dt.date(2026, 1, 1), dt.date(2026, 1, 19), dt.date(2026, 2, 16), dt.date(2026, 4, 3),
-        dt.date(2026, 5, 25), dt.date(2026, 6, 19), dt.date(2026, 7, 3), dt.date(2026, 9, 7),
-        dt.date(2026, 11, 26), dt.date(2026, 12, 25),
+        dt.date(2026, 1, 1),
+        dt.date(2026, 1, 19),
+        dt.date(2026, 2, 16),
+        dt.date(2026, 4, 3),
+        dt.date(2026, 5, 25),
+        dt.date(2026, 6, 19),
+        dt.date(2026, 7, 3),
+        dt.date(2026, 9, 7),
+        dt.date(2026, 11, 26),
+        dt.date(2026, 12, 25),
     }
     assert set(days) == expected
 
@@ -43,8 +50,8 @@ def test_open_uses_eastern_time_even_from_utc():
 
 def test_weekend_and_holiday_closed():
     clock = MarketClock()
-    assert not clock.is_open(et(2026, 11, 28, 11))   # Saturday
-    assert not clock.is_open(et(2026, 11, 26, 11))   # Thanksgiving
+    assert not clock.is_open(et(2026, 11, 28, 11))  # Saturday
+    assert not clock.is_open(et(2026, 11, 26, 11))  # Thanksgiving
     assert clock.status(et(2026, 11, 26, 11))['reason'] == 'Thanksgiving Day'
 
 
@@ -78,5 +85,10 @@ def test_naive_datetime_rejected():
 
 def test_trading_days_back_skips_holidays():
     days = MarketClock().trading_days_back(dt.date(2026, 11, 30), 5)
-    assert days == [dt.date(2026, 11, 30), dt.date(2026, 11, 27), dt.date(2026, 11, 25),
-                    dt.date(2026, 11, 24), dt.date(2026, 11, 23)]
+    assert days == [
+        dt.date(2026, 11, 30),
+        dt.date(2026, 11, 27),
+        dt.date(2026, 11, 25),
+        dt.date(2026, 11, 24),
+        dt.date(2026, 11, 23),
+    ]

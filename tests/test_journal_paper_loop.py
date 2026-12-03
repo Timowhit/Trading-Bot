@@ -3,12 +3,12 @@ Journal/performance APIs and one end-to-end run of the bot loop against a
 fake Robinhood, checking that paper trades update the paper portfolio,
 the journal and the equity history.
 """
+
 import csv
 import io
 
-import pytest
-
 from test_app_security import load_app  # noqa: F401  (fixture)
+
 from tradingbot.broker import RobinhoodBroker
 
 
@@ -23,7 +23,7 @@ def test_journal_and_csv(load_app):
     assert r.mimetype == 'text/csv'
     rows = list(csv.reader(io.StringIO(r.get_data(as_text=True))))
     assert rows[0][:3] == ['ts', 'symbol', 'side']
-    assert rows[2][7].startswith("'=")          # formula neutralized
+    assert rows[2][7].startswith("'=")  # formula neutralized
     assert rows[2][5] == '45.0'
 
 
@@ -68,18 +68,28 @@ class FakeClock:
 
     def trading_days_back(self, day, count):
         import datetime as dt
+
         return [day - dt.timedelta(days=i) for i in range(count)]
 
 
 def test_bot_loop_trades_paper_portfolio(load_app, monkeypatch):
-    m, c, settings_file = load_app(settings={
-        'stocks': ['TEST'], 'sma_window': 3, 'trading_buffer': 0.01, 'check_interval': 1,
-        'max_cash_per_stock': 0.5, 'min_shares_to_buy': 1, 'paper_starting_cash': 1_000,
-        'stop_loss_pct': 0, 'max_daily_loss_pct': 0, 'pdt_guard': False,
-    })
+    m, c, settings_file = load_app(
+        settings={
+            'stocks': ['TEST'],
+            'sma_window': 3,
+            'trading_buffer': 0.01,
+            'check_interval': 1,
+            'max_cash_per_stock': 0.5,
+            'min_shares_to_buy': 1,
+            'paper_starting_cash': 1_000,
+            'stop_loss_pct': 0,
+            'max_daily_loss_pct': 0,
+            'pdt_guard': False,
+        }
+    )
     monkeypatch.setenv('ROBINHOOD_USERNAME', 'me')
     monkeypatch.setenv('ROBINHOOD_PASSWORD', 'pw')
-    monkeypatch.setattr(m, 'ensure_logged_in', lambda: True)   # the real login check still runs
+    monkeypatch.setattr(m, 'ensure_logged_in', lambda: True)  # the real login check still runs
     runner = m.RUNNER
     runner.clock_factory = lambda settings: FakeClock()
 
@@ -103,6 +113,7 @@ def test_bot_loop_trades_paper_portfolio(load_app, monkeypatch):
         ticks['n'] += 1
         if ticks['n'] >= 6:
             runner.stop_event.set()
+
     runner.sleep = fake_sleep
     sent = []
 
@@ -111,7 +122,9 @@ def test_bot_loop_trades_paper_portfolio(load_app, monkeypatch):
 
         def send(self, title, message, priority='default'):
             sent.append(title)
+
     from tradingbot.notify import Notifier
+
     runner.notifier = Notifier([Rec()], background=False)
 
     runner.set(running=True)
@@ -121,9 +134,9 @@ def test_bot_loop_trades_paper_portfolio(load_app, monkeypatch):
     trades = list(reversed(m.STORE.trades()))
     assert [t['side'] for t in trades] == ['BUY', 'SELL']
     buy, sell = trades
-    assert buy['shares'] == 5                         # 50% of $1,000 paper cash at ~$95
+    assert buy['shares'] == 5  # 50% of $1,000 paper cash at ~$95
     assert sell['pnl'] > 0 and sell['reason'] == 'Price above SMA band'
-    assert m.PAPER.starting_cash == 1_000             # paper_starting_cash, not the real $50k
+    assert m.PAPER.starting_cash == 1_000  # paper_starting_cash, not the real $50k
     assert m.PAPER.positions == {}
     assert m.PAPER.cash > 1_000
     assert m.STORE.equity_curve(), 'equity snapshots saved'

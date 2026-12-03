@@ -26,14 +26,14 @@ STRATEGIES = {
 
 
 def _money(value):
-    return f"${value:,.2f}"
+    return f'${value:,.2f}'
 
 
 class PriceStrategy:
     """Shared history handling. Subclasses set `lookback` and implement _signal / _status."""
 
-    lookback = 1          # prices needed before the first signal
-    history_factor = 2    # history kept = lookback * history_factor
+    lookback = 1  # prices needed before the first signal
+    history_factor = 2  # history kept = lookback * history_factor
 
     def __init__(self, stocks):
         self.stocks = list(stocks)
@@ -48,13 +48,13 @@ class PriceStrategy:
         """Pre-load recent prices (e.g. on startup) so the bot doesn't wait a full window."""
         history = self.price_history.setdefault(stock, [])
         history.extend(float(p) for p in prices if p)
-        del history[:-self.history_cap]
+        del history[: -self.history_cap]
 
     def get_trade_signal(self, stock, current_price):
         history = self.price_history.setdefault(stock, [])
         history.append(current_price)
-        if len(history) > self.history_cap:      # bounded memory
-            del history[:-self.history_cap]
+        if len(history) > self.history_cap:  # bounded memory
+            del history[: -self.history_cap]
         if len(history) < self.lookback:
             return 'WAIT'
         return self._signal(history)
@@ -67,9 +67,17 @@ class PriceStrategy:
         strategy has a price level to show, else None.
         """
         prices = self.price_history.get(stock, [])
-        status = {'prices_collected': len(prices), 'needed': self.lookback, 'sma': None,
-                  'price_sma_ratio': None, 'buy_below': None, 'sell_above': None,
-                  'indicator': '', 'hint_buy': '', 'hint_sell': ''}
+        status = {
+            'prices_collected': len(prices),
+            'needed': self.lookback,
+            'sma': None,
+            'price_sma_ratio': None,
+            'buy_below': None,
+            'sell_above': None,
+            'indicator': '',
+            'hint_buy': '',
+            'hint_sell': '',
+        }
         if len(prices) >= self.lookback:
             status.update(self._status(prices))
         return status
@@ -100,7 +108,7 @@ class TradingStrategy(PriceStrategy):
         self.lookback = sma_window
 
     def _signal(self, history):
-        window = history[-self.sma_window:]
+        window = history[-self.sma_window :]
         sma = sum(window) / len(window)
         current_price = history[-1]
         ratio = current_price / sma if sma > 0 else 1.0
@@ -113,7 +121,7 @@ class TradingStrategy(PriceStrategy):
     def get_status(self, stock):
         prices = self.price_history.get(stock, [])
         if len(prices) >= self.sma_window:
-            sma = sum(prices[-self.sma_window:]) / self.sma_window
+            sma = sum(prices[-self.sma_window :]) / self.sma_window
             current = prices[-1]
             ratio = current / sma if sma > 0 else 1.0
         else:
@@ -129,9 +137,9 @@ class TradingStrategy(PriceStrategy):
             # Prices that would trigger a signal right now (for "explain the signal" in the UI)
             'buy_below': buy_below,
             'sell_above': sell_above,
-            'indicator': f"SMA {_money(sma)}" if sma else '',
-            'hint_buy': f"Buys below {_money(buy_below)}" if buy_below else '',
-            'hint_sell': f"Sells above {_money(sell_above)}" if sell_above else '',
+            'indicator': f'SMA {_money(sma)}' if sma else '',
+            'hint_buy': f'Buys below {_money(buy_below)}' if buy_below else '',
+            'hint_sell': f'Sells above {_money(sell_above)}' if sell_above else '',
         }
 
 
@@ -161,7 +169,7 @@ class RsiStrategy(PriceStrategy):
     """BUY when RSI falls below `buy_below` (oversold), SELL when it rises above `sell_above`."""
 
     name = 'rsi'
-    history_factor = 4   # Wilder smoothing settles with more history
+    history_factor = 4  # Wilder smoothing settles with more history
 
     def __init__(self, stocks, period=14, buy_below=30, sell_above=70):
         super().__init__(stocks)
@@ -178,9 +186,11 @@ class RsiStrategy(PriceStrategy):
 
     def _status(self, history):
         value = rsi(history, self.period)
-        return {'indicator': f"RSI {value:.1f}",
-                'hint_buy': f"Buys when RSI < {self.buy_below:g} (now {value:.1f})",
-                'hint_sell': f"Sells when RSI > {self.sell_above:g} (now {value:.1f})"}
+        return {
+            'indicator': f'RSI {value:.1f}',
+            'hint_buy': f'Buys when RSI < {self.buy_below:g} (now {value:.1f})',
+            'hint_sell': f'Sells when RSI > {self.sell_above:g} (now {value:.1f})',
+        }
 
 
 class BollingerStrategy(PriceStrategy):
@@ -194,7 +204,7 @@ class BollingerStrategy(PriceStrategy):
         self.lookback = period
 
     def bands(self, history):
-        window = history[-self.period:]
+        window = history[-self.period :]
         mid = sum(window) / len(window)
         std = math.sqrt(sum((p - mid) ** 2 for p in window) / len(window))
         return mid - self.num_std * std, mid, mid + self.num_std * std
@@ -210,10 +220,15 @@ class BollingerStrategy(PriceStrategy):
 
     def _status(self, history):
         lower, mid, upper = self.bands(history)
-        return {'sma': mid, 'price_sma_ratio': history[-1] / mid if mid else None,
-                'buy_below': lower, 'sell_above': upper,
-                'indicator': f"Bands {_money(lower)}–{_money(upper)}",
-                'hint_buy': f"Buys below {_money(lower)}", 'hint_sell': f"Sells above {_money(upper)}"}
+        return {
+            'sma': mid,
+            'price_sma_ratio': history[-1] / mid if mid else None,
+            'buy_below': lower,
+            'sell_above': upper,
+            'indicator': f'Bands {_money(lower)}–{_money(upper)}',
+            'hint_buy': f'Buys below {_money(lower)}',
+            'hint_sell': f'Sells above {_money(upper)}',
+        }
 
 
 class SmaCrossStrategy(PriceStrategy):
@@ -227,7 +242,7 @@ class SmaCrossStrategy(PriceStrategy):
         self.lookback = slow
 
     def averages(self, history):
-        return sum(history[-self.fast:]) / self.fast, sum(history[-self.slow:]) / self.slow
+        return sum(history[-self.fast :]) / self.fast, sum(history[-self.slow :]) / self.slow
 
     def _signal(self, history):
         fast, slow = self.averages(history)
@@ -240,10 +255,13 @@ class SmaCrossStrategy(PriceStrategy):
     def _status(self, history):
         fast, slow = self.averages(history)
         trend = 'up' if fast > slow else 'down' if fast < slow else 'flat'
-        return {'sma': slow, 'price_sma_ratio': fast / slow if slow else None,
-                'indicator': f"Fast {_money(fast)} / slow {_money(slow)}",
-                'hint_buy': f"Trend {trend}: buys while the {self.fast}-bar average is above the {self.slow}-bar",
-                'hint_sell': f"Trend {trend}: sells when the {self.fast}-bar average drops below the {self.slow}-bar"}
+        return {
+            'sma': slow,
+            'price_sma_ratio': fast / slow if slow else None,
+            'indicator': f'Fast {_money(fast)} / slow {_money(slow)}',
+            'hint_buy': f'Trend {trend}: buys while the {self.fast}-bar average is above the {self.slow}-bar',
+            'hint_sell': f'Trend {trend}: sells when the {self.fast}-bar average drops below the {self.slow}-bar',
+        }
 
 
 def ema_series(values, period):
@@ -267,7 +285,7 @@ class MacdStrategy(PriceStrategy):
         self.lookback = slow + signal
 
     def lines(self, history):
-        fast = ema_series(history, self.fast)[self.slow - self.fast:]
+        fast = ema_series(history, self.fast)[self.slow - self.fast :]
         slow = ema_series(history, self.slow)
         macd = [f - s for f, s in zip(fast, slow)]
         signal = ema_series(macd, self.signal_period)
@@ -283,24 +301,35 @@ class MacdStrategy(PriceStrategy):
 
     def _status(self, history):
         macd, signal = self.lines(history)
-        return {'indicator': f"MACD {macd:+.3f} / signal {signal:+.3f}",
-                'hint_buy': 'Buys while MACD is above its signal line',
-                'hint_sell': 'Sells when MACD drops below its signal line'}
+        return {
+            'indicator': f'MACD {macd:+.3f} / signal {signal:+.3f}',
+            'hint_buy': 'Buys while MACD is above its signal line',
+            'hint_sell': 'Sells when MACD drops below its signal line',
+        }
 
 
 def make_strategy(settings, stocks):
     """The strategy chosen in settings (default: SMA). SMA follows the intraday/swing style."""
-    from .settings import strategy_params   # local import: settings imports nothing from here
+    from .settings import strategy_params  # local import: settings imports nothing from here
+
     name = settings.get('strategy', 'sma')
     if name == 'rsi':
-        return RsiStrategy(stocks, int(settings.get('rsi_period', 14)),
-                           float(settings.get('rsi_buy_below', 30)), float(settings.get('rsi_sell_above', 70)))
+        return RsiStrategy(
+            stocks,
+            int(settings.get('rsi_period', 14)),
+            float(settings.get('rsi_buy_below', 30)),
+            float(settings.get('rsi_sell_above', 70)),
+        )
     if name == 'bollinger':
         return BollingerStrategy(stocks, int(settings.get('bb_period', 20)), float(settings.get('bb_std', 2.0)))
     if name == 'sma_cross':
         return SmaCrossStrategy(stocks, int(settings.get('cross_fast', 10)), int(settings.get('cross_slow', 30)))
     if name == 'macd':
-        return MacdStrategy(stocks, int(settings.get('macd_fast', 12)), int(settings.get('macd_slow', 26)),
-                            int(settings.get('macd_signal', 9)))
+        return MacdStrategy(
+            stocks,
+            int(settings.get('macd_fast', 12)),
+            int(settings.get('macd_slow', 26)),
+            int(settings.get('macd_signal', 9)),
+        )
     window, buffer = strategy_params(settings)
     return TradingStrategy(stocks, window, buffer)

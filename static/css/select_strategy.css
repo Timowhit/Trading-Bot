@@ -1,4 +1,7 @@
-.container { max-width: 1200px; margin: 0 auto; }
+.container {
+    max-width: 1200px;
+    margin: 0 auto;
+}
 
 header {
     text-align: center;
@@ -8,7 +11,9 @@ h1 {
     font-size: 2.2rem;
     margin-bottom: 10px;
 }
-.subtitle { font-size: 1.1rem; }
+.subtitle {
+    font-size: 1.1rem;
+}
 
 /* Quick actions bar */
 .quick-actions {
@@ -54,14 +59,20 @@ h1 {
     border: 1px solid rgba(255, 152, 0, 0.3);
     border-radius: 12px;
 }
-.countdown-text { color: #ffb74d; font-size: 0.9rem; }
+.countdown-text {
+    color: #ffb74d;
+    font-size: 0.9rem;
+}
 .countdown-timer {
     font-size: 2rem;
     font-weight: 700;
     color: var(--orange);
     margin: 5px 0;
 }
-.countdown-action { color: var(--muted); font-size: 0.85rem; }
+.countdown-action {
+    color: var(--muted);
+    font-size: 0.85rem;
+}
 
 /* Market condition banner */
 .market-banner {
@@ -91,7 +102,10 @@ h1 {
     font-size: 1.3rem;
     font-weight: 600;
 }
-.metric-label { color: var(--muted); font-size: 0.8rem; }
+.metric-label {
+    color: var(--muted);
+    font-size: 0.8rem;
+}
 
 /* Strategy cards grid */
 .strategy-grid {
@@ -141,9 +155,18 @@ h1 {
     gap: 12px;
     margin-bottom: 10px;
 }
-.strategy-icon { font-size: 2rem; }
-.strategy-title { font-size: 1.1rem; font-weight: 600; }
-.strategy-desc { color: var(--muted); font-size: 0.85rem; margin-bottom: 12px; }
+.strategy-icon {
+    font-size: 2rem;
+}
+.strategy-title {
+    font-size: 1.1rem;
+    font-weight: 600;
+}
+.strategy-desc {
+    color: var(--muted);
+    font-size: 0.85rem;
+    margin-bottom: 12px;
+}
 
 .strategy-details {
     background: rgba(0, 0, 0, 0.2);
@@ -157,8 +180,13 @@ h1 {
     justify-content: space-between;
     padding: 3px 0;
 }
-.detail-label { color: var(--muted); }
-.detail-value { color: var(--accent); font-weight: 500; }
+.detail-label {
+    color: var(--muted);
+}
+.detail-value {
+    color: var(--accent);
+    font-weight: 500;
+}
 
 .etf-list {
     display: flex;
@@ -219,5 +247,27 @@ h1 {
     vertical-align: middle;
 }
 @keyframes spin {
-    to { transform: rotate(360deg); }
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* Preset title colors (the same palette as the Settings preset chips) */
+.preset-title--bullish {
+    color: #00c853;
+}
+.preset-title--bearish {
+    color: #ff5252;
+}
+.preset-title--volatile {
+    color: #ff9800;
+}
+.preset-title--stagnant {
+    color: #9c27b0;
+}
+.preset-title--recovery {
+    color: #2196f3;
+}
+.preset-title--correction {
+    color: #00bcd4;
 }

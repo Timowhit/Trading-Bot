@@ -1,23 +1,53 @@
 """The strategies: indicator math, signals, the factory and settings validation."""
+
 import statistics
 
 import pytest
-
 from test_app_security import load_app  # noqa: F401  (fixture)
+
 from tradingbot import backtest
 from tradingbot.settings import default_settings, validate_risk_settings
-from tradingbot.strategy import (STRATEGIES, BollingerStrategy, MacdStrategy, RsiStrategy, SmaCrossStrategy,
-                                 TradingStrategy, ema_series, make_strategy, rsi)
+from tradingbot.strategy import (
+    STRATEGIES,
+    BollingerStrategy,
+    MacdStrategy,
+    RsiStrategy,
+    SmaCrossStrategy,
+    TradingStrategy,
+    ema_series,
+    make_strategy,
+    rsi,
+)
 
 # StockCharts' worked RSI(14) example: closes and the published RSI for the last 6 of them
-RSI_CLOSES = [44.3389, 44.0902, 44.1497, 43.6124, 44.3278, 44.8264, 45.0955, 45.4245, 45.8433, 46.0826,
-              45.8931, 46.0328, 45.6140, 46.2820, 46.2820, 46.0028, 46.0328, 46.4116, 46.2222, 45.6439]
+RSI_CLOSES = [
+    44.3389,
+    44.0902,
+    44.1497,
+    43.6124,
+    44.3278,
+    44.8264,
+    45.0955,
+    45.4245,
+    45.8433,
+    46.0826,
+    45.8931,
+    46.0328,
+    45.6140,
+    46.2820,
+    46.2820,
+    46.0028,
+    46.0328,
+    46.4116,
+    46.2222,
+    45.6439,
+]
 RSI_PUBLISHED = [70.53, 66.32, 66.55, 69.41, 66.36, 57.97]
 
 
 def test_rsi_matches_published_example():
     for i, expected in enumerate(RSI_PUBLISHED):
-        assert rsi(RSI_CLOSES[:15 + i], 14) == pytest.approx(expected, abs=0.05)
+        assert rsi(RSI_CLOSES[: 15 + i], 14) == pytest.approx(expected, abs=0.05)
 
 
 def test_rsi_edge_cases():
@@ -27,7 +57,7 @@ def test_rsi_edge_cases():
 
 
 def test_ema_series_seed_and_step():
-    assert ema_series([1, 2, 3, 4], 3) == [2.0, 3.0]   # SMA seed 2, then 4*0.5 + 2*0.5
+    assert ema_series([1, 2, 3, 4], 3) == [2.0, 3.0]  # SMA seed 2, then 4*0.5 + 2*0.5
 
 
 def feed(strategy, prices, symbol='X'):
@@ -51,7 +81,7 @@ def test_bollinger_bands_and_signals():
     lower, mid, upper = s.bands(prices)
     assert mid == pytest.approx(10.5)
     assert upper - mid == pytest.approx(2 * statistics.pstdev(prices))
-    assert s.get_trade_signal('X', 7) == 'BUY'                     # far below the lower band
+    assert s.get_trade_signal('X', 7) == 'BUY'  # far below the lower band
     s2 = BollingerStrategy(['X'], period=20, num_std=2)
     assert feed(s2, prices + [14])[-1] == 'SELL'
     st = s2.get_status('X')
@@ -72,7 +102,7 @@ def test_sma_cross_follows_the_trend():
 
 
 def test_macd_follows_the_trend():
-    up = [100 + i * 0.5 + (i ** 1.5) * 0.05 for i in range(60)]
+    up = [100 + i * 0.5 + (i**1.5) * 0.05 for i in range(60)]
     s = MacdStrategy(['X'])
     sig = feed(s, up)
     assert sig[:34] == ['WAIT'] * 34 and sig[-1] == 'BUY'
@@ -94,8 +124,16 @@ def test_sma_strategy_unchanged():
     assert st['buy_below'] == pytest.approx(st['sma'] * 0.99) and st['hint_sell'].startswith('Sells above')
 
 
-@pytest.mark.parametrize('name,cls', [('sma', TradingStrategy), ('rsi', RsiStrategy), ('bollinger', BollingerStrategy),
-                                      ('sma_cross', SmaCrossStrategy), ('macd', MacdStrategy)])
+@pytest.mark.parametrize(
+    'name,cls',
+    [
+        ('sma', TradingStrategy),
+        ('rsi', RsiStrategy),
+        ('bollinger', BollingerStrategy),
+        ('sma_cross', SmaCrossStrategy),
+        ('macd', MacdStrategy),
+    ],
+)
 def test_factory(name, cls):
     s = make_strategy({**default_settings(), 'strategy': name}, ['A', 'B'])
     assert isinstance(s, cls) and s.name == name and name in STRATEGIES
@@ -106,9 +144,18 @@ def test_factory_sma_follows_swing_settings():
     assert (s.sma_window, s.trading_buffer) == (30, 0.05)
 
 
-@pytest.mark.parametrize('bad', [{'strategy': 'momentum'}, {'rsi_buy_below': 80}, {'cross_fast': 40},
-                                 {'macd_fast': 30}, {'bb_std': 9}, {'rsi_period': 'x'},
-                                 {'bb_period': 5, 'bb_std': 2}])     # a 5-bar 2σ band can never be crossed
+@pytest.mark.parametrize(
+    'bad',
+    [
+        {'strategy': 'momentum'},
+        {'rsi_buy_below': 80},
+        {'cross_fast': 40},
+        {'macd_fast': 30},
+        {'bb_std': 9},
+        {'rsi_period': 'x'},
+        {'bb_period': 5, 'bb_std': 2},
+    ],
+)  # a 5-bar 2σ band can never be crossed
 def test_validation_rejects(bad):
     assert validate_risk_settings({**default_settings(), **bad}) is not None
 
@@ -122,6 +169,7 @@ def test_validation_normalizes_types():
 def test_backtest_runs_every_strategy(name):
     import datetime as dt
     import math
+
     start = dt.datetime(2026, 1, 5, 16, tzinfo=dt.timezone.utc)
     bars = [(start + dt.timedelta(days=i), 'X', 100 + 10 * math.sin(i / 8)) for i in range(200)]
     result = backtest.run_backtest(bars, {'strategy': name})

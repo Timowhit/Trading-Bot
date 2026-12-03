@@ -1,3 +1,6 @@
+/* exported applySelectedStrategy, selectStrategy, useSavedStrategy */
+// Functions above are called from data-click/data-submit/data-change in the page (static/js/actions.js).
+
 let countdown = 30;
 let countdownInterval;
 let selectedStrategy = null;
@@ -15,7 +18,7 @@ const presets = {
         stocks: ['QQQ', 'VGT', 'SMH', 'XLK', 'SOXX'],
         trading_buffer: 0.025,
         sma_window: 15,
-        max_cash_per_stock: 0.30,
+        max_cash_per_stock: 0.3,
         check_interval: 45
     },
     bearish: {
@@ -70,7 +73,7 @@ const presets = {
         stocks: ['VOO', 'QQQ', 'VTI', 'SCHG', 'VUG'],
         trading_buffer: 0.018,
         sma_window: 10,
-        max_cash_per_stock: 0.20,
+        max_cash_per_stock: 0.2,
         check_interval: 25
     }
 };
@@ -83,7 +86,7 @@ function renderStrategyCards() {
     // Add saved strategy card if exists
     if (savedSettings && savedSettings.stocks && savedSettings.stocks.length > 0) {
         html += `
-            <div class="strategy-card saved-strategy-card" onclick="selectStrategy('saved')" id="card-saved">
+            <div class="strategy-card saved-strategy-card" data-click="selectStrategy" data-arg="saved" id="card-saved">
                 <div class="strategy-header">
                     <div class="strategy-icon">💾</div>
                     <div class="strategy-title">Your Saved Strategy</div>
@@ -100,7 +103,10 @@ function renderStrategyCards() {
                     </div>
                 </div>
                 <div class="etf-list">
-                    ${savedSettings.stocks.slice(0, 5).map(s => `<span class="etf-tag">${s}</span>`).join('')}
+                    ${savedSettings.stocks
+                        .slice(0, 5)
+                        .map((s) => `<span class="etf-tag">${s}</span>`)
+                        .join('')}
                     ${savedSettings.stocks.length > 5 ? `<span class="etf-tag">+${savedSettings.stocks.length - 5}</span>` : ''}
                 </div>
             </div>
@@ -111,12 +117,12 @@ function renderStrategyCards() {
     for (const [key, preset] of Object.entries(presets)) {
         const isRecommended = marketDataLoaded && key === recommendedStrategy;
         html += `
-            <div class="strategy-card ${isRecommended ? 'recommended' : ''}" 
-                 onclick="selectStrategy('${key}')" id="card-${key}">
+            <div class="strategy-card ${isRecommended ? 'recommended' : ''}"
+                 data-click="selectStrategy" data-arg="${key}" id="card-${key}">
                 ${isRecommended ? '<div class="recommended-badge">✨ RECOMMENDED</div>' : ''}
                 <div class="strategy-header">
                     <div class="strategy-icon">${preset.icon}</div>
-                    <div class="strategy-title" style="color: ${preset.color}">${preset.name}</div>
+                    <div class="strategy-title preset-title--${key}">${preset.name}</div>
                 </div>
                 <div class="strategy-desc">${preset.description}</div>
                 <div class="strategy-details">
@@ -134,7 +140,7 @@ function renderStrategyCards() {
                     </div>
                 </div>
                 <div class="etf-list">
-                    ${preset.stocks.map(s => `<span class="etf-tag">${s}</span>`).join('')}
+                    ${preset.stocks.map((s) => `<span class="etf-tag">${s}</span>`).join('')}
                 </div>
             </div>
         `;
@@ -176,7 +182,7 @@ async function fetchSavedSettings() {
 
         // Show saved strategy button if exists
         if (savedSettings && savedSettings.stocks && savedSettings.stocks.length > 0) {
-            document.getElementById('savedBtn').style.display = 'inline-block';
+            document.getElementById('savedBtn').hidden = false;
         }
 
         // Re-render cards with saved strategy
@@ -197,11 +203,10 @@ async function fetchMarketCondition() {
 
         // Update UI with market data
         const preset = presets[recommendedStrategy];
-        document.getElementById('marketCondition').innerHTML = 
-            `${preset.icon} ${preset.name} Market Detected`;
+        document.getElementById('marketCondition').innerHTML = `${preset.icon} ${preset.name} Market Detected`;
         document.getElementById('marketCondition').style.color = preset.color;
 
-        document.getElementById('marketMetrics').style.display = 'flex';
+        document.getElementById('marketMetrics').hidden = false;
 
         const spyChange = marketData.spy_change || 0;
         const spyEl = document.getElementById('spyChange');
@@ -213,23 +218,21 @@ async function fetchMarketCondition() {
         weeklyEl.textContent = (weeklyChange >= 0 ? '+' : '') + weeklyChange.toFixed(2) + '%';
         weeklyEl.className = 'metric-value ' + (weeklyChange >= 0 ? 'positive' : 'negative');
 
-        document.getElementById('vixLevel').textContent = 
+        document.getElementById('vixLevel').textContent =
             marketData.vix_level > 25 ? 'High' : marketData.vix_level < 15 ? 'Low' : 'Normal';
         document.getElementById('confidence').textContent = marketData.confidence + '%';
 
         // Update countdown text
         document.getElementById('loadingStatus').style.display = 'none';
         const recName = document.getElementById('recommendedName');
-        recName.style.display = 'inline';
+        recName.hidden = false;
         recName.querySelector('strong').textContent = preset.name;
 
         // Re-render cards with recommended badge
         renderStrategyCards();
-
     } catch (e) {
         console.error('Error fetching market condition:', e);
-        document.getElementById('marketCondition').innerHTML = 
-            '📊 Using Default Strategy (Sideways Income)';
+        document.getElementById('marketCondition').innerHTML = '📊 Using Default Strategy (Sideways Income)';
         document.getElementById('loadingStatus').textContent = 'Could not detect market conditions';
     }
 }
@@ -239,7 +242,7 @@ function selectStrategy(key) {
     stopCountdown();
 
     // Remove selected class from all cards
-    document.querySelectorAll('.strategy-card').forEach(card => {
+    document.querySelectorAll('.strategy-card').forEach((card) => {
         card.classList.remove('selected');
     });
 

@@ -1,9 +1,10 @@
 """Every HTML page renders from templates/ without errors."""
+
 import os
+import re
 
 import jinja2
 import pytest
-
 from test_app_security import load_app  # noqa: F401  (pytest fixture)
 
 TEMPLATES = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'templates')
@@ -17,8 +18,20 @@ def test_every_template_compiles():
         env.get_template(name)
 
 
-@pytest.mark.parametrize('path', ['/', '/setup', '/login', '/setup-password', '/auth-robinhood',
-                                  '/select-strategy', '/settings', '/journal', '/performance'])
+@pytest.mark.parametrize(
+    'path',
+    [
+        '/',
+        '/setup',
+        '/login',
+        '/setup-password',
+        '/auth-robinhood',
+        '/select-strategy',
+        '/settings',
+        '/journal',
+        '/performance',
+    ],
+)
 def test_page_renders(load_app, path):
     m, c, _ = load_app()
     r = c.get(path, follow_redirects=True)
@@ -35,10 +48,12 @@ def test_cloud_locked_page_renders(load_app):
 
 def test_static_files_referenced_by_templates_are_served(load_app):
     import re
+
     m, c, _ = load_app()
     refs = set()
     for name in os.listdir(TEMPLATES):
-        refs |= set(re.findall(r"filename='([^']+)'", open(os.path.join(TEMPLATES, name)).read()))
+        with open(os.path.join(TEMPLATES, name)) as f:
+            refs |= set(re.findall(r"filename='([^']+)'", f.read()))
     assert refs
     for ref in refs:
         r = c.get('/static/' + ref)
@@ -46,18 +61,91 @@ def test_static_files_referenced_by_templates_are_served(load_app):
         r.close()
 
 
-@pytest.mark.parametrize('path', ['/login', '/setup', '/setup-password', '/auth-robinhood', '/select-strategy',
-                                  '/settings', '/journal', '/performance', '/?skip_strategy=1'])
+@pytest.mark.parametrize(
+    'path',
+    [
+        '/login',
+        '/setup',
+        '/setup-password',
+        '/auth-robinhood',
+        '/select-strategy',
+        '/settings',
+        '/journal',
+        '/performance',
+        '/?skip_strategy=1',
+    ],
+)
 def test_every_page_loads_the_shared_theme_first(load_app, path):
     m, c, _ = load_app()
     html = c.get(path, follow_redirects=True).get_data(as_text=True)
     theme = html.index('css/theme.css')
     page_css = [i for i in (html.find('css/', theme + 1),) if i != -1]
-    assert page_css and page_css[0] > theme      # page stylesheet comes after the theme
+    assert page_css and page_css[0] > theme  # page stylesheet comes after the theme
 
 
 def test_page_stylesheets_do_not_redefine_theme_tokens():
     css_dir = os.path.join(os.path.dirname(TEMPLATES), 'static', 'css')
     for name in os.listdir(css_dir):
         if name != 'theme.css':
-            assert ':root' not in open(os.path.join(css_dir, name)).read(), name
+            with open(os.path.join(css_dir, name)) as f:
+                assert ':root' not in f.read(), name
+
+
+PAGES = [
+    '/login',
+    '/setup',
+    '/setup-password',
+    '/auth-robinhood',
+    '/select-strategy',
+    '/settings',
+    '/journal',
+    '/performance',
+    '/?skip_strategy=1',
+]
+INLINE_HANDLER = re.compile(r'\son[a-z]+\s*=', re.I)
+
+
+@pytest.mark.parametrize('path', PAGES)
+def test_pages_have_no_inline_script_or_style_and_send_csp(load_app, path):
+    """The Content-Security-Policy blocks inline code, so none may be left in a page."""
+    m, c, _ = load_app()
+    r = c.get(path, follow_redirects=True)
+    html = r.get_data(as_text=True)
+    assert not INLINE_HANDLER.search(html), INLINE_HANDLER.search(html).group(0)
+    assert 'style="' not in html
+    assert '<style' not in html
+    assert not re.search(r'<script(?![^>]*\ssrc=)[^>]*>', html), 'inline <script> block'
+    csp = r.headers['Content-Security-Policy']
+    assert "script-src 'self'" in csp and "style-src 'self'" in csp and "frame-ancestors 'none'" in csp
+    assert r.headers['X-Content-Type-Options'] == 'nosniff'
+
+
+def test_cloud_locked_page_also_sends_csp(load_app):
+    m, c, _ = load_app(cloud=True)
+    r = c.get('/')
+    assert r.status_code == 503 and "script-src 'self'" in r.headers['Content-Security-Policy']
+
+
+def test_page_scripts_do_not_build_inline_handlers_or_styles():
+    js_dir = os.path.join(os.path.dirname(TEMPLATES), 'static', 'js')
+    for name in os.listdir(js_dir):
+        with open(os.path.join(js_dir, name)) as f:
+            source = f.read()
+        assert 'style="' not in source, name
+        assert not re.search(r'\son(click|change|submit|input|load)=', source), name
+        assert '.style.cssText' not in source, name
+
+
+def test_every_data_action_names_a_function_in_the_page_script(load_app):
+    """data-click/submit/change must point at a top-level function of that page's script."""
+    m, c, _ = load_app()
+    static = os.path.join(os.path.dirname(TEMPLATES), 'static')
+    for path in PAGES:
+        html = c.get(path, follow_redirects=True).get_data(as_text=True)
+        scripts = re.findall(r'<script src="/static/(js/[^"?]+)', html)
+        source = ''
+        for script in scripts:
+            with open(os.path.join(static, script)) as f:
+                source += f.read()
+        for name in re.findall(r'data-(?:click|submit|change)="(\w+)"', html):
+            assert re.search(rf'^(async )?function {name}\(', source, re.M), (path, name)

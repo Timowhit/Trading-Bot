@@ -67,7 +67,7 @@ if _settings_dir:
 SECRETS = SecretStore.next_to(SETTINGS_FILE)
 _moved_secrets = SECRETS.migrate_from_settings(SETTINGS_FILE)
 if _moved_secrets:
-    print(f"🔒 Moved {len(_moved_secrets)} sensitive value(s) out of {SETTINGS_FILE} into the secret store")
+    print(f'🔒 Moved {len(_moved_secrets)} sensitive value(s) out of {SETTINGS_FILE} into the secret store')
 
 
 def _load_secret_key():
@@ -80,7 +80,7 @@ def _load_secret_key():
 
 
 SETTINGS = SettingsFile(SETTINGS_FILE)
-STORE = Store.next_to(SETTINGS_FILE)      # journal, equity history, prices, paper portfolio
+STORE = Store.next_to(SETTINGS_FILE)  # journal, equity history, prices, paper portfolio
 PAPER = PaperPortfolio(STORE)
 paper_lock = threading.Lock()
 
@@ -110,18 +110,27 @@ def _bot_login_check():
 NOTIFIER = Notifier(channels_from_env(), settings_loader=SETTINGS.load)
 
 BROKER = RobinhoodBroker(rh)
-RUNNER = BotRunner(BROKER, SETTINGS, STORE, PAPER, paper_lock, _bot_login_check, mode=TRADING_MODE,
-                   notifier=NOTIFIER)
+RUNNER = BotRunner(BROKER, SETTINGS, STORE, PAPER, paper_lock, _bot_login_check, mode=TRADING_MODE, notifier=NOTIFIER)
 MARKET_REGIME = MarketRegimeDetector(BROKER, _bot_login_check)
 
 SERVICES = Services(
-    is_cloud=IS_CLOUD, secrets=SECRETS, settings=SETTINGS, store=STORE, paper=PAPER,
-    paper_lock=paper_lock, runner=RUNNER, broker=BROKER, regime=MARKET_REGIME,
-    rh_session=RH_SESSION, rh_login=RH_LOGIN,
+    is_cloud=IS_CLOUD,
+    secrets=SECRETS,
+    settings=SETTINGS,
+    store=STORE,
+    paper=PAPER,
+    paper_lock=paper_lock,
+    runner=RUNNER,
+    broker=BROKER,
+    regime=MARKET_REGIME,
+    rh_session=RH_SESSION,
+    rh_login=RH_LOGIN,
     login_limiter=LoginRateLimiter(max_failures=5, window_seconds=15 * 60),
-    env_file_path=ENV_FILE_PATH, notifier=NOTIFIER, trading_mode=TRADING_MODE,
+    env_file_path=ENV_FILE_PATH,
+    notifier=NOTIFIER,
+    trading_mode=TRADING_MODE,
 )
-app = create_app(SERVICES, secret_key=_load_secret_key())   # stable key: logins survive redeploys
+app = create_app(SERVICES, secret_key=_load_secret_key())  # stable key: logins survive redeploys
 
 
 # Shortcuts for scripts and tests
@@ -148,113 +157,114 @@ PORT = int(os.getenv('PORT', 5000))
 def open_browser():
     """
     Open the dashboard in the default web browser.
-    
+
     Runs in a background thread with a short delay to give
     the Flask server time to start.
     Only runs in local mode, not cloud.
     """
     if IS_CLOUD:
         return  # Don't open browser in cloud
-    
+
     time.sleep(1.5)  # Wait for server to start
     webbrowser.open(f'http://127.0.0.1:{PORT}')
 
 
 if __name__ == '__main__':
     # This block runs when you execute: python trading_bot_dashboard.py
-    
+
     # Print startup banner
-    print("=" * 60)
-    print("🤖 ROBINHOOD TRADING BOT WITH DASHBOARD")
+    print('=' * 60)
+    print('🤖 ROBINHOOD TRADING BOT WITH DASHBOARD')
     if IS_CLOUD:
-        print("   ☁️  CLOUD MODE")
-    print("=" * 60)
+        print('   ☁️  CLOUD MODE')
+    print('=' * 60)
     print()
-    
+
     # robin-stocks before 3.1 crashes on Robinhood's device-approval login with KeyError: 'detail'
     try:
         from importlib.metadata import version as _pkg_version
+
         _rs_version = _pkg_version('robin-stocks')
         if tuple(int(p) for p in _rs_version.split('.')[:2] if p.isdigit()) < (3, 1):
             print(f"❌ robin-stocks {_rs_version} is too old: Robinhood logins will fail with 'detail'.")
-            print("   Run: pip install -r requirements.txt")
+            print('   Run: pip install -r requirements.txt')
             print()
     except Exception:
         pass
-    
+
     # Restore and verify Robinhood session on startup
-    print("🔑 Setting up Robinhood session...")
-    
+    print('🔑 Setting up Robinhood session...')
+
     # Try to restore token file from settings (but don't login yet)
     token_restored = RH_SESSION.restore_token()
-    
+
     if token_restored:
-        print("   Token restored - will verify on first request")
+        print('   Token restored - will verify on first request')
     else:
         print("   No saved token - you'll need to connect via /auth-robinhood")
-    
+
     print()
-    
+
     # Cloud-specific checks
     if IS_CLOUD:
-        print(f"🌐 Starting server on port {PORT}...")
+        print(f'🌐 Starting server on port {PORT}...')
         print()
-        
+
         # Check for required environment variables
         if not os.getenv('ROBINHOOD_USERNAME') or not os.getenv('ROBINHOOD_PASSWORD'):
-            print("⚠️  WARNING: ROBINHOOD_USERNAME and ROBINHOOD_PASSWORD not set!")
-            print("   Set these environment variables to enable trading.")
+            print('⚠️  WARNING: ROBINHOOD_USERNAME and ROBINHOOD_PASSWORD not set!')
+            print('   Set these environment variables to enable trading.')
             print()
-        
+
         if not os.getenv('DASHBOARD_PASSWORD'):
-            print("⚠️  WARNING: DASHBOARD_PASSWORD not set!")
-            print("   Anyone can access your dashboard without a password!")
-            print("   Set DASHBOARD_PASSWORD environment variable for security.")
+            print('⚠️  WARNING: DASHBOARD_PASSWORD not set!')
+            print('   Anyone can access your dashboard without a password!')
+            print('   Set DASHBOARD_PASSWORD environment variable for security.')
             print()
         else:
-            print("✅ Dashboard password protection enabled")
+            print('✅ Dashboard password protection enabled')
             print()
-        
-        print("Your dashboard URL will be provided by your cloud platform.")
+
+        print('Your dashboard URL will be provided by your cloud platform.')
         print()
     else:
         # Local mode
-        print("Starting web server...")
-        print("Dashboard will open in your browser automatically.")
+        print('Starting web server...')
+        print('Dashboard will open in your browser automatically.')
         print()
-        print("URLs:")
-        print(f"  Dashboard:         http://127.0.0.1:{PORT}")
-        print(f"  Settings:          http://127.0.0.1:{PORT}/settings")
-        print(f"  Strategy Select:   http://127.0.0.1:{PORT}/select-strategy")
-        print(f"  Setup:             http://127.0.0.1:{PORT}/setup")
+        print('URLs:')
+        print(f'  Dashboard:         http://127.0.0.1:{PORT}')
+        print(f'  Settings:          http://127.0.0.1:{PORT}/settings')
+        print(f'  Strategy Select:   http://127.0.0.1:{PORT}/select-strategy')
+        print(f'  Setup:             http://127.0.0.1:{PORT}/setup')
         print()
-        
+
         # Check if credentials exist and inform user
         if not check_credentials_exist():
-            print("⚠️  No .env file found - you will be prompted to enter credentials")
+            print('⚠️  No .env file found - you will be prompted to enter credentials')
         else:
-            print("✅ Credentials found in .env file")
-            print("📊 You will be prompted to select a trading strategy")
-            print("   (auto-selects recommended strategy after 30 seconds)")
-        
+            print('✅ Credentials found in .env file')
+            print('📊 You will be prompted to select a trading strategy')
+            print('   (auto-selects recommended strategy after 30 seconds)')
+
         print()
-        print("Press Ctrl+C to stop the server.")
-        print("Closing the browser tab does NOT stop the bot; close this window to stop it.")
-    
-    print("=" * 60)
-    
+        print('Press Ctrl+C to stop the server.')
+        print('Closing the browser tab does NOT stop the bot; close this window to stop it.')
+
+    print('=' * 60)
+
     # Start browser opener in background thread (local mode only)
     if not IS_CLOUD:
         browser_thread = threading.Thread(target=open_browser, daemon=True)
         browser_thread.start()
-    
+
     # Optionally start the bot on boot, so restarts and redeploys don't leave it stopped
     if os.getenv('AUTO_START_BOT', '').lower() in ('1', 'true', 'yes'):
-        print("▶️  AUTO_START_BOT is on - starting trading bot")
+        print('▶️  AUTO_START_BOT is on - starting trading bot')
         started, message = RUNNER.start()
         if not started:
-            print(f"   Not started: {message}")
-    
+            print(f'   Not started: {message}')
+
     # Run Flask web server
     # Locally, listen on this computer only; set HOST=0.0.0.0 to allow other devices
     # on your network. Cloud hosts need 0.0.0.0. debug=False because we run our own threads.

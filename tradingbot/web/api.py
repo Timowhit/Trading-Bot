@@ -24,7 +24,7 @@ bp = Blueprint('api', __name__)
 def get_market_condition():
     """
     API endpoint to detect and return current market condition.
-    
+
     URL: http://127.0.0.1:5000/api/market-condition
     Analyzes SPY performance and volatility to determine market state.
     """
@@ -37,14 +37,14 @@ def get_market_condition():
 def apply_strategy_api():
     """
     API endpoint to apply a trading strategy preset.
-    
+
     URL: http://127.0.0.1:5000/api/apply-strategy (POST only)
     Accepts strategy name and applies the corresponding preset settings.
     """
     try:
         data = request.json
         strategy = data.get('strategy', 'stagnant')
-        
+
         if strategy == 'saved':
             # Keep existing settings, just mark that user chose saved
             settings = S.settings.load()
@@ -52,18 +52,18 @@ def apply_strategy_api():
             settings['strategy_applied_at'] = dt.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
             S.settings.save(settings)
             return jsonify({'success': True, 'message': 'Saved strategy applied'})
-        
+
         elif strategy in MARKET_PRESETS:
             # Merge, so risk limits, a kill-switch halt and PDT history survive a preset change
             changes = preset_changes(strategy)
             S.settings.update(**changes)
             return jsonify({'success': True, 'message': f'{strategy} preset applied', 'settings': changes})
-        
+
         else:
             return jsonify({'success': False, 'message': 'Unknown strategy'})
-    
+
     except Exception as e:
-        print(f"❌ Applying strategy failed: {e}")
+        print(f'❌ Applying strategy failed: {e}')
         return jsonify({'success': False, 'message': 'Could not apply the strategy. See the server log for details.'})
 
 
@@ -71,7 +71,7 @@ def apply_strategy_api():
 def get_presets():
     """
     API endpoint to get all available market presets.
-    
+
     URL: http://127.0.0.1:5000/api/presets
     Returns all preset configurations for display in UI.
     """
@@ -90,8 +90,10 @@ def get_status():
     data['halted'] = settings.get('trading_halted')
     data['timeframe'] = settings.get('timeframe', 'intraday')
     data['swing_lead_minutes'] = settings.get('swing_decision_lead_minutes', 15)
-    data['risk'] = {k: settings.get(k) for k in
-                    ('stop_loss_pct', 'take_profit_pct', 'max_daily_loss_pct', 'limit_offset_pct', 'pdt_guard')}
+    data['risk'] = {
+        k: settings.get(k)
+        for k in ('stop_loss_pct', 'take_profit_pct', 'max_daily_loss_pct', 'limit_offset_pct', 'pdt_guard')
+    }
     return jsonify(data)
 
 
@@ -192,14 +194,16 @@ def _csv_cell(value):
 def api_journal_csv():
     import csv
     import io
+
     out = io.StringIO()
     writer = csv.writer(out)
     columns = ['ts', 'symbol', 'side', 'shares', 'price', 'pnl', 'avg_cost', 'reason', 'mode']
     writer.writerow(columns)
     for trade in reversed(S.store.trades(**{**_journal_filters(), 'limit': 100_000})):
         writer.writerow([_csv_cell(trade.get(c)) for c in columns])
-    return Response(out.getvalue(), mimetype='text/csv',
-                    headers={'Content-Disposition': 'attachment; filename=trade_journal.csv'})
+    return Response(
+        out.getvalue(), mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=trade_journal.csv'}
+    )
 
 
 @bp.route('/api/performance')
@@ -221,8 +225,14 @@ def api_performance():
     points = curve[::step]
     if curve and points[-1] is not curve[-1]:
         points.append(curve[-1])
-    return jsonify({'mode': S.trading_mode, 'stats': stats, 'paper': paper,
-                    'equity_curve': [{'ts': r['ts'], 'equity': r['equity']} for r in points]})
+    return jsonify(
+        {
+            'mode': S.trading_mode,
+            'stats': stats,
+            'paper': paper,
+            'equity_curve': [{'ts': r['ts'], 'equity': r['equity']} for r in points],
+        }
+    )
 
 
 @bp.route('/api/paper/reset', methods=['POST'])
@@ -271,7 +281,7 @@ def shutdown_server():
 
     def shutdown():
         time.sleep(0.5)  # Brief delay to allow response to be sent
-        os._exit(0)      # Force exit the entire program
+        os._exit(0)  # Force exit the entire program
 
     threading.Thread(target=shutdown, daemon=True).start()
     return jsonify({'success': True, 'message': 'Server shutting down'})
@@ -286,18 +296,19 @@ def refresh_data():
     """
     try:
         if not (os.getenv('ROBINHOOD_USERNAME') and os.getenv('ROBINHOOD_PASSWORD')):
-            return jsonify({
-                'success': False,
-                'error': 'Missing ROBINHOOD_USERNAME or ROBINHOOD_PASSWORD environment variables'
-            }), 400
+            return jsonify(
+                {'success': False, 'error': 'Missing ROBINHOOD_USERNAME or ROBINHOOD_PASSWORD environment variables'}
+            ), 400
         if not S.rh_session.ensure_logged_in():
-            return jsonify({
-                'success': False,
-                'error': 'Not logged into Robinhood. Click "Connect Robinhood" to authenticate.',
-                'needs_auth': True
-            }), 401
+            return jsonify(
+                {
+                    'success': False,
+                    'error': 'Not logged into Robinhood. Click "Connect Robinhood" to authenticate.',
+                    'needs_auth': True,
+                }
+            ), 401
 
-        print("Fetching account profile...")
+        print('Fetching account profile...')
         try:
             account = S.broker.account()
         except RuntimeError:
@@ -308,15 +319,17 @@ def refresh_data():
         prices = S.broker.latest_prices(list(holdings))
         options_data = S.broker.options_positions()
 
-        S.runner.update(holdings=holdings, prices=prices, cash=account['cash'], equity=account['equity'],
-                      options=options_data)
+        S.runner.update(
+            holdings=holdings, prices=prices, cash=account['cash'], equity=account['equity'], options=options_data
+        )
         S.runner.set(holdings_info=holdings_info, configured_stocks=configured_stocks)
         return jsonify({'success': True, 'message': f'Found {len(options_data)} options'})
 
     except Exception as e:
         import traceback
+
         traceback.print_exc()
-        print(f"❌ Refresh failed: {e}")
+        print(f'❌ Refresh failed: {e}')
         return jsonify({'error': 'Could not refresh account data. See the server log for details.'}), 500
 
 
@@ -325,11 +338,13 @@ def refresh_data():
 def notifications_status():
     """Which channels are configured (names only, never URLs or tokens) and which events are on."""
     settings = S.settings.load()
-    return jsonify({
-        'channels': S.notifier.channel_names(),
-        'events': {key: bool(settings.get(key, True)) for key in NOTIFY_SETTINGS},
-        'last_result': S.notifier.last_result,
-    })
+    return jsonify(
+        {
+            'channels': S.notifier.channel_names(),
+            'events': {key: bool(settings.get(key, True)) for key in NOTIFY_SETTINGS},
+            'last_result': S.notifier.last_result,
+        }
+    )
 
 
 @bp.route('/api/notifications/test', methods=['POST'])
@@ -337,13 +352,23 @@ def notifications_status():
 def notifications_test():
     """Send a test message to every configured channel right away."""
     if not S.notifier.enabled:
-        return jsonify({'success': False, 'message': 'No notification channel is set up. '
-                        'Add NOTIFY_* environment variables (see .env.example) and restart.'}), 400
-    results = S.notifier.send_now('✅ Trading bot test', 'Notifications are working. '
-                                  f'Mode: {S.trading_mode}.')
+        return jsonify(
+            {
+                'success': False,
+                'message': 'No notification channel is set up. '
+                'Add NOTIFY_* environment variables (see .env.example) and restart.',
+            }
+        ), 400
+    results = S.notifier.send_now('✅ Trading bot test', f'Notifications are working. Mode: {S.trading_mode}.')
     failed = [name for name, error in results if error]
     sent = [name for name, error in results if not error]
     if failed:
-        return jsonify({'success': False, 'sent': sent, 'failed': failed,
-                        'message': f"Failed: {', '.join(failed)}. See the server log for details."}), 502
-    return jsonify({'success': True, 'sent': sent, 'message': f"Sent to {', '.join(sent)}"})
+        return jsonify(
+            {
+                'success': False,
+                'sent': sent,
+                'failed': failed,
+                'message': f'Failed: {", ".join(failed)}. See the server log for details.',
+            }
+        ), 502
+    return jsonify({'success': True, 'sent': sent, 'message': f'Sent to {", ".join(sent)}'})

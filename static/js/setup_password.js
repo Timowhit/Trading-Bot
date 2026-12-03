@@ -1,3 +1,6 @@
+/* exported setupPassword, skipPassword */
+// Functions above are called from data-click/data-submit/data-change in the page (static/js/actions.js).
+
 async function setupPassword(e) {
     e.preventDefault();
     const password = document.getElementById('password').value;
@@ -27,7 +30,7 @@ async function setupPassword(e) {
         if (result.success) {
             window.location.href = '/';
         }
-    } catch (err) {
+    } catch {
         errorMsg.textContent = 'Error setting password';
         errorMsg.style.display = 'block';
     }
@@ -36,8 +39,8 @@ async function setupPassword(e) {
 function skipPassword() {
     if (confirm('Are you sure? Without a password, anyone on your network can access the trading bot.')) {
         fetch('/api/skip-password', { method: 'POST' })
-            .then(r => r.json())
-            .then(data => {
+            .then((r) => r.json())
+            .then((data) => {
                 if (data.success) {
                     window.location.href = '/';
                 } else {

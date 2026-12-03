@@ -8,7 +8,7 @@
     <header>
         <h1><span class="h1-icon">⚙️</span> Bot Settings</h1>
         <div class="header-buttons">
-            <button type="button" class="btn btn-save" onclick="saveSettings()">💾 Save Settings</button>
+            <button type="button" class="btn btn-save" data-click="saveSettings">💾 Save Settings</button>
             <a href="/" class="btn btn-back">← Dashboard</a>
         </div>
     </header>
@@ -25,22 +25,22 @@
         <div class="preset-section">
             <div class="preset-section-title">Market Condition Presets</div>
             <div class="preset-grid" id="builtinPresets">
-                <div class="preset-chip preset-bullish" onclick="loadPreset('bullish')" id="preset-bullish">
+                <div class="preset-chip preset-bullish" data-click="loadPreset" data-arg="bullish" id="preset-bullish">
                     🚀 Bullish Growth
                 </div>
-                <div class="preset-chip preset-bearish" onclick="loadPreset('bearish')" id="preset-bearish">
+                <div class="preset-chip preset-bearish" data-click="loadPreset" data-arg="bearish" id="preset-bearish">
                     🛡️ Bearish Defense
                 </div>
-                <div class="preset-chip preset-volatile" onclick="loadPreset('volatile')" id="preset-volatile">
+                <div class="preset-chip preset-volatile" data-click="loadPreset" data-arg="volatile" id="preset-volatile">
                     ⚡ High Volatility
                 </div>
-                <div class="preset-chip preset-stagnant" onclick="loadPreset('stagnant')" id="preset-stagnant">
+                <div class="preset-chip preset-stagnant" data-click="loadPreset" data-arg="stagnant" id="preset-stagnant">
                     📊 Sideways Income
                 </div>
-                <div class="preset-chip preset-recovery" onclick="loadPreset('recovery')" id="preset-recovery">
+                <div class="preset-chip preset-recovery" data-click="loadPreset" data-arg="recovery" id="preset-recovery">
                     📈 Market Recovery
                 </div>
-                <div class="preset-chip preset-correction" onclick="loadPreset('correction')" id="preset-correction">
+                <div class="preset-chip preset-correction" data-click="loadPreset" data-arg="correction" id="preset-correction">
                     🎯 Correction Mode
                 </div>
             </div>
@@ -51,14 +51,14 @@
             <div class="preset-section-title">Your Custom Presets</div>
             <div class="preset-grid" id="customPresets">
                 <!-- Custom presets will be loaded here -->
-                <span style="color: #666; font-size: 0.9rem;">No custom presets yet</span>
+                <span class="empty-note">No custom presets yet</span>
             </div>
         </div>
 
         <!-- Create New Preset -->
         <div class="new-preset-form">
             <input type="text" id="newPresetName" placeholder="Enter preset name..." maxlength="30">
-            <button class="btn btn-primary btn-small" onclick="saveAsPreset()">
+            <button class="btn btn-primary btn-small" data-click="saveAsPreset">
                 ➕ Save Current as Preset
             </button>
         </div>
@@ -77,7 +77,7 @@
                 <input type="text" id="stocks" placeholder="QQQ, SPY, AAPL, MSFT, NVDA">
                 <div class="help-text">
                     Enter stock or ETF ticker symbols separated by commas.
-                    <span class="details-toggle" onclick="toggleDetails('stocks-details')">
+                    <span class="details-toggle" data-click="toggleDetails" data-arg="stocks-details">
                         ℹ️ Learn more
                     </span>
                 </div>
@@ -289,7 +289,7 @@
                 </div>
                 <div class="help-text">
                     How far the price must deviate from the SMA before triggering a trade signal.
-                    <span class="details-toggle" onclick="toggleDetails('buffer-details')">
+                    <span class="details-toggle" data-click="toggleDetails" data-arg="buffer-details">
                         ℹ️ Detailed explanation
                     </span>
                 </div>
@@ -333,7 +333,7 @@
                 </div>
                 <div class="help-text">
                     Number of price data points used to calculate the moving average.
-                    <span class="details-toggle" onclick="toggleDetails('sma-details')">
+                    <span class="details-toggle" data-click="toggleDetails" data-arg="sma-details">
                         ℹ️ Detailed explanation
                     </span>
                 </div>
@@ -377,7 +377,7 @@
                 </div>
                 <div class="help-text">
                     Maximum percentage of available cash to invest in a single stock per trade.
-                    <span class="details-toggle" onclick="toggleDetails('maxcash-details')">
+                    <span class="details-toggle" data-click="toggleDetails" data-arg="maxcash-details">
                         ℹ️ Detailed explanation
                     </span>
                 </div>
@@ -413,7 +413,7 @@
                 </div>
                 <div class="help-text">
                     Minimum number of shares required to execute a buy order.
-                    <span class="details-toggle" onclick="toggleDetails('minshares-details')">
+                    <span class="details-toggle" data-click="toggleDetails" data-arg="minshares-details">
                         ℹ️ Detailed explanation
                     </span>
                 </div>
@@ -524,7 +524,7 @@
                 <div class="help-text">Trades, realized P/L and paper equity change. Sent while the bot is running.</div>
             </div>
 
-            <button type="button" class="btn btn-secondary btn-small" id="notifyTestBtn" onclick="sendTestNotification()">
+            <button type="button" class="btn btn-secondary btn-small" id="notifyTestBtn" data-click="sendTestNotification">
                 Send test notification
             </button>
             <div class="help-text" id="notifyTestResult"></div>
@@ -549,7 +549,7 @@
                 </div>
                 <div class="help-text">
                     How often the bot checks prices and evaluates trading signals.
-                    <span class="details-toggle" onclick="toggleDetails('interval-details')">
+                    <span class="details-toggle" data-click="toggleDetails" data-arg="interval-details">
                         ℹ️ Detailed explanation
                     </span>
                 </div>
@@ -587,28 +587,28 @@
             <h2>🕐 Market Hours (Advanced)</h2>
             <p class="card-description">
                 The bot only trades during market hours. These are pre-configured for US markets (Eastern Time).
-                <span class="details-toggle" onclick="toggleDetails('market-hours-details')">
+                <span class="details-toggle" data-click="toggleDetails" data-arg="market-hours-details">
                     ⚙️ Show settings
                 </span>
             </p>
             <div id="market-hours-details" class="details-content">
                 <div class="form-group">
                     <label>Market Open Time</label>
-                    <div style="display: flex; gap: 10px;">
-                        <input type="number" id="marketOpenHour" min="0" max="23" value="9" style="width: 80px;">
-                        <span style="color: #888; line-height: 42px;">:</span>
-                        <input type="number" id="marketOpenMinute" min="0" max="59" value="30" style="width: 80px;">
-                        <span style="color: #888; line-height: 42px;">ET</span>
+                    <div class="time-inputs">
+                        <input type="number" id="marketOpenHour" aria-label="Market open hour" min="0" max="23" value="9" class="time-input">
+                        <span class="time-sep">:</span>
+                        <input type="number" id="marketOpenMinute" aria-label="Market open minute" min="0" max="59" value="30" class="time-input">
+                        <span class="time-sep">ET</span>
                     </div>
                     <div class="help-text">Standard US market open: 9:30 AM ET</div>
                 </div>
                 <div class="form-group">
                     <label>Market Close Time</label>
-                    <div style="display: flex; gap: 10px;">
-                        <input type="number" id="marketCloseHour" min="0" max="23" value="15" style="width: 80px;">
-                        <span style="color: #888; line-height: 42px;">:</span>
-                        <input type="number" id="marketCloseMinute" min="0" max="59" value="59" style="width: 80px;">
-                        <span style="color: #888; line-height: 42px;">ET</span>
+                    <div class="time-inputs">
+                        <input type="number" id="marketCloseHour" aria-label="Market close hour" min="0" max="23" value="15" class="time-input">
+                        <span class="time-sep">:</span>
+                        <input type="number" id="marketCloseMinute" aria-label="Market close minute" min="0" max="59" value="59" class="time-input">
+                        <span class="time-sep">ET</span>
                     </div>
                     <div class="help-text">
                         Bot stops before 4:00 PM to avoid end-of-day volatility. 
@@ -626,8 +626,8 @@
         <h3>🗑️ Delete Preset</h3>
         <p>Are you sure you want to delete "<span id="deletePresetName"></span>"? This cannot be undone.</p>
         <div class="modal-buttons">
-            <button class="btn btn-secondary" onclick="closeDeleteModal()">Cancel</button>
-            <button class="btn btn-danger" onclick="confirmDelete()">Delete</button>
+            <button class="btn btn-secondary" data-click="closeDeleteModal">Cancel</button>
+            <button class="btn btn-danger" data-click="confirmDelete">Delete</button>
         </div>
     </div>
 </div>

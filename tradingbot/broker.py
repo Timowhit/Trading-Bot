@@ -22,7 +22,7 @@ class RobinhoodBroker:
     name = 'robinhood'
 
     def __init__(self, rh):
-        self.rh = rh   # robin_stocks.robinhood (or a fake with the same shape)
+        self.rh = rh  # robin_stocks.robinhood (or a fake with the same shape)
 
     # ---------------- account ----------------
     def account(self):
@@ -105,8 +105,13 @@ class RobinhoodBroker:
                 }
             except (KeyError, TypeError):
                 holdings[symbol] = 0
-                info[symbol] = {'quantity': 0, 'avg_price': 0, 'equity': 0, 'percent_change': 0,
-                                'configured': symbol in configured}
+                info[symbol] = {
+                    'quantity': 0,
+                    'avg_price': 0,
+                    'equity': 0,
+                    'percent_change': 0,
+                    'configured': symbol in configured,
+                }
         return holdings, info
 
     def options_positions(self, log=print):
@@ -115,7 +120,7 @@ class RobinhoodBroker:
         try:
             positions = self.rh.options.get_open_option_positions()
         except Exception as e:
-            log(f"Error fetching options: {e}")
+            log(f'Error fetching options: {e}')
             return options
         for opt in positions or []:
             try:
@@ -128,7 +133,7 @@ class RobinhoodBroker:
                     try:
                         instrument = self.rh.options.get_option_instrument_data_by_id(option_id) or {}
                     except Exception as e:
-                        log(f"Error getting option instrument: {e}")
+                        log(f'Error getting option instrument: {e}')
                     try:
                         md = self.rh.options.get_option_market_data_by_id(option_id)
                         if md and isinstance(md, list):
@@ -136,27 +141,33 @@ class RobinhoodBroker:
                         elif md and isinstance(md, dict):
                             market = md
                     except Exception as e:
-                        log(f"Error getting market data: {e}")
+                        log(f'Error getting market data: {e}')
 
-                avg_price = float(opt.get('average_price', 0)) / 100   # Robinhood stores cents
+                avg_price = float(opt.get('average_price', 0)) / 100  # Robinhood stores cents
                 current = 0
                 if market:
-                    current = float(market.get('adjusted_mark_price') or market.get('mark_price')
-                                    or market.get('last_trade_price') or 0)
+                    current = float(
+                        market.get('adjusted_mark_price')
+                        or market.get('mark_price')
+                        or market.get('last_trade_price')
+                        or 0
+                    )
                 pct = ((current - avg_price) / avg_price) * 100 if avg_price > 0 and current > 0 else 0
-                options.append({
-                    'symbol': opt.get('chain_symbol', 'N/A'),
-                    'type': (instrument.get('type', '') or 'N/A').upper(),
-                    'strike': float(instrument.get('strike_price', 0) or 0),
-                    'expiration': opt.get('expiration_date') or instrument.get('expiration_date', 'N/A'),
-                    'quantity': int(qty),
-                    'avg_price': avg_price,
-                    'current_price': current,
-                    'equity': qty * current * 100,   # 100 shares per contract
-                    'percent_change': pct,
-                })
+                options.append(
+                    {
+                        'symbol': opt.get('chain_symbol', 'N/A'),
+                        'type': (instrument.get('type', '') or 'N/A').upper(),
+                        'strike': float(instrument.get('strike_price', 0) or 0),
+                        'expiration': opt.get('expiration_date') or instrument.get('expiration_date', 'N/A'),
+                        'quantity': int(qty),
+                        'avg_price': avg_price,
+                        'current_price': current,
+                        'equity': qty * current * 100,  # 100 shares per contract
+                        'percent_change': pct,
+                    }
+                )
             except Exception as e:
-                log(f"Error processing option: {e}")
+                log(f'Error processing option: {e}')
         return options
 
     # ---------------- orders (disabled) ----------------

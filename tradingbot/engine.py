@@ -6,14 +6,13 @@ exercises exactly the rules the bot trades with.
 """
 
 from dataclasses import dataclass
-from typing import Optional
 
 from .risk import exit_reason, limit_price
 
 
 @dataclass
 class Decision:
-    action: Optional[str]        # 'BUY', 'SELL' or None
+    action: str | None  # 'BUY', 'SELL' or None
     shares: float = 0
     limit: float = 0.0
     reason: str = ''
@@ -37,17 +36,18 @@ def decide(signal, price, held_shares, avg_cost, cash, settings, allow_buy=True)
     offset = settings.get('limit_offset_pct', 0.001)
 
     if held_shares > 0:
-        forced = exit_reason(price, avg_cost,
-                             settings.get('stop_loss_pct', 0.0),
-                             settings.get('take_profit_pct', 0.0))
+        forced = exit_reason(price, avg_cost, settings.get('stop_loss_pct', 0.0), settings.get('take_profit_pct', 0.0))
         if forced:
             label = 'Stop-loss' if forced == 'STOP_LOSS' else 'Take-profit'
             change = price / avg_cost - 1
-            return Decision('SELL', held_shares, limit_price(price, 'SELL', offset),
-                            f"{label}: {change:+.1%} vs avg cost ${avg_cost:,.2f}")
+            return Decision(
+                'SELL',
+                held_shares,
+                limit_price(price, 'SELL', offset),
+                f'{label}: {change:+.1%} vs avg cost ${avg_cost:,.2f}',
+            )
         if signal == 'SELL':
-            return Decision('SELL', held_shares, limit_price(price, 'SELL', offset),
-                            'Price above SMA band')
+            return Decision('SELL', held_shares, limit_price(price, 'SELL', offset), 'Price above SMA band')
         return Decision(None, reason='Holding')
 
     if signal == 'BUY':
@@ -56,7 +56,7 @@ def decide(signal, price, held_shares, avg_cost, cash, settings, allow_buy=True)
         budget = cash * settings.get('max_cash_per_stock', 0.15)
         shares = int(budget / price)
         if shares < settings.get('min_shares_to_buy', 1):
-            return Decision(None, reason=f"Budget ${budget:,.2f} buys fewer than the minimum shares")
+            return Decision(None, reason=f'Budget ${budget:,.2f} buys fewer than the minimum shares')
         return Decision('BUY', shares, limit_price(price, 'BUY', offset), 'Price below SMA band')
 
     return Decision(None, reason='No signal')

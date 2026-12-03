@@ -8,10 +8,8 @@ Risk rules shared by the live bot loop and the backtester.
 - DailyLossGuard:   trips when equity falls a set % below the day's start
 """
 
-import datetime as dt
-
 PDT_EQUITY_THRESHOLD = 25_000
-PDT_MAX_DAY_TRADES = 3       # a 4th within 5 trading days triggers the PDT flag
+PDT_MAX_DAY_TRADES = 3  # a 4th within 5 trading days triggers the PDT flag
 PDT_WINDOW_DAYS = 5
 
 
@@ -23,7 +21,7 @@ def limit_price(price, side, offset_pct):
     The offset is at least one cent. Sub-dollar stocks use 4 decimals.
     """
     if price <= 0:
-        raise ValueError("price must be positive")
+        raise ValueError('price must be positive')
     offset = max(price * offset_pct, 0.01)
     raw = price + offset if side == 'BUY' else price - offset
     return round(max(raw, 0.0001), 4 if price < 1 else 2)
@@ -75,9 +73,11 @@ class PDTGuard:
             return True, None
         used = self.day_trades_in_window(today)
         if used >= PDT_MAX_DAY_TRADES:
-            return False, (f"PDT guard: selling {symbol} today would be day trade #{used + 1} "
-                           f"in 5 trading days (account under ${PDT_EQUITY_THRESHOLD:,}). "
-                           f"Holding until tomorrow.")
+            return False, (
+                f'PDT guard: selling {symbol} today would be day trade #{used + 1} '
+                f'in 5 trading days (account under ${PDT_EQUITY_THRESHOLD:,}). '
+                f'Holding until tomorrow.'
+            )
         return True, None
 
     def record_buy(self, symbol, today):
@@ -108,6 +108,8 @@ class DailyLossGuard:
             return False, None
         loss = 1 - equity / self.start_equity
         if loss >= self.max_loss_pct:
-            return True, (f"Daily loss limit hit: equity ${equity:,.2f} is {loss:.1%} below "
-                          f"today's start (${self.start_equity:,.2f}).")
+            return True, (
+                f'Daily loss limit hit: equity ${equity:,.2f} is {loss:.1%} below '
+                f"today's start (${self.start_equity:,.2f})."
+            )
         return False, None
