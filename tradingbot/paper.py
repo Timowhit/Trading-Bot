@@ -71,7 +71,7 @@ class PaperPortfolio:
     def buy(self, symbol, shares, price):
         cost = shares * price
         if cost > self.cash + 1e-9:
-            raise InsufficientFunds(f"Paper cash ${self.cash:,.2f} < ${cost:,.2f}")
+            raise InsufficientFunds(f'Paper cash ${self.cash:,.2f} < ${cost:,.2f}')
         pos = self.positions.setdefault(symbol, {'shares': 0.0, 'avg_cost': 0.0})
         total = pos['shares'] + shares
         pos['avg_cost'] = (pos['shares'] * pos['avg_cost'] + cost) / total

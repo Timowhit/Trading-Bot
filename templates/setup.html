@@ -1,0 +1,48 @@
+{% extends 'base.html' %}
+{% block title %}Setup - Trading Bot{% endblock %}
+{% block head %}
+    <link rel="stylesheet" href="{{ asset('css/setup.css') }}">
+{% endblock %}
+{% block body %}
+<div class="setup-container">
+    <div class="card">
+        <h1><span class="h1-icon">🤖</span> Trading Bot Setup</h1>
+        <p class="subtitle">Enter your Robinhood credentials to get started</p>
+
+        <div class="warning-box">
+            <h2>🔒 Security Notice</h2>
+            <p>Your credentials will be stored locally in a .env file on your computer. 
+               They are never sent to any external servers. This bot runs entirely on your machine.</p>
+        </div>
+
+        <div id="errorMsg" class="error-msg"></div>
+        <div id="successMsg" class="success-msg"></div>
+
+        <form id="setupForm" data-submit="saveCredentials">
+            <div class="form-group">
+                <label for="username">Robinhood Email/Username</label>
+                <input type="text" id="username" name="username" 
+                       placeholder="your@email.com" required autocomplete="username">
+            </div>
+
+            <div class="form-group">
+                <label for="password">Robinhood Password</label>
+                <input type="password" id="password" name="password" 
+                       placeholder="••••••••••••" required autocomplete="current-password">
+                <label class="show-password">
+                    <input type="checkbox" data-click="togglePassword"> Show password
+                </label>
+            </div>
+
+            <button type="submit" id="submitBtn" class="btn btn-primary">
+                🚀 Save & Continue to Dashboard
+            </button>
+        </form>
+
+        <p class="footer-note">
+            Credentials are stored in: .env (same folder as this script)
+        </p>
+    </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ asset('js/setup.js') }}"></script>{% endblock %}

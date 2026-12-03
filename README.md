@@ -17,6 +17,7 @@ A Python-based trading bot with a real-time web dashboard for monitoring and man
 - **Configurable Settings** - Customize stocks, trading parameters, and timing
 - **Auto-setup** - Guided credential setup if `.env` file is missing
 - **Trade Logging** - Track all trading activity in real-time
+- **Notifications** - Phone push (ntfy), Discord, Telegram or email on trades, halts, errors, and a daily summary
 
 ## 🚀 Quickstart
 
@@ -97,12 +98,37 @@ The bot analyzes:
 - **Volatility level** - Based on VIXY behavior
 - **Confidence score** - How certain the detection is
 
+## 🧑‍💻 Development
+
+```bash
+pip install -r requirements-dev.txt   # pytest + ruff
+npm install                           # Prettier + ESLint (dev tools only; the app doesn't need Node)
+scripts/check.sh                      # Windows: scripts\check.bat
+```
+
+`check` runs ruff, ESLint, Prettier and the tests; CI runs the same steps on every pull request.
+Conventions (layers, no inline code, tokens, accessibility) are in [Claude.md §0](Claude.md#0-conventions).
+
 ## 📁 Project Structure
 
 ```text
 Trading-Bot/
-├── Trading_Bot_Dashboard.py   # Start here: dashboard + bot loop (local and cloud mode)
-├── tradingbot/                # Core trading logic, testable on its own
+├── Trading_Bot_Dashboard.py   # Start here: builds the pieces and starts the server (local and cloud mode)
+├── tradingbot/                # Core trading logic, testable on its own (no Flask)
+│   ├── web/                   #   the Flask app (like an Express app with routers)
+│   │   ├── __init__.py        #     create_app(): config, CSRF check, registers the blueprints
+│   │   ├── context.py         #     Services: the shared objects routes use (S.runner, S.store...)
+│   │   ├── auth.py            #     /login, /setup-password, @require_auth
+│   │   ├── connect.py         #     Robinhood credentials setup + Connect Robinhood
+│   │   ├── pages.py           #     HTML pages
+│   │   ├── api.py             #     JSON endpoints (/api/..., /healthz)
+│   │   └── pwa.py             #     manifest, service worker, icons
+│   ├── credentials.py         #   .env read/write for Robinhood credentials (local mode)
+│   ├── bot.py                 #   BotRunner: the trading loop thread, start/stop/halt, live state
+│   ├── broker.py              #   RobinhoodBroker: account, prices, holdings, options (orders disabled)
+│   ├── settings.py            #   default settings, bot_settings.json load/save, validation
+│   ├── notify.py              #   notifications: ntfy, Discord, Telegram, email
+│   ├── presets.py             #   the 6 market presets + market-regime detection (SPY/VIXY)
 │   ├── strategy.py            #   SMA mean-reversion signals
 │   ├── engine.py              #   signal + account → order decision (shared with backtests)
 │   ├── risk.py                #   limit prices, stop-loss/take-profit, PDT guard, daily loss limit
@@ -111,13 +137,19 @@ Trading-Bot/
 │   ├── storage.py             #   SQLite: trades, equity snapshots, recent prices
 │   ├── performance.py         #   return, win rate, drawdown, daily P/L
 │   ├── backtest.py            #   replay history: python -m tradingbot.backtest
+│   ├── rh_auth.py             #   background Robinhood login (app approval / SMS code)
+│   ├── rh_session.py          #   saved Robinhood session: restore/verify without 2FA
 │   ├── secret_store.py        #   tokens/password hash in .bot_secrets.json
 │   └── web_security.py        #   login rate limit, cross-site request check
-├── templates/                 # Jinja pages (Journal, Performance); more move here over time
-├── static/                    # Shared CSS for those pages
+├── templates/                 # Jinja pages; every page extends base.html
+├── static/                    # css/theme.css (tokens, light/dark, shared components), js/actions.js
+│                              # (data-click wiring), js/site.js (header), + one css/js file per page
 ├── scripts/
 │   └── generate_token.py      # Optional: ROBINHOOD_TOKEN for hosts without a disk
 ├── tests/                     # pytest suite (python -m pytest)
+├── scripts/check.sh|.bat      # lint + format check + tests: must pass before a change is done
+├── pyproject.toml             # ruff (Python lint/format) and pytest settings
+├── package.json               # dev tools only: Prettier + ESLint for static/ (npm install)
 ├── .github/workflows/         # Runs the tests on every pull request
 ├── render.yaml                # Render deployment blueprint
 ├── run_dashboard.bat          # Windows launcher
@@ -137,8 +169,7 @@ Created automatically when the app runs, and never committed:
 | `.bot_secrets.json` | Robinhood session token, dashboard password hash, session key |
 | `bot_data.sqlite3` | Trade journal, equity history, recent prices, paper portfolio |
 
-The remaining pages still live as HTML strings inside `Trading_Bot_Dashboard.py`; moving them into
-`templates/` is the next restructure step. See [Claude.md §3](Claude.md#3-plan).
+The restructure plan and its progress are in [Claude.md §3](Claude.md#3-plan).
 
 ## ☁️ Cloud Deployment (Render)
 
@@ -285,6 +316,51 @@ With `trading_buffer = 0.02` (2%):
 - If SMA = $100 and price rises to $103 → **SELL** signal
 - If SMA = $100 and price is $99-$101 → **HOLD** signal
 
+### Choosing a strategy
+
+**Settings → Strategy** picks the rule; every strategy works in both trading styles below and with
+every preset. Periods count prices: one per check intraday, one per day in swing mode.
+
+| Strategy | Buys when | Sells when | Kind |
+|---|---|---|---|
+| `sma` (default) | price is `trading_buffer` below its SMA | price is `trading_buffer` above it | mean reversion |
+| `rsi` | RSI(`rsi_period`) < `rsi_buy_below` (30) | RSI > `rsi_sell_above` (70) | mean reversion |
+| `bollinger` | price < SMA − `bb_std`·σ over `bb_period` | price > SMA + `bb_std`·σ | mean reversion |
+| `sma_cross` | `cross_fast` SMA is above `cross_slow` SMA | fast SMA drops below slow | trend following |
+| `macd` | MACD(`macd_fast`, `macd_slow`) is above its `macd_signal` line | MACD drops below it | trend following |
+
+Stop-loss, take-profit, position sizing and the PDT guard apply to all of them. Compare them in the
+backtester before switching:
+
+```bash
+python -m tradingbot.backtest --symbols QQQ SPY --swing --set strategy=rsi
+python -m tradingbot.backtest --symbols QQQ SPY --swing --set strategy=sma_cross --set cross_slow=50
+```
+
+### Trading styles: intraday or daily swing
+
+Pick one under **Settings → Trading Style**. Every preset works with either style.
+
+| | Intraday (default) | Daily swing |
+|---|---|---|
+| Decides | every `check_interval` seconds while the market is open | once a day, `swing_decision_lead_minutes` (15) before the close |
+| SMA over | the last `sma_window` checks (12 × 30 s ≈ 6 min) | the last `swing_sma_days` daily closes (20 ≈ 1 month), today's price included |
+| Buffer | `trading_buffer` | `swing_buffer` (3%) |
+| Holds | minutes to hours | days to weeks |
+| Day trades | possible (the PDT guard limits them) | none: one decision a day |
+
+Stop-loss, take-profit, position sizing and the paper portfolio work the same in both. In swing mode
+they're checked at the daily decision time, not continuously, and the daily loss limit (which compares
+against the day's first check) has nothing to compare with, so it effectively applies to intraday only.
+The bot must be running at decision time; a missed day is simply skipped.
+
+Backtest swing mode before using it. Live and backtest use the same SMA, so the results line up:
+
+```bash
+python -m tradingbot.backtest --symbols QQQ SPY --swing
+python -m tradingbot.backtest --symbols QQQ SPY --swing --set swing_sma_days=50 --set swing_buffer=0.05
+```
+
 ## ⚠️ Important Notes
 
 ### Paper Trading Mode (Default)
@@ -386,6 +462,27 @@ cd /d "%~dp0"
 python Trading_Bot_Dashboard.py
 ```
 
+## 🔔 Notifications
+
+The bot can message you when it buys or sells, when trading is halted (kill switch or daily loss
+limit), when it hits an error (at most once per 30 minutes for the same error), and with a summary
+after the market closes. Turn each one on or off under **Settings → Notifications**, then press
+**Send test notification**.
+
+Pick one or more channels and add their settings to `.env` (locally) or your Render environment,
+then restart:
+
+| Channel | Settings | Setup |
+|---|---|---|
+| **ntfy** (easiest) | `NOTIFY_NTFY_TOPIC` | Install the free ntfy app, subscribe to a long random topic name, put the same name here. |
+| Discord | `NOTIFY_DISCORD_WEBHOOK` | Channel settings → Integrations → Webhooks → copy URL. |
+| Telegram | `NOTIFY_TELEGRAM_BOT_TOKEN`, `NOTIFY_TELEGRAM_CHAT_ID` | Create a bot with @BotFather, message it, read your chat id from `getUpdates`. |
+| Email | `NOTIFY_SMTP_HOST`, `NOTIFY_SMTP_USER`, `NOTIFY_SMTP_PASSWORD`, `NOTIFY_EMAIL_TO` | Gmail: `smtp.gmail.com`, port 587, and an App Password. |
+
+These values are secrets (anyone with the webhook URL or token can post to you), so they live in
+environment variables and are never shown in the dashboard. Messages are sent in the background,
+so a slow or broken channel never delays trading. The daily summary is sent only while the bot is running.
+
 ## 📋 API Endpoints
 
 | Endpoint | Method | Description |
@@ -407,6 +504,8 @@ python Trading_Bot_Dashboard.py
 | `/api/refresh` | GET | Refresh data from Robinhood |
 | `/api/setup/credentials` | POST | Save Robinhood credentials |
 | `/api/shutdown` | POST | Shut down the server (local mode only; not called automatically) |
+| `/api/notifications` | GET | Configured notification channels (names only) and which events are on |
+| `/api/notifications/test` | POST | Send a test message to every channel |
 
 ## ⚖️ Disclaimer
 

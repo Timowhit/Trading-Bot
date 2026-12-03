@@ -1,0 +1,40 @@
+/* exported toggleTheme, logout */
+// Site header actions, on every page that shows the header (templates/_site_header.html).
+
+function currentTheme() {
+    const chosen = document.documentElement.dataset.theme;
+    if (chosen) {
+        return chosen;
+    }
+    return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+}
+
+function updateThemeButton() {
+    const button = document.getElementById('themeToggle');
+    if (button) {
+        const next = currentTheme() === 'dark' ? 'light' : 'dark';
+        button.setAttribute('aria-label', `Switch to ${next} theme`);
+        button.title = `Switch to ${next} theme`;
+        button.textContent = next === 'light' ? '☀️' : '🌙';
+    }
+}
+
+function toggleTheme() {
+    const next = currentTheme() === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    try {
+        localStorage.setItem('theme', next);
+    } catch {
+        // Not saved; the choice lasts for this page only.
+    }
+    updateThemeButton();
+}
+
+async function logout() {
+    if (confirm('Are you sure you want to log out?')) {
+        await fetch('/api/logout', { method: 'POST' });
+        window.location.href = '/login';
+    }
+}
+
+updateThemeButton();

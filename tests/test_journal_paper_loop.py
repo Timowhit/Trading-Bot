@@ -3,12 +3,13 @@ Journal/performance APIs and one end-to-end run of the bot loop against a
 fake Robinhood, checking that paper trades update the paper portfolio,
 the journal and the equity history.
 """
+
 import csv
 import io
 
-import pytest
-
 from test_app_security import load_app  # noqa: F401  (fixture)
+
+from tradingbot.broker import RobinhoodBroker
 
 
 def test_journal_and_csv(load_app):
@@ -22,7 +23,7 @@ def test_journal_and_csv(load_app):
     assert r.mimetype == 'text/csv'
     rows = list(csv.reader(io.StringIO(r.get_data(as_text=True))))
     assert rows[0][:3] == ['ts', 'symbol', 'side']
-    assert rows[2][7].startswith("'=")          # formula neutralized
+    assert rows[2][7].startswith("'=")  # formula neutralized
     assert rows[2][5] == '45.0'
 
 
@@ -54,11 +55,11 @@ def test_performance_and_paper_reset(load_app):
 
 def test_paper_reset_refused_while_running(load_app):
     m, c, _ = load_app()
-    m.bot_state['running'] = True
+    m.RUNNER.set(running=True)
     try:
         assert c.post('/api/paper/reset', json={}).status_code == 409
     finally:
-        m.bot_state['running'] = False
+        m.RUNNER.set(running=False)
 
 
 class FakeClock:
@@ -67,19 +68,30 @@ class FakeClock:
 
     def trading_days_back(self, day, count):
         import datetime as dt
+
         return [day - dt.timedelta(days=i) for i in range(count)]
 
 
 def test_bot_loop_trades_paper_portfolio(load_app, monkeypatch):
-    m, c, settings_file = load_app(settings={
-        'stocks': ['TEST'], 'sma_window': 3, 'trading_buffer': 0.01, 'check_interval': 1,
-        'max_cash_per_stock': 0.5, 'min_shares_to_buy': 1, 'paper_starting_cash': 1_000,
-        'stop_loss_pct': 0, 'max_daily_loss_pct': 0, 'pdt_guard': False,
-    })
+    m, c, settings_file = load_app(
+        settings={
+            'stocks': ['TEST'],
+            'sma_window': 3,
+            'trading_buffer': 0.01,
+            'check_interval': 1,
+            'max_cash_per_stock': 0.5,
+            'min_shares_to_buy': 1,
+            'paper_starting_cash': 1_000,
+            'stop_loss_pct': 0,
+            'max_daily_loss_pct': 0,
+            'pdt_guard': False,
+        }
+    )
     monkeypatch.setenv('ROBINHOOD_USERNAME', 'me')
     monkeypatch.setenv('ROBINHOOD_PASSWORD', 'pw')
-    monkeypatch.setattr(m, 'ensure_logged_in', lambda: True)
-    monkeypatch.setattr(m, 'make_market_clock', lambda settings: FakeClock())
+    monkeypatch.setattr(m, 'ensure_logged_in', lambda: True)  # the real login check still runs
+    runner = m.RUNNER
+    runner.clock_factory = lambda settings: FakeClock()
 
     # 3 flat prices to fill the SMA window, a dip (BUY), then a jump (SELL)
     prices = iter([100, 100, 100, 95, 95, 110, 110])
@@ -95,26 +107,40 @@ def test_bot_loop_trades_paper_portfolio(load_app, monkeypatch):
             def get_latest_price(symbols):
                 return [str(next(prices))]
 
-    monkeypatch.setattr(m, 'rh', FakeRH)
+    runner.broker = RobinhoodBroker(FakeRH)
 
     def fake_sleep(seconds):
         ticks['n'] += 1
         if ticks['n'] >= 6:
-            m.stop_bot_event.set()
-    monkeypatch.setattr(m.time, 'sleep', fake_sleep)
+            runner.stop_event.set()
 
-    m.bot_state['running'] = True
-    m.stop_bot_event.clear()
-    m.run_trading_bot()
+    runner.sleep = fake_sleep
+    sent = []
+
+    class Rec:
+        name = 'rec'
+
+        def send(self, title, message, priority='default'):
+            sent.append(title)
+
+    from tradingbot.notify import Notifier
+
+    runner.notifier = Notifier([Rec()], background=False)
+
+    runner.set(running=True)
+    runner.stop_event.clear()
+    runner.run()
 
     trades = list(reversed(m.STORE.trades()))
     assert [t['side'] for t in trades] == ['BUY', 'SELL']
     buy, sell = trades
-    assert buy['shares'] == 5                         # 50% of $1,000 paper cash at ~$95
+    assert buy['shares'] == 5  # 50% of $1,000 paper cash at ~$95
     assert sell['pnl'] > 0 and sell['reason'] == 'Price above SMA band'
-    assert m.PAPER.starting_cash == 1_000             # paper_starting_cash, not the real $50k
+    assert m.PAPER.starting_cash == 1_000  # paper_starting_cash, not the real $50k
     assert m.PAPER.positions == {}
     assert m.PAPER.cash > 1_000
     assert m.STORE.equity_curve(), 'equity snapshots saved'
     assert m.STORE.recent_prices('TEST', 10, 60, m.MarketClock.now()), 'prices saved for warm-up'
-    assert m.bot_state['running'] is False
+    assert runner.running is False
+    assert [t['action'] for t in runner.snapshot()['trade_log']] == ['SELL', 'BUY']
+    assert sent == ['🟢 PAPER BUY TEST', '🔴 PAPER SELL TEST']

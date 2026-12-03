@@ -12,6 +12,48 @@ items to the archive at the bottom.
 
 ## Open
 
+### A16 🟡 Pick a notification channel and send a test
+- [ ] Easiest: install the **ntfy** app on your phone, subscribe to a long random topic name, and set
+      `NOTIFY_NTFY_TOPIC` to the same name in `.env` (locally) or the Render environment. Restart, then
+      Settings → Notifications → **Send test notification**.
+- [ ] Discord, Telegram and email work too; steps are in README → Notifications and `.env.example`.
+- **Why:** Claude can't reach ntfy/Discord/Telegram/email from its sandbox, so the real delivery has
+      only been tested against a local server. The test button confirms it end to end.
+- **Answer:** which channel(s) do you use? →
+
+### A14 🟠 Review and merge PR #14
+- [O] PR #10–#13 merged (restructure, notifications, daily swing mode).
+- [ ] PR #14 now holds four pieces, one commit each: shared theme, more strategies, the Wedding-repo
+      standards (tooling + strict CSP), and the new layout with light/dark mode. Mark it ready, then merge.
+- [ ] After merging, open the app once and click through each page, including the 🌓 theme toggle in the
+      header and Connect Robinhood with your real account (Claude can't test against real Robinhood).
+- **Answer (optional):** what next? Suggestions: D4 gunicorn for Render; P3 a Backtest page in the dashboard. →
+
+### A18 🟡 Install the dev tools once (only if you edit code yourself)
+- [ ] `pip install -r requirements-dev.txt` and `npm install` (needs Node 20+). Then `scripts\check.bat`
+      before committing. Running the bot doesn't need either.
+
+### A17 🔴 Backtest swing mode on real prices before relying on it
+- [ ] On your computer (needs your saved Robinhood login):
+      `python -m tradingbot.backtest --symbols QQQ SPY VOO --swing`
+      then try a slower and a faster setting, e.g. `--set swing_sma_days=50 --set swing_buffer=0.05`
+      and `--set swing_sma_days=10 --set swing_buffer=0.02`.
+- [ ] Also compare strategies on the same symbols: add `--set strategy=rsi`, `--set strategy=bollinger`,
+      `--set strategy=sma_cross` and `--set strategy=macd` to the first command.
+- [ ] Compare "Strategy return" with "Buy & hold". Paste the three reports under **Answer** and Claude
+      will suggest settings (or say the strategy isn't worth it on these symbols).
+- **Why:** Claude can't reach Robinhood or public price data from its sandbox, so swing mode has only
+      been tested on synthetic prices.
+- **Answer:** →
+
+### A15 🟡 CodeQL "clear-text storage" alert on the Robinhood session file
+- [ ] Decide: dismiss this alert as "won't fix" in GitHub → Security → Code scanning, or ask Claude to
+      stop writing `~/.tokens/robinhood.pickle` and keep the session only in memory (the session is
+      already applied to robin_stocks directly; the file is only a fallback).
+- **Why:** robin_stocks reads that file in a fixed plain format, so it can't be encrypted. It is now
+      owner-only (0600). Claude can't read or dismiss code-scanning alerts with its access.
+- **Answer:** →
+
 ---
 
 ## Archive (done)
@@ -36,7 +78,6 @@ _Done: approved 2026-11-29 ("Yes please work on it"). Phase 0 complete._
   Claude can make the app copy the example file on first run.
 - **Answer:** →
 _Resolved differently, 2026-11-29: secrets moved to `.bot_secrets.json` (gitignored), so `bot_settings.json` can stay tracked and holds nothing sensitive. Nothing to do._
-
 
 ### A2 🔴 Delete the SwingTrader repo (after A1)
 - [O] Confirm the merged default branch contains `scripts/generate_token.py` and the cloud version of
@@ -71,6 +112,7 @@ _Resolved differently, 2026-11-29: secrets moved to `.bot_secrets.json` (gitigno
   - (c) both, selectable per preset.
   The backtest in A10 with `--interval day --span year` gives a first look at (b).
 - **Answer:** → Yes, it should have as many possibilities as we can reliably make.
+- **Done 2026-12-01:** (c). Settings → Trading Style picks intraday or daily swing for any preset (PR #13).
 
 ### A8 🟡 Rotate the Robinhood token (precaution)
 - [O] If the SwingTrader app ever ran in the cloud with the token saved in `bot_settings.json`, or if

@@ -51,7 +51,7 @@ def same_origin(origin_header, referer_header, host):
     Requests with neither header (curl, scripts) are allowed, since CSRF
     needs a victim's browser, which always sends one of them.
     """
-    if origin_header == 'null':      # sandboxed / privacy-redirected cross-site request
+    if origin_header == 'null':  # sandboxed / privacy-redirected cross-site request
         return False
     source = origin_header or referer_header
     if not source:

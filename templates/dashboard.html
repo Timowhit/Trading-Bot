@@ -1,0 +1,100 @@
+{% extends 'base.html' %}
+{% block title %}Dashboard · Trading Bot{% endblock %}
+{% block nav %}dashboard{% endblock %}
+{% block head %}
+    <!-- PWA Meta Tags -->
+    <meta name="theme-color" content="#00d4ff">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="TradingBot">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="apple-touch-icon" href="/icon-192.png">
+    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}">
+{% endblock %}
+{% block body %}
+<div class="container">
+    <header class="page-header">
+        <h1>Dashboard</h1>
+        <div class="controls" role="toolbar" aria-label="Bot controls">
+            <!-- Status badge shows RUNNING, STOPPED or HALTED -->
+            <span id="statusBadge" class="status-badge status-stopped">STOPPED</span>
+            <!-- Control buttons -->
+            <button id="startBtn" class="btn btn-start" data-click="startBot">▶ Start</button>
+            <button id="stopBtn" class="btn btn-stop" data-click="stopBot" disabled>■ Stop</button>
+            <button class="btn btn-refresh" data-click="refreshData">↻ Refresh</button>
+            <button id="killBtn" class="btn btn-kill" data-click="killSwitch" title="Stop the bot and keep it stopped, even after restarts, until you resume">⛔ Kill switch</button>
+        </div>
+    </header>
+
+    <!-- Market status, PDT counter and last bot tick -->
+    <div class="market-line">
+        <span><span id="marketDot" class="market-dot closed"></span><span id="marketText">Market status loading…</span></span>
+        <span id="pdtText"></span>
+        <span id="tickText"></span>
+    </div>
+
+    <!-- Shown when trading is halted (kill switch or daily loss limit) -->
+    <div id="haltBanner" class="halt-banner">
+        <strong>⛔ Trading halted.</strong> <span id="haltReason"></span>
+        <button class="btn btn-resume" data-click="resumeTrading">Resume</button>
+    </div>
+
+    <!-- Summary cards row -->
+    <div class="grid">
+        <div class="card">
+            <h2>💰 Portfolio Value</h2>
+            <div class="big-number" id="equity">$0.00</div>
+            <div class="sub-text">Total Equity</div>
+        </div>
+        <div class="card">
+            <h2>💵 Available Cash</h2>
+            <div class="big-number" id="cash">$0.00</div>
+            <div class="sub-text">Ready to Trade</div>
+        </div>
+        <div class="card">
+            <h2>📊 Positions</h2>
+            <div class="big-number" id="positionCount">0</div>
+            <div class="sub-text">Active Holdings</div>
+        </div>
+        <div class="card">
+            <h2>🧪 Paper Portfolio</h2>
+            <div class="big-number" id="paperEquity">–</div>
+            <div class="sub-text" id="paperSub">Starts when the bot first runs</div>
+        </div>
+    </div>
+
+    <!-- Holdings table -->
+    <div class="grid">
+        <div class="card full-width">
+            <h2>📈 Stock Holdings</h2>
+            <div id="holdingsTable">
+                <div class="empty-state">Click "Refresh" to load data</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Options table -->
+    <div class="grid">
+        <div class="card full-width">
+            <h2>📋 Options Positions</h2>
+            <div id="optionsTable">
+                <div class="empty-state">No options positions</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Trade log -->
+    <div class="grid">
+        <div class="card">
+            <h2>📜 Trade Log</h2>
+            <div id="tradeLog" class="trade-log">
+                <div class="empty-state">No trades yet</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Last update timestamp -->
+    <div class="last-update">Last updated: <span id="lastUpdate">Never</span></div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ asset('js/dashboard.js') }}"></script>{% endblock %}

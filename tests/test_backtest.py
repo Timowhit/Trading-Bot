@@ -7,8 +7,7 @@ from tradingbot.market_clock import ET
 
 def wave_bars(symbol='TEST', n=400, base=100.0, amp=3.0):
     start = dt.datetime(2026, 11, 30, 9, 30, tzinfo=ET)
-    return [(start + dt.timedelta(minutes=i), symbol, base + amp * math.sin(i / 6))
-            for i in range(n)]
+    return [(start + dt.timedelta(minutes=i), symbol, base + amp * math.sin(i / 6)) for i in range(n)]
 
 
 def test_backtest_trades_a_mean_reverting_series():
@@ -40,4 +39,6 @@ def test_stop_loss_limits_damage_on_a_crash():
 def test_load_csv(tmp_path):
     path = tmp_path / 'p.csv'
     path.write_text('timestamp,symbol,close\n2026-11-30T09:30:00-05:00,qqq,500\n')
-    assert load_csv(path) == [(dt.datetime(2026, 11, 30, 9, 30, tzinfo=dt.timezone(dt.timedelta(hours=-5))), 'QQQ', 500.0)]
+    assert load_csv(path) == [
+        (dt.datetime(2026, 11, 30, 9, 30, tzinfo=dt.timezone(dt.timedelta(hours=-5))), 'QQQ', 500.0)
+    ]

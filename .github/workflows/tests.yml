@@ -1,4 +1,4 @@
-name: Tests
+name: Checks
 
 on:
   push:
@@ -19,4 +19,13 @@ jobs:
           cache: pip
       - run: pip install -r requirements-dev.txt
       - run: python -m py_compile Trading_Bot_Dashboard.py scripts/generate_token.py
+      - run: ruff check .
+      - run: ruff format --check .
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx eslint .
+      - run: npx prettier --check .
       - run: python -m pytest -q

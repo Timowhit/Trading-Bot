@@ -3,10 +3,8 @@ Runs the REAL robin_stocks 3.4 login code with Robinhood's network responses fak
 to check the verification workflow (the one that crashed 3.0.6 with KeyError 'detail')
 works with codes entered on the Connect page.
 """
-import time
 
 import pytest
-
 from test_app_security import load_app  # noqa: F401  (fixture)
 from test_rh_auth import wait_for
 
@@ -52,6 +50,7 @@ def fake_robinhood(monkeypatch):
         monkeypatch.setattr(auth, 'request_get', fake.get)
         monkeypatch.setattr(auth.time, 'sleep', lambda s: None)
         return fake
+
     return install
 
 
@@ -60,9 +59,9 @@ def test_sms_code_entered_on_page_completes_real_login(load_app, fake_robinhood,
     m, c, _ = load_app()
     monkeypatch.setenv('ROBINHOOD_USERNAME', 'me@example.com')
     monkeypatch.setenv('ROBINHOOD_PASSWORD', 'pw')
-    monkeypatch.setattr(m, 'is_rh_logged_in', lambda: m._rh_logged_in)
-    monkeypatch.setattr(m.time, 'sleep', lambda s: None)
-    m._rh_logged_in = False
+    monkeypatch.setattr(m.RH_SESSION, 'is_logged_in', lambda: m.RH_SESSION.logged_in)
+    monkeypatch.setattr(m.RH_SESSION, 'sleep', lambda s: None)
+    m.RH_SESSION.logged_in = False
 
     r = c.post('/api/auth-robinhood').get_json()
     assert r['pending']
@@ -81,9 +80,9 @@ def test_phone_prompt_approval_completes_real_login(load_app, fake_robinhood, mo
     m, c, _ = load_app()
     monkeypatch.setenv('ROBINHOOD_USERNAME', 'me@example.com')
     monkeypatch.setenv('ROBINHOOD_PASSWORD', 'pw')
-    monkeypatch.setattr(m, 'is_rh_logged_in', lambda: m._rh_logged_in)
-    monkeypatch.setattr(m.time, 'sleep', lambda s: None)
-    m._rh_logged_in = False
+    monkeypatch.setattr(m.RH_SESSION, 'is_logged_in', lambda: m.RH_SESSION.logged_in)
+    monkeypatch.setattr(m.RH_SESSION, 'sleep', lambda s: None)
+    m.RH_SESSION.logged_in = False
 
     c.post('/api/auth-robinhood')
     assert wait_for(lambda: c.get('/api/auth-status').get_json()['logged_in'])

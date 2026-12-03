@@ -1,0 +1,273 @@
+.container {
+    max-width: 1200px;
+    margin: 0 auto;
+}
+
+.page-header {
+    text-align: center;
+    margin-bottom: 20px;
+}
+h1 {
+    font-size: 2.2rem;
+    margin-bottom: 10px;
+}
+.subtitle {
+    font-size: 1.1rem;
+}
+
+/* Quick actions bar */
+.quick-actions {
+    display: flex;
+    justify-content: center;
+    gap: 15px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+}
+.btn-quick {
+    padding: 12px 30px;
+    border: none;
+    border-radius: 10px;
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    text-decoration: none;
+}
+.btn-skip {
+    background: var(--surface-raised);
+    color: var(--text-strong);
+    border: 1px solid var(--border-strong);
+}
+.btn-skip:hover {
+    background: var(--border-strong);
+}
+.btn-saved {
+    background: linear-gradient(90deg, var(--purple), #e91e63);
+    color: #fff;
+}
+.btn-saved:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 5px 20px rgba(156, 39, 176, 0.3);
+}
+
+/* Countdown timer */
+.countdown-container {
+    text-align: center;
+    margin: 15px 0;
+    padding: 12px;
+    background: rgba(255, 152, 0, 0.1);
+    border: 1px solid rgba(255, 152, 0, 0.3);
+    border-radius: 12px;
+}
+.countdown-text {
+    color: var(--warning-text);
+    font-size: 0.9rem;
+}
+.countdown-timer {
+    font-size: 2rem;
+    font-weight: 700;
+    color: var(--orange);
+    margin: 5px 0;
+}
+.countdown-action {
+    color: var(--muted);
+    font-size: 0.85rem;
+}
+
+/* Market condition banner */
+.market-banner {
+    background: var(--surface);
+    border-radius: 16px;
+    padding: 20px;
+    margin-bottom: 20px;
+    text-align: center;
+    border: 1px solid var(--border);
+}
+.market-condition {
+    font-size: 1.6rem;
+    font-weight: 700;
+    margin-bottom: 10px;
+}
+.market-metrics {
+    display: flex;
+    justify-content: center;
+    gap: 25px;
+    flex-wrap: wrap;
+    margin-top: 12px;
+}
+.metric {
+    text-align: center;
+}
+.metric-value {
+    font-size: 1.3rem;
+    font-weight: 600;
+}
+.metric-label {
+    color: var(--muted);
+    font-size: 0.8rem;
+}
+
+/* Strategy cards grid */
+.strategy-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 15px;
+    margin-bottom: 25px;
+}
+
+.strategy-card {
+    background: var(--surface);
+    border-radius: 12px;
+    padding: 20px;
+    border: 2px solid transparent;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    position: relative;
+}
+.strategy-card:hover {
+    transform: translateY(-3px);
+    border-color: var(--border-strong);
+}
+.strategy-card.recommended {
+    border-color: var(--accent);
+    box-shadow: 0 0 15px rgba(0, 212, 255, 0.2);
+}
+.strategy-card.selected {
+    border-color: var(--accent-2);
+    box-shadow: 0 0 15px rgba(0, 255, 136, 0.3);
+}
+
+.recommended-badge {
+    position: absolute;
+    top: -8px;
+    right: 15px;
+    background: var(--brand-gradient);
+    color: var(--on-accent);
+    padding: 4px 12px;
+    border-radius: 15px;
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+.strategy-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 10px;
+}
+.strategy-icon {
+    font-size: 2rem;
+}
+.strategy-title {
+    font-size: 1.1rem;
+    font-weight: 600;
+}
+.strategy-desc {
+    color: var(--muted);
+    font-size: 0.85rem;
+    margin-bottom: 12px;
+}
+
+.strategy-details {
+    background: var(--inset);
+    border-radius: 6px;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+    font-size: 0.85rem;
+}
+.detail-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 3px 0;
+}
+.detail-label {
+    color: var(--muted);
+}
+.detail-value {
+    color: var(--accent);
+    font-weight: 500;
+}
+
+.etf-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 8px;
+}
+.etf-tag {
+    background: rgba(0, 212, 255, 0.2);
+    color: var(--accent);
+    padding: 3px 8px;
+    border-radius: 4px;
+    font-size: 0.8rem;
+    font-weight: 500;
+}
+
+/* Saved strategy card */
+.saved-strategy-card {
+    background: rgba(156, 39, 176, 0.1);
+    border-color: rgba(156, 39, 176, 0.3);
+}
+.saved-strategy-card:hover {
+    border-color: var(--purple);
+}
+
+/* Action buttons */
+.actions {
+    display: flex;
+    justify-content: center;
+    gap: 15px;
+    flex-wrap: wrap;
+}
+.btn {
+    padding: 14px 35px;
+    border-radius: 10px;
+    font-size: 1rem;
+}
+
+.btn-primary:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 10px 30px rgba(0, 212, 255, 0.3);
+}
+
+/* Loading state */
+.loading-text {
+    color: var(--muted);
+    font-size: 0.9rem;
+}
+.spinner-small {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    border: 2px solid rgba(255, 255, 255, 0.1);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+    margin-right: 8px;
+    vertical-align: middle;
+}
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* Preset title colors (the same palette as the Settings preset chips) */
+.preset-title--bullish {
+    color: var(--green);
+}
+.preset-title--bearish {
+    color: var(--red);
+}
+.preset-title--volatile {
+    color: var(--orange);
+}
+.preset-title--stagnant {
+    color: var(--purple);
+}
+.preset-title--recovery {
+    color: var(--blue);
+}
+.preset-title--correction {
+    color: var(--cyan);
+}

@@ -1,0 +1,29 @@
+body {
+    background: var(--bg-deep);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    padding: 16px;
+}
+.box {
+    max-width: 480px;
+    background: var(--bg-1);
+    border: 1px solid #2d2d44;
+    border-radius: 16px;
+    padding: 32px;
+}
+h1 {
+    margin-top: 0;
+    font-size: 1.4rem;
+}
+code {
+    background: var(--bg-deep);
+    padding: 2px 6px;
+    border-radius: 4px;
+    color: var(--accent);
+}
+ol {
+    padding-left: 20px;
+    line-height: 1.7;
+}

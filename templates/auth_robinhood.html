@@ -1,0 +1,48 @@
+{% extends 'base.html' %}
+{% block title %}Connect Robinhood - Trading Bot{% endblock %}
+{% block head %}
+    <link rel="stylesheet" href="{{ asset('css/auth_robinhood.css') }}">
+{% endblock %}
+{% block body %}
+<div class="container">
+    <div class="card">
+        <div class="phone-icon">📱</div>
+        <h1>Connect Robinhood</h1>
+        <p class="subtitle">Authenticate to start trading</p>
+
+        <div id="statusBox" class="status hidden"></div>
+
+        <div id="instructions">
+            <div class="steps">
+                <p><strong>When you click Connect:</strong></p>
+                <ol>
+                    <li>Robinhood sends a notification to your phone (or a code by text/email)</li>
+                    <li>Open the Robinhood app and tap <strong>"Yes, that was me"</strong>, or type the code below</li>
+                    <li>This page continues automatically once Robinhood approves</li>
+                </ol>
+            </div>
+
+            <p class="tip">
+                💡 Tip: Open your Robinhood app BEFORE clicking Connect. You have about 2 minutes to approve.
+            </p>
+        </div>
+
+        <div id="buttons">
+            <button id="connectBtn" class="btn btn-primary" data-click="startAuth">
+                🔐 Connect to Robinhood
+            </button>
+            <br><br>
+            <a href="/" class="btn btn-secondary">← Back to Dashboard</a>
+        </div>
+
+        <div id="smsForm" class="hidden sms-form">
+            <label id="codePrompt" for="smsCode">Enter the code Robinhood sent you:</label>
+            <input type="text" id="smsCode" placeholder="Code" maxlength="8" inputmode="numeric" autocomplete="one-time-code"
+                   class="code-input">
+            <br><br>
+            <button id="codeBtn" class="btn btn-primary" data-click="submitSMSCode">Submit Code</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ asset('js/auth_robinhood.js') }}"></script>{% endblock %}

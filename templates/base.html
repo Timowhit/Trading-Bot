@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+{# App pages name themselves in this block to get the site header and footer; never rendered directly #}
+{% if false %}{% block nav %}{% endblock %}{% endif %}
+{% set active_nav = self.nav() | trim %}
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="{% block viewport %}width=device-width, initial-scale=1.0{% endblock %}">
+    <meta name="color-scheme" content="dark light">
+    <title>{% block title %}Trading Bot{% endblock %}</title>
+    <link rel="icon" href="/icon-192.png">
+    <script src="{{ asset('js/theme-init.js') }}"></script>
+    <link rel="stylesheet" href="{{ asset('css/theme.css') }}">
+{% block head %}{% endblock %}
+</head>
+<body{% if active_nav %} class="app-page"{% endif %}>
+{% if active_nav %}
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    {% include '_site_header.html' %}
+{% endif %}
+<main id="main-content">
+{% block body %}{% endblock %}
+</main>
+{% if active_nav %}
+    <footer class="site-footer">
+        <p>{{ trading_mode }} mode: {{ 'orders are simulated, no real trades are placed' if trading_mode == 'PAPER' else 'real orders are placed' }}. Not financial advice.</p>
+    </footer>
+{% endif %}
+<script src="{{ asset('js/actions.js') }}"></script>
+{% if active_nav %}<script src="{{ asset('js/site.js') }}"></script>{% endif %}
+{% block scripts %}{% endblock %}
+</body>
+</html>

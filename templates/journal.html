@@ -1,24 +1,27 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Trade Journal</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
-</head>
-<body>
+{% extends 'base.html' %}
+{% block title %}Trade Journal · Trading Bot{% endblock %}
+{% block nav %}journal{% endblock %}
+{% block head %}
+    <link rel="stylesheet" href="{{ asset('css/app.css') }}">
+{% endblock %}
+{% block body %}
 <div class="container">
-    {% with title='📒 Trade Journal', active='journal' %}{% include '_header.html' %}{% endwith %}
+    <header class="page-header">
+        <div>
+            <h1>Trade Journal</h1>
+            <p class="subtitle">Every trade the bot made, with the reason and the realized profit or loss.</p>
+        </div>
+    </header>
 
     <div class="card">
         <div class="filters">
-            <input id="symbol" placeholder="Symbol (e.g. QQQ)" maxlength="10" autocomplete="off">
-            <select id="side">
+            <input id="symbol" aria-label="Filter by symbol" placeholder="Symbol (e.g. QQQ)" maxlength="10" autocomplete="off">
+            <select id="side" aria-label="Show buys, sells or both">
                 <option value="">Buys and sells</option>
                 <option value="BUY">Buys only</option>
                 <option value="SELL">Sells only</option>
             </select>
-            <button class="btn" onclick="load()">Filter</button>
+            <button class="btn" data-click="load">Filter</button>
             <a class="btn" id="csvLink" href="/api/journal.csv">⬇ Export CSV</a>
             <span class="muted" id="summary"></span>
         </div>
@@ -33,47 +36,5 @@
         </div>
     </div>
 </div>
-<script>
-const money = v => v == null ? '–' : (v < 0 ? '-$' : '$') + Math.abs(v).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
-const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
-const etTime = ts => new Date(ts).toLocaleString('en-US', {timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'});
-
-async function load() {
-    const params = new URLSearchParams();
-    const symbol = document.getElementById('symbol').value.trim().toUpperCase();
-    const side = document.getElementById('side').value;
-    if (symbol) params.set('symbol', symbol);
-    if (side) params.set('side', side);
-    document.getElementById('csvLink').href = '/api/journal.csv?' + params;
-    const rows = document.getElementById('rows');
-    try {
-        const res = await fetch('/api/journal?' + params);
-        if (!res.ok) throw new Error(res.status);
-        const {trades} = await res.json();
-        if (!trades.length) {
-            rows.innerHTML = '<tr><td colspan="8" class="empty">No trades yet. Start the bot from the dashboard; every paper trade shows up here with the reason it was made.</td></tr>';
-            document.getElementById('summary').textContent = '';
-            return;
-        }
-        const realized = trades.filter(t => t.pnl != null).reduce((a, t) => a + t.pnl, 0);
-        document.getElementById('summary').textContent =
-            `${trades.length} trades · realized P/L ${money(realized)}`;
-        rows.innerHTML = trades.map(t => `<tr>
-            <td>${esc(etTime(t.ts))}</td>
-            <td><strong>${esc(t.symbol)}</strong></td>
-            <td class="side-${esc(t.side)}">${esc(t.side)}</td>
-            <td>${esc(t.shares)}</td>
-            <td>${money(t.price)}</td>
-            <td>${money(t.shares * t.price)}</td>
-            <td class="${t.pnl == null ? '' : (t.pnl >= 0 ? 'positive' : 'negative')}">${t.pnl == null ? '–' : money(t.pnl)}</td>
-            <td class="reason">${esc(t.reason)}</td>
-        </tr>`).join('');
-    } catch (e) {
-        rows.innerHTML = '<tr><td colspan="8" class="empty">Couldn\'t load the journal. Are you still logged in?</td></tr>';
-    }
-}
-document.getElementById('symbol').addEventListener('keydown', e => { if (e.key === 'Enter') load(); });
-load();
-</script>
-</body>
-</html>
+{% endblock %}
+{% block scripts %}<script src="{{ asset('js/journal.js') }}"></script>{% endblock %}

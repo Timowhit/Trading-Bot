@@ -1,0 +1,74 @@
+{% extends 'base.html' %}
+{% block title %}Strategy · Trading Bot{% endblock %}
+{% block nav %}strategy{% endblock %}
+{% block head %}
+    <link rel="stylesheet" href="{{ asset('css/select_strategy.css') }}">
+{% endblock %}
+{% block body %}
+<div class="container">
+    <header class="page-header page-header--center">
+        <h1>Choose a strategy</h1>
+        <p class="subtitle">Choose your trading strategy based on current market conditions</p>
+    </header>
+
+    <!-- Quick action buttons -->
+    <div class="quick-actions">
+        <button class="btn-quick btn-saved" data-click="useSavedStrategy" id="savedBtn" hidden>
+            💾 Use My Saved Strategy
+        </button>
+        <a href="/?skip_strategy=1" class="btn-quick btn-skip">
+            ⏭️ Skip to Dashboard
+        </a>
+    </div>
+
+    <!-- Countdown timer -->
+    <div class="countdown-container" id="countdownContainer">
+        <div class="countdown-text">Auto-selecting recommended strategy in:</div>
+        <div class="countdown-timer" id="countdownTimer">30</div>
+        <div class="countdown-action">
+            <span id="loadingStatus"><span class="spinner-small"></span>Analyzing market...</span>
+            <span id="recommendedName" hidden>Recommended: <strong></strong></span>
+        </div>
+    </div>
+
+    <!-- Market condition banner -->
+    <div class="market-banner" id="marketBanner">
+        <div id="marketInfo">
+            <div class="market-condition" id="marketCondition">
+                <span class="spinner-small"></span> Detecting Market Condition...
+            </div>
+            <div class="market-metrics" id="marketMetrics" hidden>
+                <div class="metric">
+                    <div class="metric-value" id="spyChange">-</div>
+                    <div class="metric-label">SPY Today</div>
+                </div>
+                <div class="metric">
+                    <div class="metric-value" id="weeklyChange">-</div>
+                    <div class="metric-label">SPY Weekly</div>
+                </div>
+                <div class="metric">
+                    <div class="metric-value" id="vixLevel">-</div>
+                    <div class="metric-label">Volatility</div>
+                </div>
+                <div class="metric">
+                    <div class="metric-value" id="confidence">-</div>
+                    <div class="metric-label">Confidence</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Strategy cards -->
+    <div class="strategy-grid" id="strategyGrid">
+        <!-- Cards are rendered immediately with JavaScript -->
+    </div>
+
+    <!-- Action buttons -->
+    <div class="actions">
+        <button class="btn btn-primary" id="applyBtn" data-click="applySelectedStrategy" disabled>
+            🚀 Apply Selected Strategy
+        </button>
+    </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ asset('js/select_strategy.js') }}"></script>{% endblock %}
