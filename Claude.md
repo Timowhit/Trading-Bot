@@ -5,6 +5,7 @@ Anything that needs *your* input lives in [Action.md](Action.md).
 
 | Section | What's in it |
 |---|---|
+| [0. Conventions](#0-conventions) | How code in this repo is written and checked (read before changing anything) |
 | [1. Status](#1-status) | Where the project stands right now |
 | [2. Activity log](#2-activity-log) | What Claude did, newest first |
 | [3. Plan](#3-plan) | Target structure + phased migration |
@@ -16,6 +17,55 @@ backlog → plan → done, and keep Status short enough to read in 30 seconds.
 
 **Priority key:** 🔴 P0 must fix before real money · 🟠 P1 high value · 🟡 P2 nice to have · ⚪ P3 someday · ✅ done · ◐ partly done
 **Effort key:** S < 1 hr · M a few hours · L a day+ · XL multi-day
+
+---
+
+## 0. Conventions
+
+Modelled on the Wedding repo's `CLAUDE.md`, adapted to Python/Flask.
+
+### Commands
+- `python Trading_Bot_Dashboard.py`: run locally (`run_dashboard.bat` on Windows).
+- `scripts/check.sh` (`scripts\check.bat`): ruff lint + ruff format check + ESLint + Prettier check + pytest.
+  **Must pass before a change is done**; CI runs the same steps. Setup once:
+  `pip install -r requirements-dev.txt` and `npm install` (Node is for the dev tools only).
+- `ruff format .` and `npx prettier --write .` fix formatting; `ruff check --fix .` and `npx eslint --fix .` fix lint.
+- `python -m tradingbot.backtest ...`: replay a strategy before trusting it with money.
+
+### Code style
+- Python: ruff (`pyproject.toml`): 4 spaces, single quotes, 120 columns, sorted imports. Must run on Python 3.9.
+- CSS/JS: Prettier (`.prettierrc.json`) with the same settings; ESLint (`eslint.config.js`) bans `var`,
+  loose `==` (except `== null`) and `console.log` (use `console.info/warn/error`).
+- Comments explain *why*, not what. History belongs in git, not in comments.
+- Named constants instead of magic numbers.
+
+### Layers
+- `Trading_Bot_Dashboard.py` only builds the services and starts the server. No routes or trading logic.
+- `tradingbot/` never imports Flask (except `tradingbot/web/`). Trading logic, the broker, settings,
+  storage and strategies are testable on their own.
+- Routes live in the blueprints in `tradingbot/web/` and reach shared objects through `S` (`S.runner`,
+  `S.store`, ...). Protected routes use `@require_auth`.
+- Every robin_stocks call goes through `tradingbot/broker.py`; nothing else imports `rh` for data.
+- Strategies are built only by `make_strategy()`, which the bot, swing mode and the backtester share.
+  A new strategy needs a parity test (live = backtest) in `tests/test_swing.py`.
+- Settings: defaults in `default_settings()`, every user-editable value validated in
+  `validate_risk_settings()` (or `validate_strategy_settings()`). Secrets never go in `bot_settings.json`.
+- Live order placement stays disabled (`broker.buy_limit/sell_limit`) until the owner explicitly turns it on.
+
+### Views
+- Every page extends `templates/base.html`. App pages set `{% block nav %}<key>{% endblock %}` to get the
+  site header (`_site_header.html`) and footer; add a new page to the `links` list there.
+- Link files with `asset('css/x.css')`, never a bare `/static/...` URL: it adds a content hash so browsers and
+  the service worker don't mix old and new files.
+- **No inline code**: no `<script>` blocks, `on*=` handlers or `style=""`, in templates or in HTML that
+  scripts build. The Content-Security-Policy blocks them and `tests/test_pages.py` checks every page.
+  Use `data-click="fn"` / `data-submit` / `data-change` (+ `data-arg`), wired by `static/js/actions.js`,
+  and list those functions in the page script's `/* exported ... */` header.
+- Styles go in `static/css/theme.css` (shared, tokens for both themes) or the page's own CSS file, using
+  tokens (`var(--text)`, `var(--surface)`, ...), never raw colors, so light and dark mode both work.
+- Escape anything inserted with `innerHTML` (`escapeHtml`). Prefer `textContent`.
+- Accessibility: every control has a `<label for>` or `aria-label`; icon-only buttons get an `aria-label`;
+  keep text at 4.5:1 contrast in **both** themes (check with axe-core when changing colors).
 
 ---
 
@@ -37,6 +87,14 @@ _Last updated: 2026-11-30 (restructure: templates, bot runner, broker seam)_
 ---
 
 ## 2. Activity log
+
+### 2026-12-03: adopt the Wedding repo's standards
+- Tooling: `.editorconfig`, ruff (Python), Prettier + ESLint (CSS/JS), `scripts/check.sh|.bat`, CI runs them.
+- Strict CSP; 36 inline handlers and 18 inline styles removed (`static/js/actions.js` + CSS classes);
+  custom preset names are now escaped.
+- Shared site header/nav, skip link, footer, page headers; light + dark themes with a header toggle;
+  hashed asset URLs.
+- axe-core across 9 pages × 2 themes: 62 violations → 0 (labels, contrast, zoom, heading order).
 
 ### 2026-12-02: more strategies (T9)
 - `tradingbot/strategy.py`: `PriceStrategy` base (history, WAIT until `lookback`, bounded memory) and

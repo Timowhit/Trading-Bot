@@ -21,14 +21,17 @@ items to the archive at the bottom.
       only been tested against a local server. The test button confirms it end to end.
 - **Answer:** which channel(s) do you use? →
 
-### A14 🟠 Review and merge PR #14 (shared theme + more strategies)
+### A14 🟠 Review and merge PR #14
 - [x] PR #10–#13 merged (restructure, notifications, daily swing mode).
-- [ ] PR #14: one shared theme, plus RSI / Bollinger / SMA-crossover / MACD strategies. Mark it ready
-      for review, then merge.
-- [ ] Run the app locally once (`run_dashboard.bat`) and click through Connect Robinhood with your
-      real account. Claude can't test against real Robinhood.
-- **Answer (optional):** what next? Remaining suggestion: D4 gunicorn for Render; or P3 a Backtest
-  page in the dashboard so strategies can be compared without the command line. →
+- [ ] PR #14 now holds four pieces, one commit each: shared theme, more strategies, the Wedding-repo
+      standards (tooling + strict CSP), and the new layout with light/dark mode. Mark it ready, then merge.
+- [ ] After merging, open the app once and click through each page, including the 🌓 theme toggle in the
+      header and Connect Robinhood with your real account (Claude can't test against real Robinhood).
+- **Answer (optional):** what next? Suggestions: D4 gunicorn for Render; P3 a Backtest page in the dashboard. →
+
+### A18 🟡 Install the dev tools once (only if you edit code yourself)
+- [ ] `pip install -r requirements-dev.txt` and `npm install` (needs Node 20+). Then `scripts\check.bat`
+      before committing. Running the bot doesn't need either.
 
 ### A17 🔴 Backtest swing mode on real prices before relying on it
 - [ ] On your computer (needs your saved Robinhood login):

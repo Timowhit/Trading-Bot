@@ -98,6 +98,17 @@ The bot analyzes:
 - **Volatility level** - Based on VIXY behavior
 - **Confidence score** - How certain the detection is
 
+## 🧑‍💻 Development
+
+```bash
+pip install -r requirements-dev.txt   # pytest + ruff
+npm install                           # Prettier + ESLint (dev tools only; the app doesn't need Node)
+scripts/check.sh                      # Windows: scripts\check.bat
+```
+
+`check` runs ruff, ESLint, Prettier and the tests; CI runs the same steps on every pull request.
+Conventions (layers, no inline code, tokens, accessibility) are in [Claude.md §0](Claude.md#0-conventions).
+
 ## 📁 Project Structure
 
 ```text
@@ -131,10 +142,14 @@ Trading-Bot/
 │   ├── secret_store.py        #   tokens/password hash in .bot_secrets.json
 │   └── web_security.py        #   login rate limit, cross-site request check
 ├── templates/                 # Jinja pages; every page extends base.html
-├── static/                    # css/theme.css (shared colors and components) + one css/js file per page
+├── static/                    # css/theme.css (tokens, light/dark, shared components), js/actions.js
+│                              # (data-click wiring), js/site.js (header), + one css/js file per page
 ├── scripts/
 │   └── generate_token.py      # Optional: ROBINHOOD_TOKEN for hosts without a disk
 ├── tests/                     # pytest suite (python -m pytest)
+├── scripts/check.sh|.bat      # lint + format check + tests: must pass before a change is done
+├── pyproject.toml             # ruff (Python lint/format) and pytest settings
+├── package.json               # dev tools only: Prettier + ESLint for static/ (npm install)
 ├── .github/workflows/         # Runs the tests on every pull request
 ├── render.yaml                # Render deployment blueprint
 ├── run_dashboard.bat          # Windows launcher
