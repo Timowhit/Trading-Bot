@@ -12,7 +12,7 @@
             <p class="subtitle">Strategy, risk limits, timing and notifications. Changes apply the next time the bot starts.</p>
         </div>
         <div class="header-buttons">
-            <button type="button" class="btn btn-save" data-click="saveSettings">💾 Save Settings</button>
+            <button type="button" class="btn btn-save" data-click="saveSettings">Save settings</button>
         </div>
     </header>
 
@@ -22,36 +22,36 @@
 
     <!-- Preset Selection Bar -->
     <div class="preset-bar">
-        <h2>📋 Strategy Presets</h2>
+        <h2>Strategy presets</h2>
 
         <!-- Built-in Presets -->
         <div class="preset-section">
-            <div class="preset-section-title">Market Condition Presets</div>
+            <div class="preset-section-title">Market condition presets</div>
             <div class="preset-grid" id="builtinPresets">
                 <div class="preset-chip preset-bullish" data-click="loadPreset" data-arg="bullish" id="preset-bullish">
-                    🚀 Bullish Growth
+                    Bullish Growth
                 </div>
                 <div class="preset-chip preset-bearish" data-click="loadPreset" data-arg="bearish" id="preset-bearish">
-                    🛡️ Bearish Defense
+                    Bearish Defense
                 </div>
                 <div class="preset-chip preset-volatile" data-click="loadPreset" data-arg="volatile" id="preset-volatile">
-                    ⚡ High Volatility
+                    High Volatility
                 </div>
                 <div class="preset-chip preset-stagnant" data-click="loadPreset" data-arg="stagnant" id="preset-stagnant">
-                    📊 Sideways Income
+                    Sideways Income
                 </div>
                 <div class="preset-chip preset-recovery" data-click="loadPreset" data-arg="recovery" id="preset-recovery">
-                    📈 Market Recovery
+                    Market Recovery
                 </div>
                 <div class="preset-chip preset-correction" data-click="loadPreset" data-arg="correction" id="preset-correction">
-                    🎯 Correction Mode
+                    Correction Mode
                 </div>
             </div>
         </div>
 
         <!-- Custom Presets -->
         <div class="preset-section">
-            <div class="preset-section-title">Your Custom Presets</div>
+            <div class="preset-section-title">Your presets</div>
             <div class="preset-grid" id="customPresets">
                 <!-- Custom presets will be loaded here -->
                 <span class="empty-note">No custom presets yet</span>
@@ -62,7 +62,7 @@
         <div class="new-preset-form">
             <input type="text" id="newPresetName" aria-label="Name for the new preset" placeholder="Enter preset name..." maxlength="30">
             <button class="btn btn-primary btn-small" data-click="saveAsPreset">
-                ➕ Save Current as Preset
+                Save current as preset
             </button>
         </div>
     </div>
@@ -70,7 +70,7 @@
     <form id="settingsForm">
         <!-- Stocks configuration -->
         <div class="card">
-            <h2>📊 Stocks & ETFs to Monitor</h2>
+            <h2>Stocks and ETFs to watch</h2>
             <p class="card-description">
                 Define which securities the bot will track and trade. The bot monitors these symbols 
                 for buy/sell opportunities based on the SMA strategy.
@@ -105,7 +105,7 @@
 
         <!-- Trading Style -->
         <div class="card">
-            <h2>🗓 Trading Style</h2>
+            <h2>Trading style</h2>
             <p class="card-description">
                 How often the bot decides. Works with any preset; the stock list and position sizing
                 stay the same.
@@ -163,7 +163,7 @@
 
         <!-- Strategy -->
         <div class="card">
-            <h2>🧠 Strategy</h2>
+            <h2>Strategy</h2>
             <p class="card-description">
                 The rule that decides when to buy and sell. Periods count prices: one per check intraday,
                 one per day in daily swing mode. Backtest before switching:
@@ -274,7 +274,7 @@
 
         <!-- Trading Parameters -->
         <div class="card">
-            <h2>📈 Trading Parameters</h2>
+            <h2>Trading parameters</h2>
             <p class="card-description">
                 These parameters control when and how the bot makes trading decisions. 
                 Adjust these based on your risk tolerance and market conditions.
@@ -318,7 +318,7 @@
                         • SELL when price rises above $102
                     </div>
                     <div class="help-details help-warning">
-                        <strong>⚠️ Warning:</strong> Lower buffers mean more trades, which increases 
+                        <strong>Warning:</strong> Lower buffers mean more trades, which increases 
                         transaction costs and potential for "whipsaws" (rapid buy/sell cycles).
                     </div>
                 </div>
@@ -361,7 +361,7 @@
                         • <strong>50+</strong> - Very smooth, longer-term trends only
                     </div>
                     <div class="help-details help-tip">
-                        <strong>💡 Tip:</strong> The bot needs to collect this many data points 
+                        <strong>Tip:</strong> The bot needs to collect this many data points 
                         before it can calculate the SMA and generate signals. With a window of 12 
                         and 30-second intervals, this takes about 6 minutes after starting.
                     </div>
@@ -401,7 +401,7 @@
                         • <strong>0.50+ (50%+)</strong> - Very aggressive, high risk
                     </div>
                     <div class="help-details help-warning">
-                        <strong>⚠️ Risk Warning:</strong> Higher values mean more concentrated 
+                        <strong>Risk Warning:</strong> Higher values mean more concentrated 
                         positions. A 50% drop in one stock could significantly impact your portfolio. 
                         Most professionals recommend 5-10% per position.
                     </div>
@@ -433,7 +433,7 @@
                         • <strong>10+ shares</strong> - Only meaningful positions (for cheap stocks)
                     </div>
                     <div class="help-details help-tip">
-                        <strong>💡 Tip:</strong> For expensive stocks (>$200), keep this at 1. 
+                        <strong>Tip:</strong> For expensive stocks (>$200), keep this at 1. 
                         For cheaper stocks (<$50), you might want 5-10 minimum.
                     </div>
                 </div>
@@ -442,7 +442,7 @@
 
         <!-- Risk Management -->
         <div class="card">
-            <h2>🛡 Risk Management</h2>
+            <h2>Risk management</h2>
             <p class="card-description">
                 Safety rules applied to every trade. Set a percentage to 0 to turn that rule off.
             </p>
@@ -506,7 +506,7 @@
 
         <!-- Notifications -->
         <div class="card">
-            <h2>🔔 Notifications</h2>
+            <h2>Notifications</h2>
             <p class="card-description">
                 Get a message on your phone, Discord, Telegram or email when something happens.
             </p>
@@ -535,7 +535,7 @@
 
         <!-- Timing Settings -->
         <div class="card">
-            <h2>⏱ Timing & Frequency</h2>
+            <h2>Timing and frequency</h2>
             <p class="card-description">
                 Control how often the bot checks prices and looks for trading opportunities.
             </p>
@@ -571,7 +571,7 @@
                         • <strong>120-300 seconds</strong> - Swing trading, less monitoring
                     </div>
                     <div class="help-details help-warning">
-                        <strong>⚠️ API Limits:</strong> Very low intervals (< 15 seconds) may 
+                        <strong>API Limits:</strong> Very low intervals (< 15 seconds) may 
                         hit Robinhood's rate limits and cause errors. 30 seconds is a safe choice.
                     </div>
                     <div class="help-details">
@@ -587,11 +587,11 @@
 
         <!-- Market Hours (collapsible) -->
         <div class="card">
-            <h2>🕐 Market Hours (Advanced)</h2>
+            <h2>Market hours (advanced)</h2>
             <p class="card-description">
                 The bot only trades during market hours. These are pre-configured for US markets (Eastern Time).
                 <span class="details-toggle" data-click="toggleDetails" data-arg="market-hours-details">
-                    ⚙️ Show settings
+                    Show settings
                 </span>
             </p>
             <div id="market-hours-details" class="details-content">
@@ -626,7 +626,7 @@
 <!-- Delete Confirmation Modal -->
 <div class="modal-overlay" id="deleteModal">
     <div class="modal">
-        <h3>🗑️ Delete Preset</h3>
+        <h3>Delete preset</h3>
         <p>Are you sure you want to delete "<span id="deletePresetName"></span>"? This cannot be undone.</p>
         <div class="modal-buttons">
             <button class="btn btn-secondary" data-click="closeDeleteModal">Cancel</button>

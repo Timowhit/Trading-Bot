@@ -63,6 +63,11 @@ Modelled on the Wedding repo's `CLAUDE.md`, adapted to Python/Flask.
   and list those functions in the page script's `/* exported ... */` header.
 - Styles go in `static/css/theme.css` (shared, tokens for both themes) or the page's own CSS file, using
   tokens (`var(--text)`, `var(--surface)`, ...), never raw colors, so light and dark mode both work.
+- Look: calm and flat. No gradients, glows, blur or drop shadows; hairline borders separate panels.
+  One accent (`--accent`, verdigris) for the primary action of an area; other buttons are outlines.
+  Status is a dot plus a word. Serif (`--font-display`) for page titles only. Sentence case for
+  headings and buttons; no ALL-CAPS labels and no emoji in UI text. The logo is `templates/_mark.html`
+  (also `static/img/mark.svg` and the PWA icon in `tradingbot/web/pwa.py`).
 - Escape anything inserted with `innerHTML` (`escapeHtml`). Prefer `textContent`.
 - Accessibility: every control has a `<label for>` or `aria-label`; icon-only buttons get an `aria-label`;
   keep text at 4.5:1 contrast in **both** themes (check with axe-core when changing colors).
@@ -87,6 +92,14 @@ _Last updated: 2026-11-30 (restructure: templates, bot runner, broker seam)_
 ---
 
 ## 2. Activity log
+
+### 2026-12-03: calmer, less generated look
+- New palette (warm neutral paper, verdigris accent, muted status colors) in both themes; all gradients,
+  glows, blur, ALL-CAPS labels and decorative emoji removed; rainbow buttons replaced by one solid
+  primary plus outline buttons; status as dot + word; serif page titles.
+- New logo: a feedback loop around a rising stepped line (`templates/_mark.html`), also the favicon and
+  PWA icon. Theme toggle and log out use line icons instead of emoji.
+- Checked: axe-core 0 violations on 9 pages × 2 themes; no CSP or console errors; 193 tests pass.
 
 ### 2026-12-03: adopt the Wedding repo's standards
 - Tooling: `.editorconfig`, ruff (Python), Prettier + ESLint (CSS/JS), `scripts/check.sh|.bat`, CI runs them.

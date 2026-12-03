@@ -21,10 +21,11 @@ h1 {
     font-size: 0.95rem;
 }
 .warning-box {
-    background: rgba(255, 152, 0, 0.1);
-    border: 1px solid rgba(255, 152, 0, 0.3);
-    border-radius: 8px;
-    padding: 15px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--warning);
+    border-radius: var(--radius-sm);
+    padding: 14px 16px;
     margin-bottom: 25px;
 }
 .warning-box h2 {
@@ -57,18 +58,13 @@ input[type='password'] {
 }
 
 input::placeholder {
-    color: #555;
+    color: var(--faint);
 }
 .btn {
     width: 100%;
     padding: 14px 25px;
     font-size: 1rem;
     margin-top: 10px;
-}
-
-.btn-primary:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 5px 20px rgba(0, 212, 255, 0.3);
 }
 
 .error-msg {
@@ -81,7 +77,7 @@ input::placeholder {
     text-align: center;
     margin-top: 20px;
     font-size: 0.8rem;
-    color: #555;
+    color: var(--faint);
 }
 .show-password {
     display: flex;

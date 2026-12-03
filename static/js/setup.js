@@ -28,7 +28,7 @@ async function saveCredentials(event) {
 
     // Disable button while saving
     submitBtn.disabled = true;
-    submitBtn.textContent = '⏳ Saving...';
+    submitBtn.textContent = 'Saving…';
 
     try {
         const response = await fetch('/api/setup/credentials', {
@@ -40,7 +40,7 @@ async function saveCredentials(event) {
         const result = await response.json();
 
         if (result.success) {
-            successMsg.textContent = '✓ Credentials saved! Redirecting to dashboard...';
+            successMsg.textContent = 'Credentials saved! Redirecting to dashboard...';
             successMsg.style.display = 'block';
 
             // Redirect to dashboard after short delay
@@ -51,13 +51,13 @@ async function saveCredentials(event) {
             errorMsg.textContent = result.message || 'Failed to save credentials.';
             errorMsg.style.display = 'block';
             submitBtn.disabled = false;
-            submitBtn.textContent = '🚀 Save & Continue to Dashboard';
+            submitBtn.textContent = 'Save and continue';
         }
     } catch (e) {
         console.error('Error saving credentials:', e);
         errorMsg.textContent = 'Error saving credentials. Please try again.';
         errorMsg.style.display = 'block';
         submitBtn.disabled = false;
-        submitBtn.textContent = '🚀 Save & Continue to Dashboard';
+        submitBtn.textContent = 'Save and continue';
     }
 }

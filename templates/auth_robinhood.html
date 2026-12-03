@@ -6,7 +6,7 @@
 {% block body %}
 <div class="container">
     <div class="card">
-        <div class="phone-icon">📱</div>
+        <div class="card-mark">{% include '_mark.html' %}</div>
         <h1>Connect Robinhood</h1>
         <p class="subtitle">Authenticate to start trading</p>
 
@@ -23,16 +23,16 @@
             </div>
 
             <p class="tip">
-                💡 Tip: Open your Robinhood app BEFORE clicking Connect. You have about 2 minutes to approve.
+                Tip: Open your Robinhood app BEFORE clicking Connect. You have about 2 minutes to approve.
             </p>
         </div>
 
         <div id="buttons">
             <button id="connectBtn" class="btn btn-primary" data-click="startAuth">
-                🔐 Connect to Robinhood
+                Connect Robinhood
             </button>
             <br><br>
-            <a href="/" class="btn btn-secondary">← Back to Dashboard</a>
+            <a href="/" class="btn btn-secondary">Back to dashboard</a>
         </div>
 
         <div id="smsForm" class="hidden sms-form">
@@ -40,7 +40,7 @@
             <input type="text" id="smsCode" placeholder="Code" maxlength="8" inputmode="numeric" autocomplete="one-time-code"
                    class="code-input">
             <br><br>
-            <button id="codeBtn" class="btn btn-primary" data-click="submitSMSCode">Submit Code</button>
+            <button id="codeBtn" class="btn btn-primary" data-click="submitSMSCode">Submit code</button>
         </div>
     </div>
 </div>

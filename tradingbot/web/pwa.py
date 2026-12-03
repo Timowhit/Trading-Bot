@@ -11,8 +11,8 @@ PWA_MANIFEST = """{
     "description": "Real-time portfolio monitoring and automated trading",
     "start_url": "/",
     "display": "standalone",
-    "background_color": "#1a1a2e",
-    "theme_color": "#00d4ff",
+    "background_color": "#1c1b19",
+    "theme_color": "#2b6a62",
     "orientation": "any",
     "icons": [
         {
@@ -93,27 +93,15 @@ self.addEventListener('fetch', event => {
 
 
 def generate_icon_svg(size):
-    """Generate a simple trading bot icon as SVG."""
-    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" viewBox="0 0 100 100">
-    <defs>
-        <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" style="stop-color:#1a1a2e"/>
-            <stop offset="100%" style="stop-color:#16213e"/>
-        </linearGradient>
-        <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" style="stop-color:#00d4ff"/>
-            <stop offset="100%" style="stop-color:#00ff88"/>
-        </linearGradient>
-    </defs>
-    <rect width="100" height="100" rx="20" fill="url(#bg)"/>
-    <rect x="25" y="20" width="50" height="40" rx="8" fill="url(#accent)"/>
-    <rect x="30" y="25" width="15" height="10" rx="2" fill="#1a1a2e"/>
-    <rect x="55" y="25" width="15" height="10" rx="2" fill="#1a1a2e"/>
-    <rect x="35" y="45" width="30" height="5" rx="2" fill="#1a1a2e"/>
-    <rect x="20" y="65" width="60" height="20" rx="5" fill="url(#accent)"/>
-    <rect x="30" y="70" width="10" height="10" rx="2" fill="#1a1a2e"/>
-    <rect x="45" y="70" width="10" height="10" rx="2" fill="#1a1a2e"/>
-    <rect x="60" y="70" width="10" height="10" rx="2" fill="#1a1a2e"/>
+    """App icon: the feedback-loop mark (templates/_mark.html) on a flat verdigris tile."""
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" viewBox="0 0 24 24">
+    <rect width="24" height="24" rx="5" fill="#2b6a62"/>
+    <g transform="translate(3.6 3.6) scale(0.7)" fill="none" stroke="#f5f4ef" stroke-width="2"
+       stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20.5 12a8.5 8.5 0 1 1-2.5-6"/>
+        <path d="M18.6 2.6 18 6l-3.4-.6"/>
+        <path d="M7.5 15.5h3v-3h3v-3h3"/>
+    </g>
 </svg>'''
 
 

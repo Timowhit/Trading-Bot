@@ -8,9 +8,9 @@ body {
 }
 .box {
     max-width: 480px;
-    background: var(--bg-1);
-    border: 1px solid #2d2d44;
-    border-radius: 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
     padding: 32px;
 }
 h1 {

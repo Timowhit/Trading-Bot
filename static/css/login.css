@@ -41,12 +41,8 @@ input[type='password'] {
     width: 100%;
     padding: 14px;
     font-size: 1rem;
-    background: var(--brand-gradient);
+    background: var(--accent);
     color: var(--on-accent);
-}
-.btn:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 5px 20px rgba(0, 212, 255, 0.3);
 }
 .error-msg {
     text-align: center;
