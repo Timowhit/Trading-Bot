@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}Connect Robinhood - Trading Bot{% endblock %}
 {% block head %}
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/auth_robinhood.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/auth_robinhood.css') }}">
 {% endblock %}
 {% block body %}
 <div class="container">
@@ -45,4 +45,4 @@
     </div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='js/auth_robinhood.js') }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ asset('js/auth_robinhood.js') }}"></script>{% endblock %}

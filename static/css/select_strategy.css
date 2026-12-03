@@ -3,7 +3,7 @@
     margin: 0 auto;
 }
 
-header {
+.page-header {
     text-align: center;
     margin-bottom: 20px;
 }
@@ -34,12 +34,12 @@ h1 {
     text-decoration: none;
 }
 .btn-skip {
-    background: rgba(255, 255, 255, 0.1);
-    color: #fff;
+    background: var(--surface-raised);
+    color: var(--text-strong);
     border: 1px solid var(--border-strong);
 }
 .btn-skip:hover {
-    background: rgba(255, 255, 255, 0.2);
+    background: var(--border-strong);
 }
 .btn-saved {
     background: linear-gradient(90deg, var(--purple), #e91e63);
@@ -60,7 +60,7 @@ h1 {
     border-radius: 12px;
 }
 .countdown-text {
-    color: #ffb74d;
+    color: var(--warning-text);
     font-size: 0.9rem;
 }
 .countdown-timer {
@@ -126,7 +126,7 @@ h1 {
 }
 .strategy-card:hover {
     transform: translateY(-3px);
-    border-color: rgba(255, 255, 255, 0.2);
+    border-color: var(--border-strong);
 }
 .strategy-card.recommended {
     border-color: var(--accent);
@@ -142,7 +142,7 @@ h1 {
     top: -8px;
     right: 15px;
     background: var(--brand-gradient);
-    color: #000;
+    color: var(--on-accent);
     padding: 4px 12px;
     border-radius: 15px;
     font-size: 0.75rem;
@@ -169,7 +169,7 @@ h1 {
 }
 
 .strategy-details {
-    background: rgba(0, 0, 0, 0.2);
+    background: var(--inset);
     border-radius: 6px;
     padding: 10px 12px;
     margin-bottom: 10px;
@@ -254,20 +254,20 @@ h1 {
 
 /* Preset title colors (the same palette as the Settings preset chips) */
 .preset-title--bullish {
-    color: #00c853;
+    color: var(--green);
 }
 .preset-title--bearish {
-    color: #ff5252;
+    color: var(--red);
 }
 .preset-title--volatile {
-    color: #ff9800;
+    color: var(--orange);
 }
 .preset-title--stagnant {
-    color: #9c27b0;
+    color: var(--purple);
 }
 .preset-title--recovery {
-    color: #2196f3;
+    color: var(--blue);
 }
 .preset-title--correction {
-    color: #00bcd4;
+    color: var(--cyan);
 }

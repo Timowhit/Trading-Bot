@@ -5,7 +5,7 @@
     margin: 0 auto;
     padding-bottom: 48px;
 }
-header {
+.page-header {
     display: flex;
     flex-wrap: wrap;
     gap: 12px;
@@ -23,12 +23,6 @@ h2 {
     letter-spacing: 0.05em;
     color: var(--muted);
 }
-nav {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-}
-nav a,
 .btn {
     padding: 8px 14px;
     border-radius: var(--radius-sm);
@@ -40,28 +34,13 @@ nav a,
     font-weight: 600;
     cursor: pointer;
 }
-nav a:hover,
 .btn:hover {
     border-color: var(--accent);
 }
-nav a.active {
-    border-color: var(--accent);
-    color: var(--accent);
-}
 .btn-danger {
     background: var(--surface);
-    color: #ff8a80;
+    color: var(--red);
     border-color: var(--red);
-}
-.mode-badge {
-    padding: 6px 12px;
-    border-radius: 20px;
-    font-weight: 700;
-    font-size: 0.75rem;
-    letter-spacing: 0.05em;
-    background: #1e3a5f;
-    color: #7cc4ff;
-    border: 1px solid #2f6aa3;
 }
 .card {
     padding: 20px;

@@ -3,7 +3,7 @@
 {% block head %}
     <meta name="theme-color" content="#00d4ff">
     <link rel="manifest" href="/manifest.json">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/login.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/login.css') }}">
 {% endblock %}
 {% block body %}
 <div class="login-container">
@@ -15,7 +15,7 @@
 
         <form data-submit="login">
             <div class="form-group">
-                <label>Password</label>
+                <label for="password">Password</label>
                 <input type="password" id="password" placeholder="Enter password" required autofocus>
             </div>
             <button type="submit" class="btn">🚀 Login</button>
@@ -23,4 +23,4 @@
     </div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='js/login.js') }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ asset('js/login.js') }}"></script>{% endblock %}

@@ -58,7 +58,7 @@ h1 {
     transform: none;
 }
 .btn-secondary {
-    color: #fff;
+    color: var(--text-strong);
     text-decoration: none;
     display: inline-block;
 }
@@ -80,7 +80,7 @@ h1 {
 }
 .steps {
     text-align: left;
-    background: rgba(0, 0, 0, 0.2);
+    background: var(--inset);
     padding: 20px;
     border-radius: 8px;
     margin: 20px 0;

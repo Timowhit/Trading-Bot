@@ -53,7 +53,7 @@ def test_static_files_referenced_by_templates_are_served(load_app):
     refs = set()
     for name in os.listdir(TEMPLATES):
         with open(os.path.join(TEMPLATES, name)) as f:
-            refs |= set(re.findall(r"filename='([^']+)'", f.read()))
+            refs |= set(re.findall(r"asset\('([^']+)'\)", f.read()))
     assert refs
     for ref in refs:
         r = c.get('/static/' + ref)
@@ -149,3 +149,54 @@ def test_every_data_action_names_a_function_in_the_page_script(load_app):
                 source += f.read()
         for name in re.findall(r'data-(?:click|submit|change)="(\w+)"', html):
             assert re.search(rf'^(async )?function {name}\(', source, re.M), (path, name)
+
+
+APP_PAGES = {
+    '/?skip_strategy=1': 'Dashboard',
+    '/select-strategy': 'Strategy',
+    '/journal': 'Journal',
+    '/performance': 'Performance',
+    '/settings': 'Settings',
+}
+
+
+@pytest.mark.parametrize('path,current', APP_PAGES.items())
+def test_app_pages_share_the_site_header(load_app, monkeypatch, path, current):
+    m, c, _ = load_app()
+    monkeypatch.setenv('ROBINHOOD_USERNAME', 'me')  # without credentials these pages redirect to /setup
+    monkeypatch.setenv('ROBINHOOD_PASSWORD', 'pw')
+    html = c.get(path).get_data(as_text=True)
+    assert 'class="site-header"' in html and 'class="skip-link"' in html and 'class="site-footer"' in html
+    assert re.search(rf'aria-current="page">{current}</a>', html)
+    assert len(re.findall(r'aria-current="page"', html)) == 1
+    assert 'id="modeBadge"' in html and '<main id="main-content">' in html
+
+
+@pytest.mark.parametrize('path', ['/login', '/setup', '/setup-password', '/auth-robinhood'])
+def test_sign_in_pages_have_no_site_nav(load_app, path):
+    m, c, _ = load_app()
+    html = c.get(path).get_data(as_text=True)
+    assert 'site-header' not in html
+
+
+def test_assets_are_cache_busted_with_a_content_hash(load_app, monkeypatch):
+    m, c, _ = load_app()
+    monkeypatch.setenv('ROBINHOOD_USERNAME', 'me')
+    monkeypatch.setenv('ROBINHOOD_PASSWORD', 'pw')
+    html = c.get('/settings').get_data(as_text=True)
+    urls = re.findall(r'(?:href|src)="(/static/[^"]+)"', html)
+    assert urls and all(re.search(r'\?v=[0-9a-f]{10}$', u) for u in urls), urls
+
+
+def test_every_form_control_has_a_label(load_app, monkeypatch):
+    m, c, _ = load_app()
+    monkeypatch.setenv('ROBINHOOD_USERNAME', 'me')
+    monkeypatch.setenv('ROBINHOOD_PASSWORD', 'pw')
+    for path in PAGES:
+        html = c.get(path, follow_redirects=True).get_data(as_text=True)
+        labelled = set(re.findall(r'<label\b[^>]*\bfor="([^"]+)"', html))
+        for tag in re.findall(r'<(?:input|select|textarea)\b[^>]*>', html):
+            if 'type="hidden"' in tag or 'type="radio"' in tag or 'type="checkbox"' in tag:
+                continue
+            control_id = re.search(r'\bid="([^"]+)"', tag)
+            assert 'aria-label=' in tag or (control_id and control_id.group(1) in labelled), (path, tag)

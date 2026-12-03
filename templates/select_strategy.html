@@ -1,12 +1,13 @@
 {% extends 'base.html' %}
-{% block title %}Select Strategy - Trading Bot{% endblock %}
+{% block title %}Strategy · Trading Bot{% endblock %}
+{% block nav %}strategy{% endblock %}
 {% block head %}
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/select_strategy.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/select_strategy.css') }}">
 {% endblock %}
 {% block body %}
 <div class="container">
-    <header>
-        <h1><span class="h1-icon">🤖</span> Trading Bot Strategy Selection</h1>
+    <header class="page-header page-header--center">
+        <h1>Choose a strategy</h1>
         <p class="subtitle">Choose your trading strategy based on current market conditions</p>
     </header>
 
@@ -70,4 +71,4 @@
     </div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='js/select_strategy.js') }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ asset('js/select_strategy.js') }}"></script>{% endblock %}

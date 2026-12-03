@@ -9,9 +9,10 @@ Layout (same idea as an Express app with routers):
     pwa.py      manifest, service worker and icons (installable app)
 """
 
+import hashlib
 import os
 
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, url_for
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from ..web_security import same_origin
@@ -41,6 +42,27 @@ SECURITY_HEADERS = {
     'Referrer-Policy': 'same-origin',
     'X-Frame-Options': 'DENY',
 }
+
+_asset_hashes = {}
+
+
+def asset_url(app, filename):
+    """
+    /static/<filename>?v=<hash of the file>. The hash changes when the file does, so browsers
+    and the offline service worker never pair a new page with an old stylesheet or script.
+    """
+    path = os.path.join(app.static_folder, filename)
+    try:
+        mtime = os.path.getmtime(path)
+    except OSError:
+        return url_for('static', filename=filename)
+    cached = _asset_hashes.get(path)
+    if not cached or cached[0] != mtime:
+        with open(path, 'rb') as f:
+            cached = (mtime, hashlib.sha256(f.read()).hexdigest()[:10])
+        _asset_hashes[path] = cached
+    return url_for('static', filename=filename, v=cached[1])
+
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -74,6 +96,16 @@ def create_app(services, secret_key):
         for header, value in SECURITY_HEADERS.items():
             response.headers.setdefault(header, value)
         return response
+
+    @app.context_processor
+    def template_helpers():
+        from .auth import is_auth_enabled
+
+        return {
+            'asset': lambda filename: asset_url(app, filename),
+            'trading_mode': services.trading_mode,
+            'auth_enabled': is_auth_enabled(),
+        }
 
     from . import api, auth, connect, pages, pwa
 

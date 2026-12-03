@@ -9,7 +9,7 @@
     max-width: 900px;
     margin: 0 auto;
 }
-header {
+.page-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -41,7 +41,7 @@ h1 {
 }
 .btn-save {
     background: var(--green);
-    color: #000;
+    color: var(--on-accent);
 }
 .btn-save:hover {
     background: #00e676;
@@ -51,19 +51,19 @@ h1 {
     font-size: 0.85rem;
 }
 .btn-danger {
-    color: #fff;
+    color: var(--text-strong);
 }
 .btn-danger:hover {
     background: #ff1744;
 }
 .btn-secondary {
-    color: #fff;
+    color: var(--text-strong);
 }
 .btn-secondary:hover {
-    background: rgba(255, 255, 255, 0.2);
+    background: var(--border-strong);
 }
 .btn-primary {
-    background: var(--blue);
+    background: var(--solid-blue);
     color: #fff;
 }
 .btn-primary:hover {
@@ -120,9 +120,9 @@ h1 {
     box-shadow: 0 0 10px rgba(0, 255, 136, 0.3);
 }
 .preset-chip .delete-btn {
-    background: rgba(255, 255, 255, 0.2);
+    background: var(--border-strong);
     border: none;
-    color: #fff;
+    color: var(--text-strong);
     width: 18px;
     height: 18px;
     border-radius: 50%;
@@ -161,10 +161,10 @@ h1 {
 }
 .preset-correction {
     background: rgba(0, 188, 212, 0.2);
-    color: #00bcd4;
+    color: var(--cyan);
 }
 .preset-custom {
-    background: rgba(255, 255, 255, 0.1);
+    background: var(--surface-raised);
     color: var(--text);
 }
 
@@ -181,8 +181,8 @@ h1 {
     padding: 10px 15px;
     border: 1px solid var(--border-strong);
     border-radius: 8px;
-    background: rgba(0, 0, 0, 0.3);
-    color: #fff;
+    background: var(--field);
+    color: var(--text-strong);
     font-size: 0.9rem;
 }
 .new-preset-form input:focus {
@@ -234,8 +234,8 @@ input[type='number'] {
     padding: 12px 15px;
     border: 1px solid var(--border-strong);
     border-radius: 8px;
-    background: rgba(0, 0, 0, 0.3);
-    color: #fff;
+    background: var(--field);
+    color: var(--text-strong);
     font-size: 1rem;
 }
 
@@ -247,7 +247,7 @@ input[type='number'] {
     line-height: 1.5;
 }
 .help-details {
-    background: rgba(0, 0, 0, 0.2);
+    background: var(--inset);
     border-radius: 8px;
     padding: 12px 15px;
     margin-top: 10px;
@@ -268,7 +268,7 @@ input[type='number'] {
 .help-warning {
     background: rgba(255, 152, 0, 0.1);
     border-left-color: var(--orange);
-    color: #ffb74d;
+    color: var(--warning-text);
 }
 .help-tip {
     background: rgba(0, 200, 83, 0.1);
@@ -411,10 +411,10 @@ input[type='number'] {
     align-items: flex-start;
     padding: 12px 14px;
     border-radius: 10px;
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    border: 1px solid var(--border-strong);
     cursor: pointer;
     line-height: 1.5;
-    color: #b0b0b0;
+    color: var(--muted);
 }
 .style-option:has(input:checked) {
     border-color: var(--accent);
@@ -425,10 +425,10 @@ input[type='number'] {
 }
 .style-option strong {
     display: block;
-    color: #fff;
+    color: var(--text-strong);
 }
 code {
-    background: rgba(0, 0, 0, 0.3);
+    background: var(--field);
     padding: 1px 5px;
     border-radius: 4px;
     font-size: 0.85em;

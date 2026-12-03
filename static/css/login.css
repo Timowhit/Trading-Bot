@@ -32,8 +32,8 @@ input[type='password'] {
     padding: 14px 16px;
     border: 1px solid var(--border-strong);
     border-radius: 8px;
-    background: rgba(0, 0, 0, 0.3);
-    color: #fff;
+    background: var(--field);
+    color: var(--text-strong);
     font-size: 1rem;
 }
 
@@ -42,7 +42,7 @@ input[type='password'] {
     padding: 14px;
     font-size: 1rem;
     background: var(--brand-gradient);
-    color: #000;
+    color: var(--on-accent);
 }
 .btn:hover {
     transform: translateY(-2px);

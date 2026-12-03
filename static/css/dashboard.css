@@ -25,7 +25,7 @@ body {
 }
 
 /* Header - flexbox layout for title and controls */
-header {
+.page-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -51,34 +51,15 @@ h1 {
 }
 .status-running {
     background: var(--green);
-    color: #000;
+    color: var(--on-accent);
 }
 .status-stopped {
-    background: var(--red);
+    background: var(--solid-red);
     color: #fff;
 }
 .status-halted {
-    background: #ff9100;
+    background: var(--warning);
     color: #000;
-}
-
-/* Trading mode badge (PAPER / LIVE) */
-.mode-badge {
-    padding: 8px 14px;
-    border-radius: 20px;
-    font-weight: 700;
-    font-size: 0.8rem;
-    letter-spacing: 0.05em;
-}
-.mode-paper {
-    background: #1e3a5f;
-    color: #7cc4ff;
-    border: 1px solid #2f6aa3;
-}
-.mode-live {
-    background: #5f1e1e;
-    color: #ffb3b3;
-    border: 1px solid #a32f2f;
 }
 
 /* Market status line and halt banner */
@@ -107,28 +88,18 @@ h1 {
 .halt-banner {
     display: none;
     background: #3d2400;
-    border: 1px solid #ff9100;
+    border: 1px solid var(--warning);
     color: #ffd8a8;
     padding: 14px 18px;
     border-radius: 12px;
     margin-bottom: 20px;
 }
 .halt-banner strong {
-    color: #ffb74d;
+    color: var(--warning-text);
 }
 .halt-banner .btn {
     margin-left: 12px;
     padding: 6px 14px;
-}
-.btn-nav {
-    background: #2d2d44;
-    color: var(--text);
-    text-decoration: none;
-    display: inline-block;
-}
-.btn-nav:hover {
-    background: #3d3d5c;
-    transform: translateY(-2px);
 }
 .btn-kill {
     background: #3a1010;
@@ -136,11 +107,11 @@ h1 {
     border: 1px solid var(--red);
 }
 .btn-kill:hover {
-    background: var(--red);
+    background: var(--solid-red);
     color: #fff;
 }
 .btn-resume {
-    background: #ff9100;
+    background: var(--warning);
     color: #000;
 }
 .signal-hint {
@@ -172,14 +143,14 @@ h1 {
 /* Button variants */
 .btn-start {
     background: var(--green);
-    color: #000;
+    color: var(--on-accent);
 }
 .btn-start:hover {
     background: #00e676;
     transform: translateY(-2px);
 }
 .btn-stop {
-    background: var(--red);
+    background: var(--solid-red);
     color: #fff;
 }
 .btn-stop:hover {
@@ -187,29 +158,12 @@ h1 {
     transform: translateY(-2px);
 }
 .btn-refresh {
-    background: var(--blue);
+    background: var(--solid-blue);
     color: #fff;
 }
 .btn-refresh:hover {
     background: #42a5f5;
     transform: translateY(-2px);
-}
-.btn-settings {
-    background: var(--purple);
-    color: #fff;
-}
-.btn-settings:hover {
-    background: #ab47bc;
-    transform: translateY(-2px);
-}
-.btn-logout {
-    background: rgba(255, 255, 255, 0.1);
-    color: var(--muted);
-    padding: 8px 12px;
-}
-.btn-logout:hover {
-    background: rgba(255, 82, 82, 0.2);
-    color: var(--red);
 }
 
 /* Grid layout for cards */
@@ -355,7 +309,8 @@ tr:hover {
     margin-bottom: 20px;
     text-align: center;
 }
-.connect-banner h3 {
+.connect-banner h2 {
+    font-size: 1.17em;
     margin: 0 0 10px;
 }
 .connect-banner p {

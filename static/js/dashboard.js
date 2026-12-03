@@ -1,4 +1,4 @@
-/* exported killSwitch, logout, refreshData, resumeTrading, startBot, stopBot */
+/* exported killSwitch, refreshData, resumeTrading, startBot, stopBot */
 // Functions above are called from data-click/data-submit/data-change in the page (static/js/actions.js).
 
 /* ============================================================
@@ -438,7 +438,7 @@ function showMfaError(_message) {
         banner.id = 'mfaBanner';
         banner.className = 'connect-banner';
         banner.innerHTML = `
-            <h3>🔐 Robinhood Connection Required</h3>
+            <h2>🔐 Robinhood Connection Required</h2>
             <p>You need to authenticate with Robinhood to view your portfolio.</p>
             <a href="/auth-robinhood" class="connect-banner__button">📱 Connect Robinhood</a>
             <p class="connect-banner__note">You'll approve the login on your phone - no codes needed!</p>
@@ -458,13 +458,6 @@ function hideMfaError() {
 /**
  * Logout and redirect to login page
  */
-async function logout() {
-    if (confirm('Are you sure you want to logout?')) {
-        await fetch('/api/logout', { method: 'POST' });
-        window.location.href = '/login';
-    }
-}
-
 // Initial load: show local status (market, badges, paper portfolio) right away,
 // then refresh account data from Robinhood
 fetchStatus();

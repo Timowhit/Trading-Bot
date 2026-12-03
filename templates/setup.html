@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}Setup - Trading Bot{% endblock %}
 {% block head %}
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/setup.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/setup.css') }}">
 {% endblock %}
 {% block body %}
 <div class="setup-container">
@@ -10,7 +10,7 @@
         <p class="subtitle">Enter your Robinhood credentials to get started</p>
 
         <div class="warning-box">
-            <h3>🔒 Security Notice</h3>
+            <h2>🔒 Security Notice</h2>
             <p>Your credentials will be stored locally in a .env file on your computer. 
                They are never sent to any external servers. This bot runs entirely on your machine.</p>
         </div>
@@ -45,4 +45,4 @@
     </div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='js/setup.js') }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ asset('js/setup.js') }}"></script>{% endblock %}

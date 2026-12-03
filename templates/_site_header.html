@@ -1,0 +1,26 @@
+{# Shared header for the signed-in app pages. Pages opt in with {% block nav %}<page key>{% endblock %}. #}
+{% set links = [
+    ('dashboard', '/?skip_strategy=1', 'Dashboard'),
+    ('strategy', '/select-strategy', 'Strategy'),
+    ('journal', '/journal', 'Journal'),
+    ('performance', '/performance', 'Performance'),
+    ('settings', '/settings', 'Settings'),
+] %}
+<header class="site-header">
+    <div class="site-header__bar">
+        <a class="brand" href="/?skip_strategy=1"><span class="brand__icon" aria-hidden="true">🤖</span> Trading Bot</a>
+        <nav class="site-nav" aria-label="Main">
+            {% for key, href, label in links %}
+                <a href="{{ href }}"{% if key == active_nav %} class="is-current" aria-current="page"{% endif %}>{{ label }}</a>
+            {% endfor %}
+        </nav>
+        <div class="site-header__tools">
+            <span id="modeBadge" class="mode-badge {{ 'mode-live' if trading_mode == 'LIVE' else 'mode-paper' }}"
+                  title="{{ 'Real orders are being placed with Robinhood.' if trading_mode == 'LIVE' else 'Orders are simulated and logged only. No real trades are placed.' }}">{{ trading_mode }}</span>
+            <button type="button" id="themeToggle" class="icon-btn" data-click="toggleTheme" aria-label="Switch theme">🌓</button>
+            {% if auth_enabled %}
+                <button type="button" class="icon-btn" data-click="logout" aria-label="Log out" title="Log out">🚪</button>
+            {% endif %}
+        </div>
+    </div>
+</header>

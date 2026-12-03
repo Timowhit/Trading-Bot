@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
-{% block title %}Trading Bot Dashboard{% endblock %}
-{% block viewport %}width=device-width, initial-scale=1.0, user-scalable=no{% endblock %}
+{% block title %}Dashboard · Trading Bot{% endblock %}
+{% block nav %}dashboard{% endblock %}
 {% block head %}
     <!-- PWA Meta Tags -->
     <meta name="theme-color" content="#00d4ff">
@@ -9,16 +9,13 @@
     <meta name="apple-mobile-web-app-title" content="TradingBot">
     <link rel="manifest" href="/manifest.json">
     <link rel="apple-touch-icon" href="/icon-192.png">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}">
 {% endblock %}
 {% block body %}
 <div class="container">
-    <!-- Header with title and controls -->
-    <header>
-        <h1><span class="h1-icon">🤖</span> Trading Bot Dashboard</h1>
-        <div class="controls">
-            <!-- PAPER = orders are simulated and logged only; LIVE = real orders -->
-            <span id="modeBadge" class="mode-badge mode-paper" title="Orders are simulated and logged only. No real trades are placed.">PAPER</span>
+    <header class="page-header">
+        <h1>Dashboard</h1>
+        <div class="controls" role="toolbar" aria-label="Bot controls">
             <!-- Status badge shows RUNNING, STOPPED or HALTED -->
             <span id="statusBadge" class="status-badge status-stopped">STOPPED</span>
             <!-- Control buttons -->
@@ -26,10 +23,6 @@
             <button id="stopBtn" class="btn btn-stop" data-click="stopBot" disabled>■ Stop</button>
             <button class="btn btn-refresh" data-click="refreshData">↻ Refresh</button>
             <button id="killBtn" class="btn btn-kill" data-click="killSwitch" title="Stop the bot and keep it stopped, even after restarts, until you resume">⛔ Kill switch</button>
-            <a href="/journal" class="btn btn-nav" title="Every trade with the reason it was made">📒 Journal</a>
-            <a href="/performance" class="btn btn-nav" title="Equity curve, win rate, daily P/L">📈 Performance</a>
-            <a href="/settings" class="btn btn-settings">⚙ Settings</a>
-            <button class="btn btn-logout" data-click="logout" title="Logout">🚪</button>
         </div>
     </header>
 
@@ -104,4 +97,4 @@
     <div class="last-update">Last updated: <span id="lastUpdate">Never</span></div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ asset('js/dashboard.js') }}"></script>{% endblock %}
