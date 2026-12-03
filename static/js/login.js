@@ -1,3 +1,6 @@
+/* exported login */
+// Functions above are called from data-click/data-submit/data-change in the page (static/js/actions.js).
+
 async function login(e) {
     e.preventDefault();
     const password = document.getElementById('password').value;
@@ -19,7 +22,7 @@ async function login(e) {
             errorMsg.classList.add('show');
             document.getElementById('password').value = '';
         }
-    } catch (err) {
+    } catch {
         errorMsg.textContent = 'Connection error';
         errorMsg.classList.add('show');
     }

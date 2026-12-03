@@ -16,12 +16,12 @@ MARKET_PRESETS = {
         'icon': '🚀',
         'color': '#00c853',
         'stocks': ['QQQ', 'VGT', 'SMH', 'XLK', 'SOXX'],
-        'trading_buffer': 0.025,      # 2.5% - Less sensitive, ride the trend
-        'sma_window': 15,             # Longer window for trend following
-        'max_cash_per_stock': 0.30,   # Larger positions in bull market
+        'trading_buffer': 0.025,  # 2.5% - Less sensitive, ride the trend
+        'sma_window': 15,  # Longer window for trend following
+        'max_cash_per_stock': 0.30,  # Larger positions in bull market
         'min_shares_to_buy': 1,
-        'check_interval': 45,         # Less frequent checks
-        'rationale': 'Focus on high-growth tech ETFs with larger positions to maximize gains in uptrending markets.'
+        'check_interval': 45,  # Less frequent checks
+        'rationale': 'Focus on high-growth tech ETFs with larger positions to maximize gains in uptrending markets.',
     },
     'bearish': {
         'name': 'Bearish Defense',
@@ -29,12 +29,12 @@ MARKET_PRESETS = {
         'icon': '🛡️',
         'color': '#ff5252',
         'stocks': ['SH', 'GLD', 'TLT', 'XLU', 'VPU'],
-        'trading_buffer': 0.015,      # 1.5% - More responsive to catch reversals
-        'sma_window': 8,              # Shorter window for quicker signals
-        'max_cash_per_stock': 0.15,   # Smaller positions, preserve capital
+        'trading_buffer': 0.015,  # 1.5% - More responsive to catch reversals
+        'sma_window': 8,  # Shorter window for quicker signals
+        'max_cash_per_stock': 0.15,  # Smaller positions, preserve capital
         'min_shares_to_buy': 1,
-        'check_interval': 20,         # More frequent monitoring
-        'rationale': 'Inverse and defensive ETFs (gold, bonds, utilities) with smaller positions to preserve capital.'
+        'check_interval': 20,  # More frequent monitoring
+        'rationale': 'Inverse and defensive ETFs (gold, bonds, utilities) with smaller positions to preserve capital.',
     },
     'volatile': {
         'name': 'High Volatility',
@@ -42,12 +42,12 @@ MARKET_PRESETS = {
         'icon': '⚡',
         'color': '#ff9800',
         'stocks': ['SPLV', 'USMV', 'VYM', 'SCHD', 'XLP'],
-        'trading_buffer': 0.035,      # 3.5% - Avoid whipsaws
+        'trading_buffer': 0.035,  # 3.5% - Avoid whipsaws
         'sma_window': 10,
-        'max_cash_per_stock': 0.12,   # Very small positions
+        'max_cash_per_stock': 0.12,  # Very small positions
         'min_shares_to_buy': 1,
         'check_interval': 25,
-        'rationale': 'Low-volatility and dividend ETFs with tight position sizing to reduce risk in choppy markets.'
+        'rationale': 'Low-volatility and dividend ETFs with tight position sizing to reduce risk in choppy markets.',
     },
     'stagnant': {
         'name': 'Sideways Income',
@@ -55,12 +55,12 @@ MARKET_PRESETS = {
         'icon': '📊',
         'color': '#9c27b0',
         'stocks': ['VYM', 'SCHD', 'HDV', 'DVY', 'JEPI'],
-        'trading_buffer': 0.02,       # 2% - Standard buffer
+        'trading_buffer': 0.02,  # 2% - Standard buffer
         'sma_window': 12,
         'max_cash_per_stock': 0.25,
         'min_shares_to_buy': 1,
-        'check_interval': 60,         # Less frequent in sideways market
-        'rationale': 'High-dividend ETFs for income generation when capital appreciation is limited.'
+        'check_interval': 60,  # Less frequent in sideways market
+        'rationale': 'High-dividend ETFs for income generation when capital appreciation is limited.',
     },
     'recovery': {
         'name': 'Market Recovery',
@@ -73,7 +73,7 @@ MARKET_PRESETS = {
         'max_cash_per_stock': 0.22,
         'min_shares_to_buy': 1,
         'check_interval': 30,
-        'rationale': 'Broad market and small-cap ETFs to capture recovery gains across all sectors.'
+        'rationale': 'Broad market and small-cap ETFs to capture recovery gains across all sectors.',
     },
     'correction': {
         'name': 'Correction Mode',
@@ -81,19 +81,18 @@ MARKET_PRESETS = {
         'icon': '🎯',
         'color': '#00bcd4',
         'stocks': ['VOO', 'QQQ', 'VTI', 'SCHG', 'VUG'],
-        'trading_buffer': 0.018,      # Slightly more sensitive for dip buying
+        'trading_buffer': 0.018,  # Slightly more sensitive for dip buying
         'sma_window': 10,
         'max_cash_per_stock': 0.20,
         'min_shares_to_buy': 1,
         'check_interval': 25,
-        'rationale': 'Quality broad-market ETFs positioned for dip-buying opportunities during market corrections.'
-    }
+        'rationale': 'Quality broad-market ETFs positioned for dip-buying opportunities during market corrections.',
+    },
 }
 
 # Settings a preset controls; everything else (risk limits, halt state, paper
 # portfolio, PDT history) is kept when a preset is applied
-PRESET_KEYS = ('stocks', 'trading_buffer', 'sma_window', 'max_cash_per_stock', 'min_shares_to_buy',
-               'check_interval')
+PRESET_KEYS = ('stocks', 'trading_buffer', 'sma_window', 'max_cash_per_stock', 'min_shares_to_buy', 'check_interval')
 
 DEFAULT_PRESET = 'stagnant'
 
@@ -118,7 +117,7 @@ def classify(spy_change_pct, weekly_change, vix_level):
     if weekly_change < -2 and spy_change_pct < 0:
         return 'bearish', min(90, 50 + abs(weekly_change) * 10)
     if weekly_change < -3 and spy_change_pct > 0:
-        return 'correction', 65   # down on the week but stabilizing
+        return 'correction', 65  # down on the week but stabilizing
     if 0 < weekly_change < 2 and spy_change_pct > 0.5:
         return 'recovery', 60
     if abs(weekly_change) < 1 and abs(spy_change_pct) < 0.5:
@@ -154,13 +153,21 @@ class MarketRegimeDetector:
         self.login_check = login_check
         self.cache_seconds = cache_seconds
         self.log = log
-        self.last = None   # last successful result
+        self.last = None  # last successful result
 
     @staticmethod
     def _fallback(error, **extra):
-        return {'condition': DEFAULT_PRESET, 'confidence': 50, 'spy_change': 0, 'weekly_change': 0,
-                'vix_level': 20, 'spy_price': 0, 'error': error, **extra,
-                'detected_at': dt.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
+        return {
+            'condition': DEFAULT_PRESET,
+            'confidence': 50,
+            'spy_change': 0,
+            'weekly_change': 0,
+            'vix_level': 20,
+            'spy_price': 0,
+            'error': error,
+            **extra,
+            'detected_at': dt.datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+        }
 
     def detect(self, use_cache=True):
         if use_cache and self.last:
@@ -168,7 +175,7 @@ class MarketRegimeDetector:
                 cached = dt.datetime.strptime(self.last['detected_at'], '%Y-%m-%d %H:%M:%S')
                 age = (dt.datetime.now() - cached).total_seconds()
                 if age < self.cache_seconds:
-                    self.log(f"Using cached market condition (age: {int(age)}s)")
+                    self.log(f'Using cached market condition (age: {int(age)}s)')
                     return self.last
             except (KeyError, ValueError):
                 pass
@@ -178,7 +185,7 @@ class MarketRegimeDetector:
             return self._fallback(error, **({'needs_auth': True} if 'auth' in error.lower() else {}))
 
         try:
-            self.log("Fetching market data from Robinhood...")
+            self.log('Fetching market data from Robinhood...')
             spy = self.broker.quote('SPY')
             spy_price = float(spy.get('last_trade_price', 0))
             spy_change = _pct(spy_price, float(spy.get('previous_close', spy_price)))
@@ -196,13 +203,18 @@ class MarketRegimeDetector:
                 pass
 
             condition, confidence = classify(spy_change, weekly_change, vix_level)
-            result = {'condition': condition, 'confidence': confidence, 'spy_change': round(spy_change, 2),
-                      'weekly_change': round(weekly_change, 2), 'vix_level': vix_level,
-                      'spy_price': round(spy_price, 2),
-                      'detected_at': dt.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
+            result = {
+                'condition': condition,
+                'confidence': confidence,
+                'spy_change': round(spy_change, 2),
+                'weekly_change': round(weekly_change, 2),
+                'vix_level': vix_level,
+                'spy_price': round(spy_price, 2),
+                'detected_at': dt.datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+            }
             self.last = result
-            self.log(f"Market condition detected: {condition} (confidence: {confidence}%)")
+            self.log(f'Market condition detected: {condition} (confidence: {confidence}%)')
             return result
         except Exception as e:
-            self.log(f"Error detecting market condition: {e}")
+            self.log(f'Error detecting market condition: {e}')
             return self._fallback('Could not detect market conditions. See the server log for details.')

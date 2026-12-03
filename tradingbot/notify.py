@@ -30,7 +30,7 @@ EVENTS = {
     'halt': 'notify_halts',
     'error': 'notify_errors',
     'daily_summary': 'notify_daily_summary',
-    'test': None,   # always sent
+    'test': None,  # always sent
 }
 
 DEFAULT_TOGGLES = {setting: True for setting in EVENTS.values() if setting}
@@ -53,11 +53,12 @@ def _post(url, data, headers, timeout=10):
                 raise NotifyError(f'HTTP {resp.status}')
     except NotifyError:
         raise
-    except Exception as e:   # URLError, HTTPError, timeouts
+    except Exception as e:  # URLError, HTTPError, timeouts
         raise NotifyError(str(e)) from None
 
 
 # ---------------- channels ----------------
+
 
 class NtfyChannel:
     name = 'ntfy'
@@ -69,8 +70,11 @@ class NtfyChannel:
         prio = {'low': '2', 'default': '3', 'high': '4', 'urgent': '5'}.get(priority, '3')
         # HTTP headers must be latin-1: emoji titles go in the body instead
         safe_title = title.encode('latin-1', 'ignore').decode('latin-1').strip() or 'Trading bot'
-        _post(self.url, message.encode('utf-8'), {'Title': safe_title, 'Priority': prio,
-                                                   'Content-Type': 'text/plain; charset=utf-8'})
+        _post(
+            self.url,
+            message.encode('utf-8'),
+            {'Title': safe_title, 'Priority': prio, 'Content-Type': 'text/plain; charset=utf-8'},
+        )
 
 
 class DiscordChannel:
@@ -80,7 +84,7 @@ class DiscordChannel:
         self.url = webhook_url
 
     def send(self, title, message, priority='default'):
-        content = f"**{title}**\n{message}"[:1900]   # Discord limit is 2000 characters
+        content = f'**{title}**\n{message}'[:1900]  # Discord limit is 2000 characters
         body = json.dumps({'content': content, 'allowed_mentions': {'parse': []}}).encode()
         _post(self.url, body, {'Content-Type': 'application/json'})
 
@@ -93,8 +97,9 @@ class TelegramChannel:
         self.chat_id = chat_id
 
     def send(self, title, message, priority='default'):
-        body = json.dumps({'chat_id': self.chat_id, 'text': f"{title}\n{message}"[:4000],
-                           'disable_notification': priority == 'low'}).encode()
+        body = json.dumps(
+            {'chat_id': self.chat_id, 'text': f'{title}\n{message}'[:4000], 'disable_notification': priority == 'low'}
+        ).encode()
         _post(self.url, body, {'Content-Type': 'application/json'})
 
 
@@ -129,7 +134,10 @@ class EmailChannel:
 def channels_from_env(env=None):
     """The channels whose environment variables are set."""
     env = os.environ if env is None else env
-    get = lambda key: (env.get(key) or '').strip()
+
+    def get(key):
+        return (env.get(key) or '').strip()
+
     channels = []
     if get('NOTIFY_NTFY_TOPIC'):
         channels.append(NtfyChannel(get('NOTIFY_NTFY_TOPIC'), get('NOTIFY_NTFY_SERVER') or 'https://ntfy.sh'))
@@ -138,13 +146,21 @@ def channels_from_env(env=None):
     if get('NOTIFY_TELEGRAM_BOT_TOKEN') and get('NOTIFY_TELEGRAM_CHAT_ID'):
         channels.append(TelegramChannel(get('NOTIFY_TELEGRAM_BOT_TOKEN'), get('NOTIFY_TELEGRAM_CHAT_ID')))
     if get('NOTIFY_SMTP_HOST') and get('NOTIFY_EMAIL_TO'):
-        channels.append(EmailChannel(get('NOTIFY_SMTP_HOST'), get('NOTIFY_SMTP_PORT') or 587,
-                                     get('NOTIFY_SMTP_USER'), get('NOTIFY_SMTP_PASSWORD'),
-                                     get('NOTIFY_EMAIL_TO'), get('NOTIFY_EMAIL_FROM') or None))
+        channels.append(
+            EmailChannel(
+                get('NOTIFY_SMTP_HOST'),
+                get('NOTIFY_SMTP_PORT') or 587,
+                get('NOTIFY_SMTP_USER'),
+                get('NOTIFY_SMTP_PASSWORD'),
+                get('NOTIFY_EMAIL_TO'),
+                get('NOTIFY_EMAIL_FROM') or None,
+            )
+        )
     return channels
 
 
 # ---------------- notifier ----------------
+
 
 class Notifier:
     """
@@ -158,19 +174,26 @@ class Notifier:
         background: False sends inline (tests)
     """
 
-    def __init__(self, channels, settings_loader=dict, log=print, background=True,
-                 error_repeat_seconds=1800, clock=time.monotonic):
+    def __init__(
+        self,
+        channels,
+        settings_loader=dict,
+        log=print,
+        background=True,
+        error_repeat_seconds=1800,
+        clock=time.monotonic,
+    ):
         self.channels = list(channels)
         self.settings_loader = settings_loader
         self.log = log
         self.background = background
         self.error_repeat_seconds = error_repeat_seconds
         self.clock = clock
-        self._last_error = {}           # message -> time last sent
+        self._last_error = {}  # message -> time last sent
         self._lock = threading.Lock()
         self._queue = queue.Queue(maxsize=200)
         self._worker = None
-        self.last_result = None         # {'channel': ..., 'ok': bool, 'error': str} of the latest send
+        self.last_result = None  # {'channel': ..., 'ok': bool, 'error': str} of the latest send
 
     @property
     def enabled(self):
@@ -207,7 +230,7 @@ class Notifier:
         try:
             self._queue.put_nowait(item)
         except queue.Full:
-            self.log("⚠️ Notification queue full; dropping a message")
+            self.log('⚠️ Notification queue full; dropping a message')
             return False
         return True
 
@@ -243,7 +266,7 @@ class Notifier:
                 results.append((channel.name, None))
             except Exception as e:
                 # Never log the URL or token: the error text only
-                self.log(f"⚠️ Notification via {channel.name} failed: {e}")
+                self.log(f'⚠️ Notification via {channel.name} failed: {e}')
                 results.append((channel.name, str(e)))
         if results:
             name, error = results[-1]
@@ -260,12 +283,13 @@ class NullNotifier(Notifier):
 
 # ---------------- message text ----------------
 
+
 def trade_message(side, symbol, shares, price, reason, pnl=None, mode='PAPER'):
     emoji = '🟢' if side == 'BUY' else '🔴'
-    title = f"{emoji} {mode} {side} {symbol}"
-    text = f"{side} {shares:g} {symbol} @ ${price:,.2f} (${shares * price:,.2f})\nWhy: {reason}"
+    title = f'{emoji} {mode} {side} {symbol}'
+    text = f'{side} {shares:g} {symbol} @ ${price:,.2f} (${shares * price:,.2f})\nWhy: {reason}'
     if pnl is not None:
-        text += f"\nRealized P/L: ${pnl:+,.2f}"
+        text += f'\nRealized P/L: ${pnl:+,.2f}'
     return title, text
 
 
@@ -275,15 +299,15 @@ def daily_summary_message(day, trades, equity, start_equity, mode='PAPER'):
     sells = [t for t in trades if t['side'] == 'SELL']
     realized = sum(t.get('pnl') or 0 for t in sells)
     wins = sum(1 for t in sells if (t.get('pnl') or 0) > 0)
-    lines = [f"Trades: {len(trades)} ({buys} buys, {len(sells)} sells)"]
+    lines = [f'Trades: {len(trades)} ({buys} buys, {len(sells)} sells)']
     if sells:
-        lines.append(f"Realized P/L: ${realized:+,.2f} · {wins}/{len(sells)} winning sells")
+        lines.append(f'Realized P/L: ${realized:+,.2f} · {wins}/{len(sells)} winning sells')
     if equity is not None:
         if start_equity:
             change = equity - start_equity
-            lines.append(f"{mode.title()} equity: ${equity:,.2f} ({change:+,.2f}, {change / start_equity:+.2%} today)")
+            lines.append(f'{mode.title()} equity: ${equity:,.2f} ({change:+,.2f}, {change / start_equity:+.2%} today)')
         else:
-            lines.append(f"{mode.title()} equity: ${equity:,.2f}")
+            lines.append(f'{mode.title()} equity: ${equity:,.2f}')
     if not trades:
-        lines.append("No trades today.")
-    return f"📊 Daily summary {day:%a %b %d}", '\n'.join(lines)
+        lines.append('No trades today.')
+    return f'📊 Daily summary {day:%a %b %d}', '\n'.join(lines)

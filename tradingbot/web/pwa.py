@@ -5,7 +5,7 @@ from flask import Blueprint, current_app
 bp = Blueprint('pwa', __name__)
 
 
-PWA_MANIFEST = '''{
+PWA_MANIFEST = """{
     "name": "Robinhood Trading Bot",
     "short_name": "TradingBot",
     "description": "Real-time portfolio monitoring and automated trading",
@@ -28,10 +28,10 @@ PWA_MANIFEST = '''{
             "purpose": "any maskable"
         }
     ]
-}'''
+}"""
 
 
-SERVICE_WORKER_JS = '''
+SERVICE_WORKER_JS = """
 const CACHE_NAME = 'trading-bot-v1';
 const urlsToCache = [
     '/',
@@ -70,7 +70,7 @@ self.addEventListener('fetch', event => {
     if (event.request.method !== 'GET' || event.request.url.includes('/api/')) {
         return;
     }
-    
+
     event.respondWith(
         fetch(event.request)
             .then(response => {
@@ -89,7 +89,7 @@ self.addEventListener('fetch', event => {
             })
     );
 });
-'''
+"""
 
 
 def generate_icon_svg(size):
@@ -120,21 +120,13 @@ def generate_icon_svg(size):
 @bp.route('/manifest.json')
 def pwa_manifest():
     """Serve the PWA manifest file."""
-    return current_app.response_class(
-        response=PWA_MANIFEST,
-        status=200,
-        mimetype='application/manifest+json'
-    )
+    return current_app.response_class(response=PWA_MANIFEST, status=200, mimetype='application/manifest+json')
 
 
 @bp.route('/sw.js')
 def service_worker():
     """Serve the service worker JavaScript."""
-    return current_app.response_class(
-        response=SERVICE_WORKER_JS,
-        status=200,
-        mimetype='application/javascript'
-    )
+    return current_app.response_class(response=SERVICE_WORKER_JS, status=200, mimetype='application/javascript')
 
 
 @bp.route('/icon-192.png')
@@ -143,6 +135,7 @@ def icon_192():
     try:
         # Try to use cairosvg if available for better quality
         import cairosvg
+
         svg_data = generate_icon_svg(192)
         png_data = cairosvg.svg2png(bytestring=svg_data.encode())
         return current_app.response_class(response=png_data, status=200, mimetype='image/png')
@@ -157,6 +150,7 @@ def icon_512():
     """Serve 512x512 app icon."""
     try:
         import cairosvg
+
         svg_data = generate_icon_svg(512)
         png_data = cairosvg.svg2png(bytestring=svg_data.encode())
         return current_app.response_class(response=png_data, status=200, mimetype='image/png')

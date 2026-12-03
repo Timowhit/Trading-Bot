@@ -1,16 +1,19 @@
+/* exported killSwitch, refreshData, resumeTrading, startBot, stopBot */
+// Functions above are called from data-click/data-submit/data-change in the page (static/js/actions.js).
+
 /* ============================================================
    JAVASCRIPT - Dashboard functionality
    ============================================================ */
 
 // Auto-refresh settings
-let autoRefresh = true;
-let refreshInterval = 30000;  // 30 seconds
+const autoRefresh = true;
+const refreshInterval = 30000; // 30 seconds
 
 /**
  * Format a number as currency (e.g., $1,234.56)
  */
 function formatMoney(value) {
-    return '$' + parseFloat(value || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    return '$' + parseFloat(value || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 /**
@@ -27,11 +30,15 @@ function formatPercent(value) {
  */
 function getSignalClass(signal) {
     if (!signal) return 'signal-wait';
-    switch(signal.toUpperCase()) {
-        case 'BUY': return 'signal-buy';
-        case 'SELL': return 'signal-sell';
-        case 'HOLD': return 'signal-hold';
-        default: return 'signal-wait';
+    switch (signal.toUpperCase()) {
+        case 'BUY':
+            return 'signal-buy';
+        case 'SELL':
+            return 'signal-sell';
+        case 'HOLD':
+            return 'signal-hold';
+        default:
+            return 'signal-wait';
     }
 }
 
@@ -84,7 +91,7 @@ function updateDashboard(data) {
     // Count active positions (stocks + options)
     let posCount = 0;
     if (data.holdings_info) {
-        posCount = Object.values(data.holdings_info).filter(h => h.quantity > 0).length;
+        posCount = Object.values(data.holdings_info).filter((h) => h.quantity > 0).length;
     }
     posCount += (data.options || []).length;
     document.getElementById('positionCount').textContent = posCount;
@@ -106,33 +113,39 @@ function updateMarketLine(data) {
     const live = data.mode === 'LIVE';
     mode.textContent = live ? 'LIVE' : 'PAPER';
     mode.className = 'mode-badge ' + (live ? 'mode-live' : 'mode-paper');
-    mode.title = live ? 'Real orders are being placed with Robinhood.'
-                      : 'Orders are simulated and logged only. No real trades are placed.';
+    mode.title = live
+        ? 'Real orders are being placed with Robinhood.'
+        : 'Orders are simulated and logged only. No real trades are placed.';
 
     const m = data.market || {};
     document.getElementById('marketDot').className = 'market-dot ' + (m.open ? 'open' : 'closed');
     let text;
     const swing = data.timeframe === 'swing';
-    const time = d => d.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
+    const time = (d) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     if (m.open && swing) {
         const decides = m.closes_at ? new Date(new Date(m.closes_at) - (data.swing_lead_minutes || 15) * 60000) : null;
         const done = data.swing && data.swing.decided_today;
-        text = 'Market open · daily swing · ' + (done ? "today's decision is done"
-            : (decides ? 'decides at ' + time(decides) : 'decides near the close'));
+        text =
+            'Market open · daily swing · ' +
+            (done ? "today's decision is done" : decides ? 'decides at ' + time(decides) : 'decides near the close');
     } else if (m.open) {
         const closes = m.closes_at ? time(new Date(m.closes_at)) : '';
         text = 'Market open' + (closes ? ' · bot stops at ' + closes : '') + (m.early_close ? ' (early close)' : '');
     } else {
-        text = 'Market closed · ' + (m.reason || '') + (m.next_open_label ? ' · next window ' + m.next_open_label : '')
-            + (swing ? ' · daily swing' : '');
+        text =
+            'Market closed · ' +
+            (m.reason || '') +
+            (m.next_open_label ? ' · next window ' + m.next_open_label : '') +
+            (swing ? ' · daily swing' : '');
     }
     document.getElementById('marketText').textContent = text;
 
     const pdt = data.pdt;
-    document.getElementById('pdtText').textContent = (pdt && pdt.applies)
-        ? `Day trades: ${pdt.day_trades_in_window}/${pdt.limit} in 5 days` : '';
+    document.getElementById('pdtText').textContent =
+        pdt && pdt.applies ? `Day trades: ${pdt.day_trades_in_window}/${pdt.limit} in 5 days` : '';
     document.getElementById('tickText').textContent = data.last_tick
-        ? 'Last bot check: ' + new Date(data.last_tick).toLocaleTimeString() : '';
+        ? 'Last bot check: ' + new Date(data.last_tick).toLocaleTimeString()
+        : '';
 
     const banner = document.getElementById('haltBanner');
     if (data.halted) {
@@ -157,10 +170,14 @@ function updatePaperCard(paper) {
         return;
     }
     big.textContent = formatMoney(paper.equity);
-    const held = Object.entries(paper.positions || {}).map(([s, p]) => `${s} ×${p.shares}`).join(', ');
+    const held = Object.entries(paper.positions || {})
+        .map(([s, p]) => `${s} ×${p.shares}`)
+        .join(', ');
     const ret = (paper.return_pct * 100).toFixed(2) + '%';
-    sub.innerHTML = `<span class="${paper.pnl >= 0 ? 'positive' : 'negative'}">${paper.pnl >= 0 ? '+' : ''}${escapeHtml(ret)}</span>`
-        + ` · cash ${escapeHtml(formatMoney(paper.cash))}` + (held ? ` · ${escapeHtml(held)}` : '');
+    sub.innerHTML =
+        `<span class="${paper.pnl >= 0 ? 'positive' : 'negative'}">${paper.pnl >= 0 ? '+' : ''}${escapeHtml(ret)}</span>` +
+        ` · cash ${escapeHtml(formatMoney(paper.cash))}` +
+        (held ? ` · ${escapeHtml(held)}` : '');
 }
 
 /**
@@ -174,10 +191,13 @@ function signalHint(data, stock) {
         return `Collecting prices ${t.prices_collected}/${t.needed}`;
     }
     // In paper mode the bot's position is the simulated one, not the real account's
-    const held = data.mode === 'PAPER'
-        ? !!((data.paper || {}).positions || {})[stock]
-        : ((data.holdings_info || {})[stock] || {}).quantity > 0;
-    let hint = held ? `Sells above ${formatMoney(t.sell_above)}` : `Buys below ${formatMoney(t.buy_below)}`;
+    const held =
+        data.mode === 'PAPER'
+            ? !!((data.paper || {}).positions || {})[stock]
+            : ((data.holdings_info || {})[stock] || {}).quantity > 0;
+    let hint = held
+        ? t.hint_sell || `Sells above ${formatMoney(t.sell_above)}`
+        : t.hint_buy || `Buys below ${formatMoney(t.buy_below)}`;
     if (reason && !['Holding', 'No signal'].includes(reason)) hint += ' · ' + reason;
     return hint;
 }
@@ -190,7 +210,7 @@ function updateHoldingsTable(data) {
     const holdings = data.holdings_info || {};
 
     // Show stocks that either have holdings or are configured to monitor
-    const stocks = Object.keys(holdings).filter(s => holdings[s].quantity > 0 || holdings[s].configured);
+    const stocks = Object.keys(holdings).filter((s) => holdings[s].quantity > 0 || holdings[s].configured);
 
     if (stocks.length === 0) {
         container.innerHTML = '<div class="empty-state">No holdings</div>';
@@ -208,17 +228,18 @@ function updateHoldingsTable(data) {
                 <th>Equity</th>
                 <th>P/L %</th>
                 <th>Signal</th>
-                <th>SMA</th>
+                <th>Indicator</th>
                 <th>Ratio</th>
             </tr>
         </thead>
         <tbody>`;
 
-    stocks.forEach(stock => {
+    stocks.forEach((stock) => {
         const info = holdings[stock] || {};
         const price = data.prices ? data.prices[stock] : 0;
         const signal = data.signals ? data.signals[stock] : '';
         const sma = data.sma_values ? data.sma_values[stock] : 0;
+        const indicator = ((data.triggers || {})[stock] || {}).indicator || (sma ? 'SMA ' + formatMoney(sma) : '-');
         const ratio = data.ratios ? data.ratios[stock] : 1;
         const pctClass = info.percent_change >= 0 ? 'positive' : 'negative';
 
@@ -230,7 +251,7 @@ function updateHoldingsTable(data) {
             <td>${formatMoney(info.equity)}</td>
             <td class="${pctClass}">${formatPercent(info.percent_change)}</td>
             <td class="${getSignalClass(signal)}">${signal || '-'}<span class="signal-hint">${escapeHtml(signalHint(data, stock))}</span></td>
-            <td>${sma ? formatMoney(sma) : '-'}</td>
+            <td>${escapeHtml(indicator)}</td>
             <td>${ratio ? ratio.toFixed(4) : '-'}</td>
         </tr>`;
     });
@@ -266,7 +287,7 @@ function updateOptionsTable(options) {
         </thead>
         <tbody>`;
 
-    options.forEach(opt => {
+    options.forEach((opt) => {
         const pctClass = opt.percent_change >= 0 ? 'positive' : 'negative';
         const typeClass = opt.type === 'CALL' ? 'signal-buy' : 'signal-sell';
 
@@ -299,11 +320,11 @@ function updateTradeLog(logs) {
     }
 
     let html = '';
-    logs.forEach(log => {
+    logs.forEach((log) => {
         const logClass = log.action === 'BUY' ? 'log-buy' : 'log-sell';
         html += `<div class="log-entry ${logClass}">
-            <span><strong>${log.stock}</strong> ${log.action} ${log.shares} @ ${formatMoney(log.price)}</span>
-            <span style="color: #666">${log.time}</span>
+            <span><strong>${escapeHtml(log.stock)}</strong> ${escapeHtml(log.action)} ${escapeHtml(log.shares)} @ ${formatMoney(log.price)}</span>
+            <span class="log-time">${escapeHtml(log.time)}</span>
         </div>`;
     });
 
@@ -318,7 +339,7 @@ async function startBot() {
         const response = await fetch('/api/bot/start', { method: 'POST' });
         const data = await response.json();
         if (data.success) {
-            fetchStatus();  // Refresh dashboard
+            fetchStatus(); // Refresh dashboard
         } else {
             alert(data.message || 'Failed to start bot');
         }
@@ -338,7 +359,7 @@ async function killSwitch() {
         const data = await response.json();
         if (!data.success) alert(data.message || 'Failed to halt trading');
         setTimeout(fetchStatus, 1000);
-    } catch (e) {
+    } catch {
         alert('Error halting trading');
     }
 }
@@ -350,13 +371,16 @@ async function resumeTrading() {
         const data = await response.json();
         if (!data.success) alert(data.message || 'Failed to resume');
         fetchStatus();
-    } catch (e) {
+    } catch {
         alert('Error resuming');
     }
 }
 
 function escapeHtml(text) {
-    return String(text).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+    return String(text).replace(
+        /[&<>"']/g,
+        (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]
+    );
 }
 
 async function stopBot() {
@@ -364,7 +388,7 @@ async function stopBot() {
         const response = await fetch('/api/bot/stop', { method: 'POST' });
         const data = await response.json();
         if (data.success) {
-            setTimeout(fetchStatus, 1000);  // Refresh after 1 second
+            setTimeout(fetchStatus, 1000); // Refresh after 1 second
         } else {
             alert(data.message || 'Failed to stop bot');
         }
@@ -407,21 +431,17 @@ async function refreshData() {
 /**
  * Show MFA required error banner
  */
-function showMfaError(message) {
+function showMfaError(_message) {
     let banner = document.getElementById('mfaBanner');
     if (!banner) {
         banner = document.createElement('div');
         banner.id = 'mfaBanner';
-        banner.style.cssText = 'background: linear-gradient(90deg, #ff6b35, #f7c59f); color: #000; padding: 20px; border-radius: 12px; margin-bottom: 20px; text-align: center;';
+        banner.className = 'connect-banner';
         banner.innerHTML = `
-            <h3 style="margin: 0 0 10px 0;">🔐 Robinhood Connection Required</h3>
-            <p style="margin: 0 0 15px 0;">You need to authenticate with Robinhood to view your portfolio.</p>
-            <a href="/auth-robinhood" style="display: inline-block; background: #000; color: #fff; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: 600;">
-                📱 Connect Robinhood
-            </a>
-            <p style="margin: 15px 0 0 0; font-size: 0.85em; opacity: 0.8;">
-                You'll approve the login on your phone - no codes needed!
-            </p>
+            <h2>🔐 Robinhood Connection Required</h2>
+            <p>You need to authenticate with Robinhood to view your portfolio.</p>
+            <a href="/auth-robinhood" class="connect-banner__button">📱 Connect Robinhood</a>
+            <p class="connect-banner__note">You'll approve the login on your phone - no codes needed!</p>
         `;
         document.querySelector('.container').insertBefore(banner, document.querySelector('.grid'));
     }
@@ -438,13 +458,6 @@ function hideMfaError() {
 /**
  * Logout and redirect to login page
  */
-async function logout() {
-    if (confirm('Are you sure you want to logout?')) {
-        await fetch('/api/logout', { method: 'POST' });
-        window.location.href = '/login';
-    }
-}
-
 // Initial load: show local status (market, badges, paper portfolio) right away,
 // then refresh account data from Robinhood
 fetchStatus();
@@ -457,10 +470,11 @@ setInterval(() => {
 
 // Register Service Worker for PWA
 if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/sw.js')
-        .then(reg => console.log('Service Worker registered'))
-        .catch(err => console.log('Service Worker registration failed:', err));
+    navigator.serviceWorker
+        .register('/sw.js')
+        .then(() => console.info('Service Worker registered'))
+        .catch((err) => console.warn('Service Worker registration failed:', err));
 }
 
 // Closing or leaving this page doesn't stop the server: the bot keeps trading in the
-// background. Stop it with Ctrl+C or by closing its console window.    
+// background. Stop it with Ctrl+C or by closing its console window.

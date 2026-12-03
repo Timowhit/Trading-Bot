@@ -29,7 +29,7 @@ services:
         value: /var/data/bot_settings.json
       # Start the trading loop automatically after every restart/deploy
       - key: AUTO_START_BOT
-        value: "true"
+        value: 'true'
       # Stable session key so you stay logged in across deploys
       - key: FLASK_SECRET_KEY
         generateValue: true

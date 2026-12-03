@@ -1,11 +1,11 @@
 {% extends 'base.html' %}
 {% block title %}Dashboard Locked{% endblock %}
 {% block head %}
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/cloud_locked.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/cloud_locked.css') }}">
 {% endblock %}
 {% block body %}
 <div class="box">
-<h1>🔒 Dashboard locked</h1>
+<h1><span class="h1-icon">🔒</span> Dashboard locked</h1>
 <p>This bot is running in the cloud with no dashboard password, so it is locked to keep
 strangers out of your brokerage account.</p>
 <ol>

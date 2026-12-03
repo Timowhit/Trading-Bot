@@ -24,7 +24,7 @@ def test_trades_roundtrip_and_filters(store):
     store.record_trade(t(11), 'QQQ', 'SELL', 10, 505.0, 'Price above SMA band', pnl=45.0, avg_cost=500.5)
     store.record_trade(t(12), 'SPY', 'BUY', 5, 600.0)
     rows = store.trades()
-    assert [r['symbol'] for r in rows] == ['SPY', 'QQQ', 'QQQ']   # newest first
+    assert [r['symbol'] for r in rows] == ['SPY', 'QQQ', 'QQQ']  # newest first
     assert len(store.trades(symbol='qqq')) == 2
     assert store.trades(side='SELL')[0]['pnl'] == 45.0
 
@@ -41,7 +41,7 @@ def test_recent_prices_ignore_stale_history(store):
         store.record_price(t(10) + dt.timedelta(seconds=30 * i), 'QQQ', 500 + i)
     now = t(10, 20)
     assert store.recent_prices('QQQ', 5, 20, now) == [525, 526, 527, 528, 529]
-    assert store.recent_prices('QQQ', 5, 20, t(15)) == []   # newest price too old
+    assert store.recent_prices('QQQ', 5, 20, t(15)) == []  # newest price too old
     store.prune_prices(t(10, 10))
     assert len(store.recent_prices('QQQ', 100, 20, now)) == 10
 

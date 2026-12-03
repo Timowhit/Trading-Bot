@@ -1,16 +1,16 @@
 {% extends 'base.html' %}
 {% block title %}Setup - Trading Bot{% endblock %}
 {% block head %}
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/setup.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/setup.css') }}">
 {% endblock %}
 {% block body %}
 <div class="setup-container">
     <div class="card">
-        <h1>🤖 Trading Bot Setup</h1>
+        <h1><span class="h1-icon">🤖</span> Trading Bot Setup</h1>
         <p class="subtitle">Enter your Robinhood credentials to get started</p>
 
         <div class="warning-box">
-            <h3>🔒 Security Notice</h3>
+            <h2>🔒 Security Notice</h2>
             <p>Your credentials will be stored locally in a .env file on your computer. 
                They are never sent to any external servers. This bot runs entirely on your machine.</p>
         </div>
@@ -18,7 +18,7 @@
         <div id="errorMsg" class="error-msg"></div>
         <div id="successMsg" class="success-msg"></div>
 
-        <form id="setupForm" onsubmit="saveCredentials(event)">
+        <form id="setupForm" data-submit="saveCredentials">
             <div class="form-group">
                 <label for="username">Robinhood Email/Username</label>
                 <input type="text" id="username" name="username" 
@@ -30,7 +30,7 @@
                 <input type="password" id="password" name="password" 
                        placeholder="••••••••••••" required autocomplete="current-password">
                 <label class="show-password">
-                    <input type="checkbox" onclick="togglePassword()"> Show password
+                    <input type="checkbox" data-click="togglePassword"> Show password
                 </label>
             </div>
 
@@ -45,4 +45,4 @@
     </div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='js/setup.js') }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ asset('js/setup.js') }}"></script>{% endblock %}

@@ -98,6 +98,17 @@ The bot analyzes:
 - **Volatility level** - Based on VIXY behavior
 - **Confidence score** - How certain the detection is
 
+## 🧑‍💻 Development
+
+```bash
+pip install -r requirements-dev.txt   # pytest + ruff
+npm install                           # Prettier + ESLint (dev tools only; the app doesn't need Node)
+scripts/check.sh                      # Windows: scripts\check.bat
+```
+
+`check` runs ruff, ESLint, Prettier and the tests; CI runs the same steps on every pull request.
+Conventions (layers, no inline code, tokens, accessibility) are in [Claude.md §0](Claude.md#0-conventions).
+
 ## 📁 Project Structure
 
 ```text
@@ -131,10 +142,14 @@ Trading-Bot/
 │   ├── secret_store.py        #   tokens/password hash in .bot_secrets.json
 │   └── web_security.py        #   login rate limit, cross-site request check
 ├── templates/                 # Jinja pages; every page extends base.html
-├── static/                    # css/ and js/, one file per page (plus shared app.css)
+├── static/                    # css/theme.css (tokens, light/dark, shared components), js/actions.js
+│                              # (data-click wiring), js/site.js (header), + one css/js file per page
 ├── scripts/
 │   └── generate_token.py      # Optional: ROBINHOOD_TOKEN for hosts without a disk
 ├── tests/                     # pytest suite (python -m pytest)
+├── scripts/check.sh|.bat      # lint + format check + tests: must pass before a change is done
+├── pyproject.toml             # ruff (Python lint/format) and pytest settings
+├── package.json               # dev tools only: Prettier + ESLint for static/ (npm install)
 ├── .github/workflows/         # Runs the tests on every pull request
 ├── render.yaml                # Render deployment blueprint
 ├── run_dashboard.bat          # Windows launcher
@@ -300,6 +315,27 @@ With `trading_buffer = 0.02` (2%):
 - If SMA = $100 and price drops to $97 → **BUY** signal
 - If SMA = $100 and price rises to $103 → **SELL** signal
 - If SMA = $100 and price is $99-$101 → **HOLD** signal
+
+### Choosing a strategy
+
+**Settings → Strategy** picks the rule; every strategy works in both trading styles below and with
+every preset. Periods count prices: one per check intraday, one per day in swing mode.
+
+| Strategy | Buys when | Sells when | Kind |
+|---|---|---|---|
+| `sma` (default) | price is `trading_buffer` below its SMA | price is `trading_buffer` above it | mean reversion |
+| `rsi` | RSI(`rsi_period`) < `rsi_buy_below` (30) | RSI > `rsi_sell_above` (70) | mean reversion |
+| `bollinger` | price < SMA − `bb_std`·σ over `bb_period` | price > SMA + `bb_std`·σ | mean reversion |
+| `sma_cross` | `cross_fast` SMA is above `cross_slow` SMA | fast SMA drops below slow | trend following |
+| `macd` | MACD(`macd_fast`, `macd_slow`) is above its `macd_signal` line | MACD drops below it | trend following |
+
+Stop-loss, take-profit, position sizing and the PDT guard apply to all of them. Compare them in the
+backtester before switching:
+
+```bash
+python -m tradingbot.backtest --symbols QQQ SPY --swing --set strategy=rsi
+python -m tradingbot.backtest --symbols QQQ SPY --swing --set strategy=sma_cross --set cross_slow=50
+```
 
 ### Trading styles: intraday or daily swing
 

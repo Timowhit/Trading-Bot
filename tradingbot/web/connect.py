@@ -16,7 +16,7 @@ bp = Blueprint('connect', __name__)
 def setup_page():
     """
     Setup page for entering Robinhood credentials.
-    
+
     URL: http://127.0.0.1:5000/setup
     Shown when .env file is missing or incomplete.
     """
@@ -36,9 +36,13 @@ def credential_setup_blocked():
     if S.is_cloud:
         if not is_auth_enabled():
             return cloud_locked_response()
-        return jsonify({'success': False,
-                        'message': "In cloud mode, set ROBINHOOD_USERNAME and ROBINHOOD_PASSWORD "
-                                   "in your host's environment variables"}), 403
+        return jsonify(
+            {
+                'success': False,
+                'message': 'In cloud mode, set ROBINHOOD_USERNAME and ROBINHOOD_PASSWORD '
+                "in your host's environment variables",
+            }
+        ), 403
     if credentials_exist(S.env_file_path) and is_auth_enabled() and not is_authenticated():
         if request.path.startswith('/api/'):
             return jsonify({'success': False, 'message': 'Log in to change credentials'}), 401
@@ -50,7 +54,7 @@ def credential_setup_blocked():
 def save_credentials_api():
     """
     API endpoint to save Robinhood credentials.
-    
+
     URL: http://127.0.0.1:5000/api/setup/credentials (POST only)
     Receives username and password from the setup form and saves to .env file.
     """
@@ -67,17 +71,17 @@ def save_credentials_api():
         # (e.g. DASHBOARD_PASSWORD=...) to the .env file
         if any(ord(ch) < 32 or ord(ch) == 127 for ch in username + password):
             return jsonify({'success': False, 'message': 'Credentials contain invalid characters'}), 400
-        
+
         if not username or not password:
             return jsonify({'success': False, 'message': 'Username and password are required'})
-        
+
         # Save credentials to .env file
         save_credentials(S.env_file_path, username, password)
-        
+
         return jsonify({'success': True, 'message': 'Credentials saved successfully'})
 
     except Exception as e:
-        print(f"❌ Failed to save credentials: {e}")
+        print(f'❌ Failed to save credentials: {e}')
         return jsonify({'success': False, 'message': 'Could not save credentials. See the server log.'}), 500
 
 
@@ -85,7 +89,7 @@ def save_credentials_api():
 def check_credentials_api():
     """
     API endpoint to check if credentials are configured.
-    
+
     URL: http://127.0.0.1:5000/api/check-credentials
     Returns JSON indicating whether .env file exists with valid credentials.
     """
@@ -104,18 +108,17 @@ def _start_robinhood_login():
     username = os.getenv('ROBINHOOD_USERNAME')
     password = os.getenv('ROBINHOOD_PASSWORD')
     if not username or not password:
-        return jsonify({
-            'success': False,
-            'error': 'ROBINHOOD_USERNAME and ROBINHOOD_PASSWORD environment variables are required'
-        }), 400
+        return jsonify(
+            {'success': False, 'error': 'ROBINHOOD_USERNAME and ROBINHOOD_PASSWORD environment variables are required'}
+        ), 400
     if S.rh_session.is_logged_in():
         return jsonify({'success': True, 'message': 'Already logged in to Robinhood'})
 
-    print("=" * 60)
-    print("🔐 ROBINHOOD LOGIN STARTED")
-    print("   Approve the notification in the Robinhood app,")
-    print("   or enter the code Robinhood sends on the Connect page.")
-    print("=" * 60)
+    print('=' * 60)
+    print('🔐 ROBINHOOD LOGIN STARTED')
+    print('   Approve the notification in the Robinhood app,')
+    print('   or enter the code Robinhood sends on the Connect page.')
+    print('=' * 60)
     # Optional authenticator-app (TOTP) code; SMS/email codes are entered on the page instead
     S.rh_login.start(username, password, mfa_code=os.getenv('ROBINHOOD_MFA_CODE', '').strip() or None)
     return jsonify({'success': False, 'pending': True, 'login': S.rh_login.status()})
@@ -152,14 +155,15 @@ def api_auth_robinhood_sms_verify():
         return jsonify({'success': False, 'error': 'Please enter the numeric code Robinhood sent you'}), 400
 
     if not S.rh_login.submit_code(code):
-        return jsonify({'success': False,
-                        'error': 'Robinhood is not waiting for a code right now. Click Connect to start again.'}), 409
-    print("🔐 Verification code submitted")
+        return jsonify(
+            {'success': False, 'error': 'Robinhood is not waiting for a code right now. Click Connect to start again.'}
+        ), 409
+    print('🔐 Verification code submitted')
     return jsonify({'success': True, 'pending': True, 'login': S.rh_login.status()})
 
 
 @bp.route('/api/auth-status')
-@require_auth  
+@require_auth
 def api_auth_status():
     """Check if we're authenticated with Robinhood."""
     login = S.rh_login.status()
@@ -168,15 +172,17 @@ def api_auth_status():
         logged_in = False
     else:
         logged_in = S.rh_session.is_logged_in()
-    
+
     # Also check if token exists
     has_token = os.getenv('ROBINHOOD_TOKEN') is not None
     has_saved_token = S.rh_session.has_saved_token()
-    
-    return jsonify({
-        'logged_in': logged_in,
-        'has_env_token': has_token,
-        'has_saved_token': has_saved_token,
-        # Progress of a login started from the Connect page (pending / needs_code / success / failed)
-        'login': login,
-    })
+
+    return jsonify(
+        {
+            'logged_in': logged_in,
+            'has_env_token': has_token,
+            'has_saved_token': has_saved_token,
+            # Progress of a login started from the Connect page (pending / needs_code / success / failed)
+            'login': login,
+        }
+    )

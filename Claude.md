@@ -5,6 +5,7 @@ Anything that needs *your* input lives in [Action.md](Action.md).
 
 | Section | What's in it |
 |---|---|
+| [0. Conventions](#0-conventions) | How code in this repo is written and checked (read before changing anything) |
 | [1. Status](#1-status) | Where the project stands right now |
 | [2. Activity log](#2-activity-log) | What Claude did, newest first |
 | [3. Plan](#3-plan) | Target structure + phased migration |
@@ -16,6 +17,55 @@ backlog → plan → done, and keep Status short enough to read in 30 seconds.
 
 **Priority key:** 🔴 P0 must fix before real money · 🟠 P1 high value · 🟡 P2 nice to have · ⚪ P3 someday · ✅ done · ◐ partly done
 **Effort key:** S < 1 hr · M a few hours · L a day+ · XL multi-day
+
+---
+
+## 0. Conventions
+
+Modelled on the Wedding repo's `CLAUDE.md`, adapted to Python/Flask.
+
+### Commands
+- `python Trading_Bot_Dashboard.py`: run locally (`run_dashboard.bat` on Windows).
+- `scripts/check.sh` (`scripts\check.bat`): ruff lint + ruff format check + ESLint + Prettier check + pytest.
+  **Must pass before a change is done**; CI runs the same steps. Setup once:
+  `pip install -r requirements-dev.txt` and `npm install` (Node is for the dev tools only).
+- `ruff format .` and `npx prettier --write .` fix formatting; `ruff check --fix .` and `npx eslint --fix .` fix lint.
+- `python -m tradingbot.backtest ...`: replay a strategy before trusting it with money.
+
+### Code style
+- Python: ruff (`pyproject.toml`): 4 spaces, single quotes, 120 columns, sorted imports. Must run on Python 3.9.
+- CSS/JS: Prettier (`.prettierrc.json`) with the same settings; ESLint (`eslint.config.js`) bans `var`,
+  loose `==` (except `== null`) and `console.log` (use `console.info/warn/error`).
+- Comments explain *why*, not what. History belongs in git, not in comments.
+- Named constants instead of magic numbers.
+
+### Layers
+- `Trading_Bot_Dashboard.py` only builds the services and starts the server. No routes or trading logic.
+- `tradingbot/` never imports Flask (except `tradingbot/web/`). Trading logic, the broker, settings,
+  storage and strategies are testable on their own.
+- Routes live in the blueprints in `tradingbot/web/` and reach shared objects through `S` (`S.runner`,
+  `S.store`, ...). Protected routes use `@require_auth`.
+- Every robin_stocks call goes through `tradingbot/broker.py`; nothing else imports `rh` for data.
+- Strategies are built only by `make_strategy()`, which the bot, swing mode and the backtester share.
+  A new strategy needs a parity test (live = backtest) in `tests/test_swing.py`.
+- Settings: defaults in `default_settings()`, every user-editable value validated in
+  `validate_risk_settings()` (or `validate_strategy_settings()`). Secrets never go in `bot_settings.json`.
+- Live order placement stays disabled (`broker.buy_limit/sell_limit`) until the owner explicitly turns it on.
+
+### Views
+- Every page extends `templates/base.html`. App pages set `{% block nav %}<key>{% endblock %}` to get the
+  site header (`_site_header.html`) and footer; add a new page to the `links` list there.
+- Link files with `asset('css/x.css')`, never a bare `/static/...` URL: it adds a content hash so browsers and
+  the service worker don't mix old and new files.
+- **No inline code**: no `<script>` blocks, `on*=` handlers or `style=""`, in templates or in HTML that
+  scripts build. The Content-Security-Policy blocks them and `tests/test_pages.py` checks every page.
+  Use `data-click="fn"` / `data-submit` / `data-change` (+ `data-arg`), wired by `static/js/actions.js`,
+  and list those functions in the page script's `/* exported ... */` header.
+- Styles go in `static/css/theme.css` (shared, tokens for both themes) or the page's own CSS file, using
+  tokens (`var(--text)`, `var(--surface)`, ...), never raw colors, so light and dark mode both work.
+- Escape anything inserted with `innerHTML` (`escapeHtml`). Prefer `textContent`.
+- Accessibility: every control has a `<label for>` or `aria-label`; icon-only buttons get an `aria-label`;
+  keep text at 4.5:1 contrast in **both** themes (check with axe-core when changing colors).
 
 ---
 
@@ -37,6 +87,36 @@ _Last updated: 2026-11-30 (restructure: templates, bot runner, broker seam)_
 ---
 
 ## 2. Activity log
+
+### 2026-12-03: adopt the Wedding repo's standards
+- Tooling: `.editorconfig`, ruff (Python), Prettier + ESLint (CSS/JS), `scripts/check.sh|.bat`, CI runs them.
+- Strict CSP; 36 inline handlers and 18 inline styles removed (`static/js/actions.js` + CSS classes);
+  custom preset names are now escaped.
+- Shared site header/nav, skip link, footer, page headers; light + dark themes with a header toggle;
+  hashed asset URLs.
+- axe-core across 9 pages × 2 themes: 62 violations → 0 (labels, contrast, zoom, heading order).
+
+### 2026-12-02: more strategies (T9)
+- `tradingbot/strategy.py`: `PriceStrategy` base (history, WAIT until `lookback`, bounded memory) and
+  `RsiStrategy`, `BollingerStrategy`, `SmaCrossStrategy`, `MacdStrategy` beside the unchanged SMA one.
+  `make_strategy(settings, stocks)` is used by the live loop, swing mode and the backtester.
+- Each strategy explains itself on the dashboard ("Indicator" column, "Buys when RSI < 30 (now 41.2)").
+- RSI matches StockCharts' published Wilder RSI(14) example to 0.01. Swing parity (live = backtest,
+  day by day) now runs for all five strategies.
+- Found while testing: a Bollinger band can be impossible to cross, since the current price is in the
+  window and can be at most (n−1)/√n σ from the mean (1.79 for 5 bars). Settings now reject such combos.
+
+### 2026-12-02: one shared theme (U1)
+- `static/css/theme.css`, loaded first on every page by `base.html`: color/radius/font tokens and the
+  shared reset, body, title, card, button, form and message styles. A script replaced raw colors in the
+  page CSS with tokens and removed 173 declarations the theme now provides.
+- Intentional look changes, reviewed in before/after screenshots at desktop and phone width:
+  Settings title uses the brand gradient (was purple/pink); Journal and Performance use the same
+  background, cards and colors as the other pages; title emoji show in color (the gradient used to
+  flatten them, and turned 📈/📒 into solid squares); buttons use the page font; secondary buttons
+  all have the same border.
+- Caught and fixed in review: the password field's focus highlight disappeared (a page rule with equal
+  specificity loaded after the theme); the theme's focus rule now wins regardless of order.
 
 ### 2026-12-01: daily swing mode (T8, owner's A6 answer)
 - New `timeframe` setting: `intraday` (unchanged) or `swing`. Presets don't touch it, so every preset
@@ -342,7 +422,7 @@ Phases 0–2 are mechanical and low-risk. Phases 3–6 are where the project gai
 | T6 | ✅ | M | **Done 2026-11-29:** recent prices saved; SMA warms up from them after a restart if under 20 minutes old. **Persist price history** (or warm up from Robinhood historicals on start). | SMA history lives in memory, so every restart means ~6 minutes of `WAIT`. |
 | T7 | 🟠 | M | **Order lifecycle tracking**: pending → filled/partial/cancelled; cancel stale limits at close. | Needed for live trading; currently fire-and-forget. |
 | T8 | ✅ | M | **Done 2026-12-01:** `timeframe: swing` setting (any preset), one decision a day before the close, SMA over daily closes, `backtest --swing`. **Real swing mode.** Daily bars, multi-day holds, signals once per day near close. Pick: rename the project or add the mode. | The repo was called SwingTrader but trades on 6-minute windows. Swing timeframes also avoid PDT. |
-| T9 | 🟡 | M | **Strategy plug-ins**: RSI reversion, MACD trend, Bollinger bands, dual-SMA crossover, DCA. Same interface, selectable per preset. | Presets today only tune one strategy's knobs. |
+| T9 | ✅ | M | **Done 2026-12-02:** RSI, Bollinger, SMA crossover, MACD next to SMA; `strategy` setting; same factory for bot, swing and backtest. **Strategy plug-ins**: RSI reversion, MACD trend, Bollinger bands, dual-SMA crossover, DCA. Same interface, selectable per preset. | Presets today only tune one strategy's knobs. |
 | T10 | 🟡 | S | **Scale in/out** instead of all-in/all-out (currently buys only when holding 0 and sells the whole position). | Smoother risk. |
 | T11 | ✅ | S | **Done 2026-11-29:** **NYSE holiday + half-day calendar** (`pandas_market_calendars` or `exchange_calendars`). | Avoids running on Thanksgiving, closing early on half days. |
 | T12 | 🟡 | M | **Walk-forward / parameter sweep** in the backtester, with an overfitting warning. | Stops "best preset" being fitted to noise. |
@@ -369,7 +449,7 @@ Phases 0–2 are mechanical and low-risk. Phases 3–6 are where the project gai
 
 | # | Pri | Effort | Idea |
 |---|---|---|---|
-| U1 | ◐ | M | **Partly done 2026-11-30** (every page extends `base.html`; each page still has its own CSS file, not yet one shared theme.) **One shared layout** (`base.html`): nav bar, theme, footer. Pages currently each carry their own copy-pasted CSS. |
+| U1 | ✅ | M | **Done 2026-12-02:** `static/css/theme.css` (tokens + shared components) on every page; page CSS holds only page-specific rules. **One shared layout** (`base.html`): nav bar, theme, footer. Pages currently each carry their own copy-pasted CSS. |
 | U2 | ✅ | S | **Done 2026-11-29:** **Always-visible mode badge**: `PAPER` (blue) / `LIVE` (red) / `STOPPED` (grey) in the header. The single most important thing to know at a glance. |
 | U3 | ◐ | S | **Partly done 2026-11-29** (Confirmation on kill switch and resume; not yet on presets.) **Confirmations for risky actions**: start live, apply preset, kill switch. Show a diff of what changes. |
 | U4 | ✅ | S | **Done 2026-11-29:** **Explain the signal**: "BUY triggers if QQQ < $481.20 (−0.4% from SMA)". Today ratios like `0.9987` mean little to most users. |

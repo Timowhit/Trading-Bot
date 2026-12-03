@@ -1,3 +1,20 @@
+/* exported closeDeleteModal, confirmDelete, deletePreset, loadPreset, saveAsPreset, saveSettings, sendTestNotification, toggleDetails */
+// Functions above are called from data-click/data-submit/data-change in the page (static/js/actions.js).
+
+// Strategy parameter inputs: [element id, setting key, default]
+const STRATEGY_FIELDS = [
+    ['rsiPeriod', 'rsi_period', 14],
+    ['rsiBuyBelow', 'rsi_buy_below', 30],
+    ['rsiSellAbove', 'rsi_sell_above', 70],
+    ['bbPeriod', 'bb_period', 20],
+    ['bbStd', 'bb_std', 2],
+    ['crossFast', 'cross_fast', 10],
+    ['crossSlow', 'cross_slow', 30],
+    ['macdFast', 'macd_fast', 12],
+    ['macdSlow', 'macd_slow', 26],
+    ['macdSignal', 'macd_signal', 9]
+];
+
 // Built-in presets (same as server-side MARKET_PRESETS)
 const builtinPresets = {
     bullish: {
@@ -5,7 +22,7 @@ const builtinPresets = {
         stocks: ['QQQ', 'VGT', 'SMH', 'XLK', 'SOXX'],
         trading_buffer: 0.025,
         sma_window: 15,
-        max_cash_per_stock: 0.30,
+        max_cash_per_stock: 0.3,
         min_shares_to_buy: 1,
         check_interval: 45
     },
@@ -50,7 +67,7 @@ const builtinPresets = {
         stocks: ['VOO', 'QQQ', 'VTI', 'SCHG', 'VUG'],
         trading_buffer: 0.018,
         sma_window: 10,
-        max_cash_per_stock: 0.20,
+        max_cash_per_stock: 0.2,
         min_shares_to_buy: 1,
         check_interval: 25
     }
@@ -71,7 +88,9 @@ function showMessage(type, text) {
     const el = document.getElementById(type + 'Msg');
     el.textContent = text;
     el.style.display = 'block';
-    setTimeout(() => { el.style.display = 'none'; }, 5000);
+    setTimeout(() => {
+        el.style.display = 'none';
+    }, 5000);
 }
 
 // Load settings from server
@@ -109,12 +128,17 @@ function populateForm(settings) {
     document.getElementById('marketOpenMinute').value = settings.market_open_minute || 30;
     document.getElementById('marketCloseHour').value = settings.market_close_hour || 15;
     document.getElementById('marketCloseMinute').value = settings.market_close_minute || 59;
-    const pct = (v, d) => +(((v ?? d) * 100).toFixed(2));
+    const pct = (v, d) => +((v ?? d) * 100).toFixed(2);
     document.getElementById('stopLossPct').value = pct(settings.stop_loss_pct, 0.05);
     document.getElementById('takeProfitPct').value = pct(settings.take_profit_pct, 0);
     document.getElementById('maxDailyLossPct').value = pct(settings.max_daily_loss_pct, 0.05);
     document.getElementById('limitOffsetPct').value = pct(settings.limit_offset_pct, 0.001);
     document.getElementById('pdtGuard').checked = settings.pdt_guard !== false;
+    document.getElementById('strategySelect').value = settings.strategy || 'sma';
+    STRATEGY_FIELDS.forEach(([id, key, dflt]) => {
+        document.getElementById(id).value = settings[key] ?? dflt;
+    });
+    updateStrategyFields();
     const swing = settings.timeframe === 'swing';
     document.getElementById(swing ? 'timeframeSwing' : 'timeframeIntraday').checked = true;
     document.getElementById('swingSmaDays').value = settings.swing_sma_days || 20;
@@ -131,7 +155,10 @@ function populateForm(settings) {
 function getFormValues() {
     const stocksRaw = document.getElementById('stocks').value;
     return {
-        stocks: stocksRaw.split(',').map(s => s.trim().toUpperCase()).filter(s => s),
+        stocks: stocksRaw
+            .split(',')
+            .map((s) => s.trim().toUpperCase())
+            .filter((s) => s),
         trading_buffer: parseFloat(document.getElementById('tradingBuffer').value),
         sma_window: parseInt(document.getElementById('smaWindow').value),
         max_cash_per_stock: parseFloat(document.getElementById('maxCash').value),
@@ -146,6 +173,10 @@ function getFormValues() {
         max_daily_loss_pct: (parseFloat(document.getElementById('maxDailyLossPct').value) || 0) / 100,
         limit_offset_pct: (parseFloat(document.getElementById('limitOffsetPct').value) || 0) / 100,
         pdt_guard: document.getElementById('pdtGuard').checked,
+        strategy: document.getElementById('strategySelect').value,
+        ...Object.fromEntries(
+            STRATEGY_FIELDS.map(([id, key, dflt]) => [key, parseFloat(document.getElementById(id).value) || dflt])
+        ),
         timeframe: document.getElementById('timeframeSwing').checked ? 'swing' : 'intraday',
         swing_sma_days: parseInt(document.getElementById('swingSmaDays').value) || 20,
         swing_buffer: (parseFloat(document.getElementById('swingBufferPct').value) || 3) / 100,
@@ -210,7 +241,7 @@ function loadPreset(presetKey) {
 // Highlight active preset
 function highlightPreset(presetKey) {
     // Remove active class from all presets
-    document.querySelectorAll('.preset-chip').forEach(chip => {
+    document.querySelectorAll('.preset-chip').forEach((chip) => {
         chip.classList.remove('active');
     });
 
@@ -227,19 +258,22 @@ function renderCustomPresets() {
     const keys = Object.keys(customPresets);
 
     if (keys.length === 0) {
-        container.innerHTML = '<span style="color: #666; font-size: 0.9rem;">No custom presets yet</span>';
+        container.innerHTML = '<span class="empty-note">No custom presets yet</span>';
         return;
     }
 
-    container.innerHTML = keys.map(key => {
-        const preset = customPresets[key];
-        return `
-            <div class="preset-chip preset-custom" id="preset-${key}" onclick="loadPreset('${key}')">
-                📌 ${preset.name}
-                <button class="delete-btn" onclick="event.stopPropagation(); deletePreset('${key}')" title="Delete">×</button>
+    container.innerHTML = keys
+        .map((key) => {
+            const preset = customPresets[key];
+            return `
+            <div class="preset-chip preset-custom" id="preset-${key}" data-click="loadPreset" data-arg="${escapeHtml(key)}">
+                📌 ${escapeHtml(preset.name)}
+                <button type="button" class="delete-btn" data-click="deletePreset" data-arg="${escapeHtml(key)}"
+                        aria-label="Delete preset ${escapeHtml(preset.name)}">×</button>
             </div>
         `;
-    }).join('');
+        })
+        .join('');
 }
 
 // Save current settings as preset
@@ -352,10 +386,10 @@ async function loadNotificationStatus() {
         box.className = 'notify-status ' + (channels.length ? 'on' : 'off');
         box.textContent = channels.length
             ? 'Sending to: ' + channels.join(', ')
-            : 'No channel set up yet. Add a NOTIFY_* setting to your .env (or Render environment) '
-              + 'and restart. The easiest is NOTIFY_NTFY_TOPIC with the free ntfy phone app; see README.';
+            : 'No channel set up yet. Add a NOTIFY_* setting to your .env (or Render environment) ' +
+              'and restart. The easiest is NOTIFY_NTFY_TOPIC with the free ntfy phone app; see README.';
         document.getElementById('notifyTestBtn').disabled = !channels.length;
-    } catch (e) {
+    } catch {
         box.textContent = 'Could not check notification channels.';
     }
 }
@@ -364,10 +398,10 @@ async function sendTestNotification() {
     const out = document.getElementById('notifyTestResult');
     out.textContent = 'Sending…';
     try {
-        const r = await fetch('/api/notifications/test', {method: 'POST'});
+        const r = await fetch('/api/notifications/test', { method: 'POST' });
         const data = await r.json();
         out.textContent = (data.success ? '✓ ' : '✗ ') + data.message;
-    } catch (e) {
+    } catch {
         out.textContent = '✗ Could not send the test notification.';
     }
 }
@@ -379,5 +413,22 @@ function updateSwingFields() {
     const swing = document.getElementById('timeframeSwing').checked;
     document.getElementById('swingFields').style.display = swing ? 'block' : 'none';
 }
-document.querySelectorAll('input[name="timeframe"]').forEach(r => r.addEventListener('change', updateSwingFields));
+document.querySelectorAll('input[name="timeframe"]').forEach((r) => r.addEventListener('change', updateSwingFields));
 updateSwingFields();
+
+// ---------------- Helpers ----------------
+function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text == null ? '' : String(text);
+    return div.innerHTML.replace(/"/g, '&quot;');
+}
+
+// ---------------- Strategy ----------------
+function updateStrategyFields() {
+    const chosen = document.getElementById('strategySelect').value;
+    document.querySelectorAll('.strategy-fields').forEach((el) => {
+        el.style.display = el.dataset.strategy === chosen ? 'block' : 'none';
+    });
+}
+document.getElementById('strategySelect').addEventListener('change', updateStrategyFields);
+updateStrategyFields();

@@ -1,21 +1,27 @@
 {% extends 'base.html' %}
-{% block title %}Trade Journal{% endblock %}
+{% block title %}Trade Journal · Trading Bot{% endblock %}
+{% block nav %}journal{% endblock %}
 {% block head %}
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/app.css') }}">
 {% endblock %}
 {% block body %}
 <div class="container">
-    {% with title='📒 Trade Journal', active='journal' %}{% include '_header.html' %}{% endwith %}
+    <header class="page-header">
+        <div>
+            <h1>Trade Journal</h1>
+            <p class="subtitle">Every trade the bot made, with the reason and the realized profit or loss.</p>
+        </div>
+    </header>
 
     <div class="card">
         <div class="filters">
-            <input id="symbol" placeholder="Symbol (e.g. QQQ)" maxlength="10" autocomplete="off">
-            <select id="side">
+            <input id="symbol" aria-label="Filter by symbol" placeholder="Symbol (e.g. QQQ)" maxlength="10" autocomplete="off">
+            <select id="side" aria-label="Show buys, sells or both">
                 <option value="">Buys and sells</option>
                 <option value="BUY">Buys only</option>
                 <option value="SELL">Sells only</option>
             </select>
-            <button class="btn" onclick="load()">Filter</button>
+            <button class="btn" data-click="load">Filter</button>
             <a class="btn" id="csvLink" href="/api/journal.csv">⬇ Export CSV</a>
             <span class="muted" id="summary"></span>
         </div>
@@ -31,4 +37,4 @@
     </div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='js/journal.js') }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ asset('js/journal.js') }}"></script>{% endblock %}

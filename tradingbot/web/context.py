@@ -16,19 +16,19 @@ from werkzeug.local import LocalProxy
 @dataclass
 class Services:
     is_cloud: bool
-    secrets: Any            # tradingbot.secret_store.SecretStore
-    settings: Any           # tradingbot.settings.SettingsFile
-    store: Any              # tradingbot.storage.Store
-    paper: Any              # tradingbot.paper.PaperPortfolio
-    paper_lock: Any         # threading.Lock guarding `paper`
-    runner: Any             # tradingbot.bot.BotRunner
-    broker: Any             # tradingbot.broker.RobinhoodBroker
-    regime: Any             # tradingbot.presets.MarketRegimeDetector
-    rh_session: Any         # tradingbot.rh_session.RobinhoodSession
-    rh_login: Any           # tradingbot.rh_auth.RobinhoodLogin
-    login_limiter: Any      # tradingbot.web_security.LoginRateLimiter
-    env_file_path: str      # local .env holding Robinhood credentials
-    notifier: Any = None    # tradingbot.notify.Notifier
+    secrets: Any  # tradingbot.secret_store.SecretStore
+    settings: Any  # tradingbot.settings.SettingsFile
+    store: Any  # tradingbot.storage.Store
+    paper: Any  # tradingbot.paper.PaperPortfolio
+    paper_lock: Any  # threading.Lock guarding `paper`
+    runner: Any  # tradingbot.bot.BotRunner
+    broker: Any  # tradingbot.broker.RobinhoodBroker
+    regime: Any  # tradingbot.presets.MarketRegimeDetector
+    rh_session: Any  # tradingbot.rh_session.RobinhoodSession
+    rh_login: Any  # tradingbot.rh_auth.RobinhoodLogin
+    login_limiter: Any  # tradingbot.web_security.LoginRateLimiter
+    env_file_path: str  # local .env holding Robinhood credentials
+    notifier: Any = None  # tradingbot.notify.Notifier
     trading_mode: str = 'PAPER'
 
 

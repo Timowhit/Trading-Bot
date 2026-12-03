@@ -1,4 +1,5 @@
 """BotRunner, RobinhoodBroker and SettingsFile on their own, without Flask."""
+
 import threading
 
 import pytest
@@ -15,8 +16,15 @@ def runner(tmp_path):
     store = Store.next_to(str(tmp_path / 'bot_settings.json'))
     settings = SettingsFile(str(tmp_path / 'bot_settings.json'))
     logs = []
-    r = BotRunner(broker=None, settings=settings, store=store, paper=PaperPortfolio(store),
-                  paper_lock=threading.Lock(), login_check=lambda: None, log=logs.append)
+    r = BotRunner(
+        broker=None,
+        settings=settings,
+        store=store,
+        paper=PaperPortfolio(store),
+        paper_lock=threading.Lock(),
+        login_check=lambda: None,
+        log=logs.append,
+    )
     r.logs = logs
     return r
 
@@ -80,18 +88,23 @@ def test_trade_log_keeps_50_newest(runner):
 class FakeRH:
     class account:
         build_user_profile = staticmethod(lambda: {'cash': '12.5', 'equity': '100'})
-        build_holdings = staticmethod(lambda: {'AAA': {'quantity': '3', 'average_buy_price': '10',
-                                                       'equity': '33', 'percent_change': '10'}})
+        build_holdings = staticmethod(
+            lambda: {'AAA': {'quantity': '3', 'average_buy_price': '10', 'equity': '33', 'percent_change': '10'}}
+        )
 
     class stocks:
-        get_latest_price = staticmethod(lambda symbols: ['1.5', None, 'bad'][:len(symbols)])
+        get_latest_price = staticmethod(lambda symbols: ['1.5', None, 'bad'][: len(symbols)])
 
     class options:
-        get_open_option_positions = staticmethod(lambda: [
-            {'quantity': '2', 'chain_symbol': 'AAA', 'option_id': 'o1', 'average_price': '150'},
-            {'quantity': '0', 'chain_symbol': 'ZZZ'}])
-        get_option_instrument_data_by_id = staticmethod(lambda i: {'type': 'call', 'strike_price': '20',
-                                                                   'expiration_date': '2027-01-15'})
+        get_open_option_positions = staticmethod(
+            lambda: [
+                {'quantity': '2', 'chain_symbol': 'AAA', 'option_id': 'o1', 'average_price': '150'},
+                {'quantity': '0', 'chain_symbol': 'ZZZ'},
+            ]
+        )
+        get_option_instrument_data_by_id = staticmethod(
+            lambda i: {'type': 'call', 'strike_price': '20', 'expiration_date': '2027-01-15'}
+        )
         get_option_market_data_by_id = staticmethod(lambda i: [{'adjusted_mark_price': '3.0'}])
 
 

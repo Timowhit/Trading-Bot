@@ -4,14 +4,19 @@ from tradingbot.engine import decide
 from tradingbot.market_clock import MarketClock
 from tradingbot.risk import DailyLossGuard, PDTGuard, exit_reason, limit_price
 
-SETTINGS = {'max_cash_per_stock': 0.25, 'min_shares_to_buy': 1, 'limit_offset_pct': 0.001,
-            'stop_loss_pct': 0.05, 'take_profit_pct': 0.10}
+SETTINGS = {
+    'max_cash_per_stock': 0.25,
+    'min_shares_to_buy': 1,
+    'limit_offset_pct': 0.001,
+    'stop_loss_pct': 0.05,
+    'take_profit_pct': 0.10,
+}
 
 
 def test_limit_price_is_percentage_with_one_cent_floor():
     assert limit_price(500.0, 'BUY', 0.001) == 500.5
     assert limit_price(500.0, 'SELL', 0.001) == 499.5
-    assert limit_price(5.0, 'BUY', 0.001) == 5.01      # 0.5 cents -> 1 cent floor
+    assert limit_price(5.0, 'BUY', 0.001) == 5.01  # 0.5 cents -> 1 cent floor
     assert limit_price(0.5, 'SELL', 0.001) == 0.49
 
 
@@ -19,7 +24,7 @@ def test_exit_reason():
     assert exit_reason(94, 100, 0.05, 0.10) == 'STOP_LOSS'
     assert exit_reason(111, 100, 0.05, 0.10) == 'TAKE_PROFIT'
     assert exit_reason(101, 100, 0.05, 0.10) is None
-    assert exit_reason(50, 100, 0, 0) is None           # rules off
+    assert exit_reason(50, 100, 0, 0) is None  # rules off
 
 
 def test_decide_buy_sizes_from_cash():

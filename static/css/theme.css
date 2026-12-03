@@ -1,0 +1,422 @@
+/* ==========================================================================
+   Shared theme: loaded on every page (templates/base.html), before the
+   page's own stylesheet. Change a color or radius here and every page follows.
+   Page stylesheets in this folder hold only what is specific to that page.
+   ========================================================================== */
+
+:root {
+    /* Surfaces */
+    --bg-1: #1a1a2e;
+    --bg-2: #16213e;
+    --bg-deep: #0f0f1a;
+    --surface: rgba(255, 255, 255, 0.05);
+    --surface-hover: rgba(255, 255, 255, 0.08);
+    --border: rgba(255, 255, 255, 0.1);
+    --border-strong: rgba(255, 255, 255, 0.2);
+    --surface-raised: rgba(255, 255, 255, 0.1);
+    --field: rgba(0, 0, 0, 0.3);
+    --inset: rgba(0, 0, 0, 0.2);
+    --on-accent: #000; /* text on brand-gradient and green buttons */
+
+    /* Text */
+    --text: #e0e0e0;
+    --text-strong: #fff;
+    --muted: #888;
+    --faint: #666;
+
+    /* Brand and status colors */
+    --accent: #00d4ff;
+    --accent-2: #00ff88;
+    --brand-gradient: linear-gradient(90deg, var(--accent), var(--accent-2));
+    --green: #00c853;
+    --red: #ff5252;
+    --orange: #ff9800;
+    --blue: #2196f3;
+    --purple: #9c27b0;
+    --cyan: #00bcd4;
+    --warning: #ff9100; /* backgrounds with dark text */
+    --warning-text: #ffb74d;
+    --solid-red: #d32f2f; /* backgrounds with white text (4.5:1) */
+    --solid-blue: #1976d2;
+
+    /* Shape and type */
+    --radius: 16px;
+    --radius-sm: 8px;
+    --shadow: none;
+    --focus: #8ab4f8;
+    --target: 44px; /* minimum touch target on coarse pointers */
+    --content-width: 1400px;
+    --badge-paper-bg: #1e3a5f;
+    --badge-paper-text: #7cc4ff;
+    --badge-paper-border: #2f6aa3;
+    --badge-live-bg: #5f1e1e;
+    --badge-live-text: #ffb3b3;
+    --badge-live-border: #a32f2f;
+    --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+}
+
+/* Light theme: follows the operating system unless the header toggle chose one (static/js/site.js) */
+@media (prefers-color-scheme: light) {
+    :root:not([data-theme='dark']) {
+        --bg-1: #f3f6fb;
+        --bg-2: #e6ecf5;
+        --bg-deep: #dde4ef;
+        --surface: #ffffff;
+        --surface-hover: #f4f7fb;
+        --border: rgba(15, 23, 42, 0.12);
+        --border-strong: rgba(15, 23, 42, 0.24);
+        --surface-raised: rgba(15, 23, 42, 0.06);
+        --field: #ffffff;
+        --inset: rgba(15, 23, 42, 0.04);
+        --on-accent: #fff;
+        --text: #243042;
+        --text-strong: #0f172a;
+        --muted: #5a6577;
+        --faint: #5e6878;
+        --accent: #00658f;
+        --accent-2: #00804f;
+        --green: #0a6b2e;
+        --red: #b71c1c;
+        --orange: #a85300;
+        --blue: #1559b8;
+        --purple: #7b1fa2;
+        --cyan: #00707d;
+        --warning: #f08c00;
+        --warning-text: #8a4b00;
+        --solid-red: #c62828;
+        --solid-blue: #1565c0;
+        --focus: #1a5fb4;
+        --shadow: 0 1px 3px rgba(15, 23, 42, 0.08), 0 4px 14px rgba(15, 23, 42, 0.06);
+        --badge-paper-bg: #e3f0ff;
+        --badge-paper-text: #0b4a8b;
+        --badge-paper-border: #8fb8e8;
+        --badge-live-bg: #fde8e8;
+        --badge-live-text: #8e1b1b;
+        --badge-live-border: #e59b9b;
+    }
+}
+:root[data-theme='light'] {
+    --bg-1: #f3f6fb;
+    --bg-2: #e6ecf5;
+    --bg-deep: #dde4ef;
+    --surface: #ffffff;
+    --surface-hover: #f4f7fb;
+    --border: rgba(15, 23, 42, 0.12);
+    --border-strong: rgba(15, 23, 42, 0.24);
+    --surface-raised: rgba(15, 23, 42, 0.06);
+    --field: #ffffff;
+    --inset: rgba(15, 23, 42, 0.04);
+    --on-accent: #fff;
+    --text: #243042;
+    --text-strong: #0f172a;
+    --muted: #5a6577;
+    --faint: #5e6878;
+    --accent: #00658f;
+    --accent-2: #00804f;
+    --green: #0a6b2e;
+    --red: #b71c1c;
+    --orange: #a85300;
+    --blue: #1559b8;
+    --purple: #7b1fa2;
+    --cyan: #00707d;
+    --warning: #f08c00;
+    --warning-text: #8a4b00;
+    --solid-red: #c62828;
+    --solid-blue: #1565c0;
+    --focus: #1a5fb4;
+    --shadow: 0 1px 3px rgba(15, 23, 42, 0.08), 0 4px 14px rgba(15, 23, 42, 0.06);
+    --badge-paper-bg: #e3f0ff;
+    --badge-paper-text: #0b4a8b;
+    --badge-paper-border: #8fb8e8;
+    --badge-live-bg: #fde8e8;
+    --badge-live-text: #8e1b1b;
+    --badge-live-border: #e59b9b;
+}
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+body {
+    font-family: var(--font);
+    background: linear-gradient(135deg, var(--bg-1) 0%, var(--bg-2) 100%);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 20px;
+}
+
+h1 {
+    background: var(--brand-gradient);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+/* Emoji in a title keep their own colors (the gradient would flatten them) */
+.h1-icon {
+    -webkit-text-fill-color: initial;
+}
+
+.card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    backdrop-filter: blur(10px);
+}
+
+.subtitle {
+    color: var(--muted);
+}
+.positive {
+    color: var(--green);
+}
+.negative {
+    color: var(--red);
+}
+
+/* Buttons */
+.btn {
+    border: none;
+    border-radius: var(--radius-sm);
+    font-family: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.3s ease;
+}
+.btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    transform: none;
+}
+.btn-primary {
+    background: var(--brand-gradient);
+    color: var(--on-accent);
+}
+.btn-secondary {
+    background: var(--surface-raised);
+    color: var(--text-strong);
+    border: 1px solid var(--border-strong);
+}
+.btn-danger {
+    background: var(--solid-red);
+    color: var(--text-strong);
+}
+
+/* Forms */
+.form-group {
+    margin-bottom: 20px;
+}
+/* `body` raises specificity so a page's own input border can't hide the focus color */
+body :is(input, select, textarea):focus {
+    outline: none;
+    border-color: var(--accent);
+}
+
+/* Messages */
+.error-msg,
+.success-msg {
+    padding: 12px;
+    border-radius: var(--radius-sm);
+    margin-bottom: 20px;
+    display: none;
+}
+.error-msg {
+    background: rgba(255, 82, 82, 0.1);
+    border: 1px solid rgba(255, 82, 82, 0.3);
+    color: var(--red);
+}
+.success-msg {
+    background: rgba(0, 200, 83, 0.1);
+    border: 1px solid rgba(0, 200, 83, 0.3);
+    color: var(--green);
+}
+
+/* ---------- Site header (templates/_site_header.html) ---------- */
+body.app-page {
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+}
+body.app-page main {
+    flex: 1;
+    padding: 20px;
+}
+
+.skip-link {
+    position: absolute;
+    left: -9999px;
+    top: 8px;
+    z-index: 100;
+    padding: 8px 14px;
+    background: var(--accent);
+    color: #000;
+    border-radius: var(--radius-sm);
+    font-weight: 600;
+}
+.skip-link:focus {
+    left: 8px;
+}
+
+.site-header {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    background: var(--bg-1);
+    border-bottom: 1px solid var(--border);
+    box-shadow: var(--shadow);
+}
+.site-header__bar {
+    max-width: var(--content-width);
+    margin: 0 auto;
+    padding: 10px 20px;
+    display: flex;
+    align-items: center;
+    gap: 12px 20px;
+    flex-wrap: wrap;
+}
+.brand {
+    font-weight: 700;
+    font-size: 1.1rem;
+    color: var(--text-strong);
+    text-decoration: none;
+    white-space: nowrap;
+}
+.site-nav {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+    flex: 1;
+}
+.site-nav a {
+    padding: 8px 12px;
+    border-radius: var(--radius-sm);
+    color: var(--muted);
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 0.92rem;
+}
+.site-nav a:hover {
+    color: var(--text-strong);
+    background: var(--surface-raised);
+}
+.site-nav a.is-current {
+    color: var(--accent);
+    background: var(--surface-raised);
+    box-shadow: inset 0 -2px 0 var(--accent);
+}
+.site-header__tools {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.icon-btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    color: var(--text);
+    font-size: 1rem;
+    line-height: 1;
+    padding: 7px 9px;
+    cursor: pointer;
+}
+.icon-btn:hover {
+    background: var(--surface-raised);
+}
+
+.mode-badge {
+    padding: 6px 12px;
+    border-radius: 20px;
+    font-weight: 700;
+    font-size: 0.75rem;
+    letter-spacing: 0.05em;
+    background: var(--badge-paper-bg);
+    color: var(--badge-paper-text);
+    border: 1px solid var(--badge-paper-border);
+}
+.mode-live {
+    background: var(--badge-live-bg);
+    color: var(--badge-live-text);
+    border-color: var(--badge-live-border);
+}
+
+/* Page title row: heading (and subtitle) on the left, page actions on the right */
+.page-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px 20px;
+    margin-bottom: 20px;
+}
+.page-header--center {
+    flex-direction: column;
+    text-align: center;
+}
+.page-header h1 {
+    font-size: 1.9rem;
+    line-height: 1.2;
+}
+.page-header .subtitle {
+    margin-top: 4px;
+}
+
+.site-footer {
+    text-align: center;
+    color: var(--faint);
+    font-size: 0.8rem;
+    padding: 18px 20px 24px;
+    border-top: 1px solid var(--border);
+}
+
+/* ---------- Accessibility ---------- */
+:focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+}
+body :is(input, select, textarea):focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 1px;
+}
+
+@media (pointer: coarse) {
+    .btn,
+    .icon-btn,
+    .site-nav a,
+    button {
+        min-height: var(--target);
+    }
+    .icon-btn {
+        min-width: var(--target);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+}
+
+@media (max-width: 700px) {
+    .site-header {
+        position: static;
+    }
+    .site-nav {
+        order: 3;
+        flex-basis: 100%;
+        overflow-x: auto;
+        flex-wrap: nowrap;
+    }
+    .page-header h1 {
+        font-size: 1.5rem;
+    }
+}

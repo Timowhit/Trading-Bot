@@ -1,18 +1,19 @@
 {% extends 'base.html' %}
-{% block title %}Select Strategy - Trading Bot{% endblock %}
+{% block title %}Strategy · Trading Bot{% endblock %}
+{% block nav %}strategy{% endblock %}
 {% block head %}
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/select_strategy.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/select_strategy.css') }}">
 {% endblock %}
 {% block body %}
 <div class="container">
-    <header>
-        <h1>🤖 Trading Bot Strategy Selection</h1>
+    <header class="page-header page-header--center">
+        <h1>Choose a strategy</h1>
         <p class="subtitle">Choose your trading strategy based on current market conditions</p>
     </header>
 
     <!-- Quick action buttons -->
     <div class="quick-actions">
-        <button class="btn-quick btn-saved" onclick="useSavedStrategy()" id="savedBtn" style="display: none;">
+        <button class="btn-quick btn-saved" data-click="useSavedStrategy" id="savedBtn" hidden>
             💾 Use My Saved Strategy
         </button>
         <a href="/?skip_strategy=1" class="btn-quick btn-skip">
@@ -26,7 +27,7 @@
         <div class="countdown-timer" id="countdownTimer">30</div>
         <div class="countdown-action">
             <span id="loadingStatus"><span class="spinner-small"></span>Analyzing market...</span>
-            <span id="recommendedName" style="display: none;">Recommended: <strong></strong></span>
+            <span id="recommendedName" hidden>Recommended: <strong></strong></span>
         </div>
     </div>
 
@@ -36,7 +37,7 @@
             <div class="market-condition" id="marketCondition">
                 <span class="spinner-small"></span> Detecting Market Condition...
             </div>
-            <div class="market-metrics" id="marketMetrics" style="display: none;">
+            <div class="market-metrics" id="marketMetrics" hidden>
                 <div class="metric">
                     <div class="metric-value" id="spyChange">-</div>
                     <div class="metric-label">SPY Today</div>
@@ -64,10 +65,10 @@
 
     <!-- Action buttons -->
     <div class="actions">
-        <button class="btn btn-primary" id="applyBtn" onclick="applySelectedStrategy()" disabled>
+        <button class="btn btn-primary" id="applyBtn" data-click="applySelectedStrategy" disabled>
             🚀 Apply Selected Strategy
         </button>
     </div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='js/select_strategy.js') }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ asset('js/select_strategy.js') }}"></script>{% endblock %}

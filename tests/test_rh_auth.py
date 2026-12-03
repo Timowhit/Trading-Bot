@@ -1,4 +1,5 @@
 """RobinhoodLogin: background login with phone approval and on-page SMS/email codes."""
+
 import threading
 import time
 import types
@@ -27,7 +28,7 @@ def test_phone_approval_success():
 
     def login(username, password, **kw):
         assert kw['store_session'] and kw['mfa_code'] is None
-        approved.wait(2)            # robin_stocks polls while the user taps "Yes"
+        approved.wait(2)  # robin_stocks polls while the user taps "Yes"
         return {'access_token': 'abc', 'token_type': 'Bearer'}
 
     rl, _, saved = make(login)
@@ -43,7 +44,7 @@ def test_sms_code_flows_through_the_page():
     seen = {}
 
     def login(username, password, **kw):
-        seen['code'] = module.input("Enter the sms verification code sent to your device: ")
+        seen['code'] = module.input('Enter the sms verification code sent to your device: ')
         return {'access_token': 'abc'}
 
     rl, module, saved = make(login)
@@ -65,7 +66,8 @@ def test_failed_login_reports_a_clear_message():
 
 def test_exception_inside_library_is_contained():
     def login(u, p, **kw):
-        raise KeyError('detail')     # what robin_stocks 3.0.6 did on the new verification flow
+        raise KeyError('detail')  # what robin_stocks 3.0.6 did on the new verification flow
+
     rl, _, _ = make(login)
     rl.start('me', 'pw')
     assert wait_for(lambda: rl.status()['status'] == 'failed')
@@ -74,7 +76,7 @@ def test_exception_inside_library_is_contained():
 def test_code_timeout_fails_and_allows_retry():
     def login(u, p, **kw):
         try:
-            module.input("Enter the email verification code: ")
+            module.input('Enter the email verification code: ')
         except TimeoutError:
             return None
         return {'access_token': 'x'}

@@ -1,14 +1,20 @@
 {% extends 'base.html' %}
-{% block title %}Bot Performance{% endblock %}
+{% block title %}Performance · Trading Bot{% endblock %}
+{% block nav %}performance{% endblock %}
 {% block head %}
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/app.css') }}">
 {% endblock %}
 {% block body %}
 <div class="container">
-    {% with title='📈 Performance', active='performance' %}{% include '_header.html' %}{% endwith %}
+    <header class="page-header">
+        <div>
+            <h1>Performance</h1>
+            <p class="subtitle">How the paper portfolio has done: equity over time, daily P/L and per-stock results.</p>
+        </div>
+    </header>
 
     <div class="filters">
-        <select id="days" onchange="load()">
+        <select id="days" aria-label="Time range" data-change="load">
             <option value="0">All time</option>
             <option value="1">Last 24 hours</option>
             <option value="7">Last 7 days</option>
@@ -50,10 +56,10 @@
         <p class="muted">Start the simulation over with fresh cash. This clears paper trades and equity history.
             The bot must be stopped first.</p>
         <div class="filters">
-            <input id="startingCash" type="number" min="100" step="100" placeholder="Starting cash, e.g. 10000">
-            <button class="btn btn-danger" onclick="resetPaper()">Reset paper portfolio</button>
+            <input id="startingCash" aria-label="Starting cash" type="number" min="100" step="100" placeholder="Starting cash, e.g. 10000">
+            <button class="btn btn-danger" data-click="resetPaper">Reset paper portfolio</button>
         </div>
     </div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='js/performance.js') }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ asset('js/performance.js') }}"></script>{% endblock %}

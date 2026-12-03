@@ -54,7 +54,7 @@ CREATE TABLE IF NOT EXISTS kv (
 
 def _iso(moment):
     if moment.tzinfo is None:
-        raise ValueError("Storage needs timezone-aware datetimes")
+        raise ValueError('Storage needs timezone-aware datetimes')
     return moment.isoformat(timespec='seconds')
 
 
@@ -67,7 +67,7 @@ class Store:
         self._db = sqlite3.connect(path, check_same_thread=False)
         self._db.row_factory = sqlite3.Row
         with self._lock:
-            self._db.execute("PRAGMA journal_mode=WAL")
+            self._db.execute('PRAGMA journal_mode=WAL')
             self._db.executescript(SCHEMA)
             self._db.commit()
         self._last_equity_ts = None
@@ -88,29 +88,29 @@ class Store:
             return [dict(row) for row in self._db.execute(sql, params).fetchall()]
 
     # ---------------- trades ----------------
-    def record_trade(self, moment, symbol, side, shares, price, reason='', mode='PAPER',
-                     pnl=None, avg_cost=None):
+    def record_trade(self, moment, symbol, side, shares, price, reason='', mode='PAPER', pnl=None, avg_cost=None):
         return self._write(
-            "INSERT INTO trades (ts, symbol, side, shares, price, reason, mode, pnl, avg_cost) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (_iso(moment), symbol, side, float(shares), float(price), reason, mode, pnl, avg_cost))
+            'INSERT INTO trades (ts, symbol, side, shares, price, reason, mode, pnl, avg_cost) '
+            'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            (_iso(moment), symbol, side, float(shares), float(price), reason, mode, pnl, avg_cost),
+        )
 
     def trades(self, limit=500, symbol=None, side=None, mode=None, since=None):
         """Newest first."""
-        sql, params = "SELECT * FROM trades WHERE 1=1", []
+        sql, params = 'SELECT * FROM trades WHERE 1=1', []
         if symbol:
-            sql += " AND symbol = ?"
+            sql += ' AND symbol = ?'
             params.append(symbol.upper())
         if side:
-            sql += " AND side = ?"
+            sql += ' AND side = ?'
             params.append(side.upper())
         if mode:
-            sql += " AND mode = ?"
+            sql += ' AND mode = ?'
             params.append(mode.upper())
         if since:
-            sql += " AND ts >= ?"
+            sql += ' AND ts >= ?'
             params.append(_iso(since))
-        sql += " ORDER BY ts DESC, id DESC LIMIT ?"
+        sql += ' ORDER BY ts DESC, id DESC LIMIT ?'
         params.append(int(limit))
         return self._read(sql, params)
 
@@ -119,31 +119,33 @@ class Store:
         """Store a snapshot, at most one per `min_interval_seconds`."""
         if self._last_equity_ts and (moment - self._last_equity_ts).total_seconds() < min_interval_seconds:
             return False
-        self._write("INSERT OR REPLACE INTO equity (ts, equity, cash, mode) VALUES (?, ?, ?, ?)",
-                    (_iso(moment), float(equity), float(cash), mode))
+        self._write(
+            'INSERT OR REPLACE INTO equity (ts, equity, cash, mode) VALUES (?, ?, ?, ?)',
+            (_iso(moment), float(equity), float(cash), mode),
+        )
         self._last_equity_ts = moment
         return True
 
     def equity_curve(self, mode='PAPER', since=None):
         """Oldest first."""
-        sql, params = "SELECT ts, equity, cash FROM equity WHERE mode = ?", [mode]
+        sql, params = 'SELECT ts, equity, cash FROM equity WHERE mode = ?', [mode]
         if since:
-            sql += " AND ts >= ?"
+            sql += ' AND ts >= ?'
             params.append(_iso(since))
-        return self._read(sql + " ORDER BY ts", params)
+        return self._read(sql + ' ORDER BY ts', params)
 
     # ---------------- prices ----------------
     def record_price(self, moment, symbol, price):
-        self._write("INSERT INTO prices (ts, symbol, price) VALUES (?, ?, ?)",
-                    (_iso(moment), symbol, float(price)))
+        self._write('INSERT INTO prices (ts, symbol, price) VALUES (?, ?, ?)', (_iso(moment), symbol, float(price)))
 
     def recent_prices(self, symbol, count, max_age_minutes, now):
         """
         Up to `count` most recent prices (oldest first), but only if the newest one is
         less than `max_age_minutes` old. Stale history would mix in old sessions.
         """
-        rows = self._read("SELECT ts, price FROM prices WHERE symbol = ? ORDER BY ts DESC LIMIT ?",
-                          (symbol, int(count)))
+        rows = self._read(
+            'SELECT ts, price FROM prices WHERE symbol = ? ORDER BY ts DESC LIMIT ?', (symbol, int(count))
+        )
         if not rows:
             return []
         newest = dt.datetime.fromisoformat(rows[0]['ts'])
@@ -155,21 +157,21 @@ class Store:
         """{symbol: most recent saved price} for the given symbols (missing ones left out)."""
         out = {}
         for symbol in symbols:
-            rows = self._read("SELECT price FROM prices WHERE symbol = ? ORDER BY ts DESC LIMIT 1", (symbol,))
+            rows = self._read('SELECT price FROM prices WHERE symbol = ? ORDER BY ts DESC LIMIT 1', (symbol,))
             if rows:
                 out[symbol] = rows[0]['price']
         return out
 
     def prune_prices(self, older_than):
-        self._write("DELETE FROM prices WHERE ts < ?", (_iso(older_than),))
+        self._write('DELETE FROM prices WHERE ts < ?', (_iso(older_than),))
 
     # ---------------- key/value ----------------
     def get_json(self, key, default=None):
-        rows = self._read("SELECT value FROM kv WHERE key = ?", (key,))
+        rows = self._read('SELECT value FROM kv WHERE key = ?', (key,))
         return json.loads(rows[0]['value']) if rows else default
 
     def set_json(self, key, value):
-        self._write("INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)", (key, json.dumps(value)))
+        self._write('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)', (key, json.dumps(value)))
 
     def reset_paper_history(self):
         """Wipe paper trades and paper equity (used when the paper portfolio is reset)."""

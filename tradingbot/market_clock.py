@@ -12,7 +12,7 @@ add those dates through the `extra_holidays` argument.
 import datetime as dt
 from zoneinfo import ZoneInfo
 
-ET = ZoneInfo("America/New_York")
+ET = ZoneInfo('America/New_York')
 
 REGULAR_OPEN = dt.time(9, 30)
 REGULAR_CLOSE = dt.time(16, 0)
@@ -40,7 +40,7 @@ def _easter(year):
     g = (b - f + 1) // 3
     h = (19 * a + b - d - g + 15) % 30
     i, k = divmod(c, 4)
-    l = (32 + 2 * e + 2 * i - h - k) % 7
+    l = (32 + 2 * e + 2 * i - h - k) % 7  # noqa: E741  (names follow the published algorithm)
     m = (a + 11 * h + 22 * l) // 451
     month, day = divmod(h + l - 7 * m + 114, 31)
     return dt.date(year, month, day + 1)
@@ -64,16 +64,16 @@ def nyse_holidays(year):
     if new_year.weekday() != 5:
         days[_observed(new_year)] = "New Year's Day"
 
-    days[_nth_weekday(year, 1, 0, 3)] = "Martin Luther King Jr. Day"
+    days[_nth_weekday(year, 1, 0, 3)] = 'Martin Luther King Jr. Day'
     days[_nth_weekday(year, 2, 0, 3)] = "Washington's Birthday"
-    days[_easter(year) - dt.timedelta(days=2)] = "Good Friday"
-    days[_nth_weekday(year, 5, 0, -1)] = "Memorial Day"
+    days[_easter(year) - dt.timedelta(days=2)] = 'Good Friday'
+    days[_nth_weekday(year, 5, 0, -1)] = 'Memorial Day'
     if year >= 2022:
-        days[_observed(dt.date(year, 6, 19))] = "Juneteenth"
-    days[_observed(dt.date(year, 7, 4))] = "Independence Day"
-    days[_nth_weekday(year, 9, 0, 1)] = "Labor Day"
-    days[_nth_weekday(year, 11, 3, 4)] = "Thanksgiving Day"
-    days[_observed(dt.date(year, 12, 25))] = "Christmas Day"
+        days[_observed(dt.date(year, 6, 19))] = 'Juneteenth'
+    days[_observed(dt.date(year, 7, 4))] = 'Independence Day'
+    days[_nth_weekday(year, 9, 0, 1)] = 'Labor Day'
+    days[_nth_weekday(year, 11, 3, 4)] = 'Thanksgiving Day'
+    days[_observed(dt.date(year, 12, 25))] = 'Christmas Day'
     return days
 
 
@@ -90,9 +90,7 @@ class MarketClock:
     def __init__(self, open_time=REGULAR_OPEN, close_time=REGULAR_CLOSE, extra_holidays=()):
         self.open_time = max(open_time, REGULAR_OPEN)
         self.close_time = min(close_time, REGULAR_CLOSE)
-        self.extra_holidays = {
-            dt.date.fromisoformat(d) if isinstance(d, str) else d for d in extra_holidays
-        }
+        self.extra_holidays = {dt.date.fromisoformat(d) if isinstance(d, str) else d for d in extra_holidays}
 
     @staticmethod
     def now():
@@ -103,12 +101,12 @@ class MarketClock:
         if moment is None:
             return dt.datetime.now(ET)
         if moment.tzinfo is None:
-            raise ValueError("MarketClock needs timezone-aware datetimes")
+            raise ValueError('MarketClock needs timezone-aware datetimes')
         return moment.astimezone(ET)
 
     def holiday_name(self, day):
         if day in self.extra_holidays:
-            return "Market closed (custom date)"
+            return 'Market closed (custom date)'
         return nyse_holidays(day.year).get(day)
 
     def is_trading_day(self, day):
