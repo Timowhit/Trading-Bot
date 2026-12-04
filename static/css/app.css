@@ -19,7 +19,6 @@ h1 {
 h2 {
     margin: 0 0 14px;
     font-size: 1rem;
-    text-transform: uppercase;
     letter-spacing: 0.05em;
     color: var(--muted);
 }
@@ -61,7 +60,6 @@ h2 {
 .tile .label {
     color: var(--muted);
     font-size: 0.8rem;
-    text-transform: uppercase;
     letter-spacing: 0.05em;
 }
 .tile .value {
@@ -112,7 +110,6 @@ th {
     color: var(--muted);
     font-weight: 600;
     font-size: 0.8rem;
-    text-transform: uppercase;
 }
 td.reason {
     white-space: normal;
@@ -151,7 +148,7 @@ td.reason {
     stroke-width: 2;
 }
 .chart .area {
-    fill: rgba(0, 212, 255, 0.08);
+    fill: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 .chart .baseline {
     stroke: var(--muted);

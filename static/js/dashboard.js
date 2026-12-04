@@ -403,7 +403,7 @@ async function stopBot() {
  */
 async function refreshData() {
     const btn = document.querySelector('.btn-refresh');
-    btn.textContent = '↻ Loading...';
+    btn.textContent = 'Refreshing…';
     btn.disabled = true;
 
     try {
@@ -423,7 +423,7 @@ async function refreshData() {
     } catch (e) {
         console.error('Error refreshing:', e);
     } finally {
-        btn.textContent = '↻ Refresh';
+        btn.textContent = 'Refresh';
         btn.disabled = false;
     }
 }
@@ -438,9 +438,9 @@ function showMfaError(_message) {
         banner.id = 'mfaBanner';
         banner.className = 'connect-banner';
         banner.innerHTML = `
-            <h2>🔐 Robinhood Connection Required</h2>
+            <h2>Connect Robinhood to see your account</h2>
             <p>You need to authenticate with Robinhood to view your portfolio.</p>
-            <a href="/auth-robinhood" class="connect-banner__button">📱 Connect Robinhood</a>
+            <a href="/auth-robinhood" class="connect-banner__button">Connect Robinhood</a>
             <p class="connect-banner__note">You'll approve the login on your phone - no codes needed!</p>
         `;
         document.querySelector('.container').insertBefore(banner, document.querySelector('.grid'));

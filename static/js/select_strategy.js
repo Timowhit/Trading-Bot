@@ -13,7 +13,7 @@ const presets = {
     bullish: {
         name: 'Bullish Growth',
         description: 'Aggressive growth strategy for rising markets',
-        icon: '🚀',
+        icon: '',
         color: '#00c853',
         stocks: ['QQQ', 'VGT', 'SMH', 'XLK', 'SOXX'],
         trading_buffer: 0.025,
@@ -24,7 +24,7 @@ const presets = {
     bearish: {
         name: 'Bearish Defense',
         description: 'Defensive strategy for declining markets',
-        icon: '🛡️',
+        icon: '',
         color: '#ff5252',
         stocks: ['SH', 'GLD', 'TLT', 'XLU', 'VPU'],
         trading_buffer: 0.015,
@@ -35,7 +35,7 @@ const presets = {
     volatile: {
         name: 'High Volatility',
         description: 'Cautious strategy for turbulent markets',
-        icon: '⚡',
+        icon: '',
         color: '#ff9800',
         stocks: ['SPLV', 'USMV', 'VYM', 'SCHD', 'XLP'],
         trading_buffer: 0.035,
@@ -46,7 +46,7 @@ const presets = {
     stagnant: {
         name: 'Sideways Income',
         description: 'Income-focused strategy for flat markets',
-        icon: '📊',
+        icon: '',
         color: '#9c27b0',
         stocks: ['VYM', 'SCHD', 'HDV', 'DVY', 'JEPI'],
         trading_buffer: 0.02,
@@ -57,7 +57,7 @@ const presets = {
     recovery: {
         name: 'Market Recovery',
         description: 'Balanced strategy for recovering markets',
-        icon: '📈',
+        icon: '',
         color: '#2196f3',
         stocks: ['VTI', 'SPY', 'IWM', 'XLF', 'VB'],
         trading_buffer: 0.02,
@@ -68,7 +68,7 @@ const presets = {
     correction: {
         name: 'Correction Mode',
         description: 'Opportunistic buying during pullbacks',
-        icon: '🎯',
+        icon: '',
         color: '#00bcd4',
         stocks: ['VOO', 'QQQ', 'VTI', 'SCHG', 'VUG'],
         trading_buffer: 0.018,
@@ -88,7 +88,6 @@ function renderStrategyCards() {
         html += `
             <div class="strategy-card saved-strategy-card" data-click="selectStrategy" data-arg="saved" id="card-saved">
                 <div class="strategy-header">
-                    <div class="strategy-icon">💾</div>
                     <div class="strategy-title">Your Saved Strategy</div>
                 </div>
                 <div class="strategy-desc">Continue with your previously configured settings</div>
@@ -119,9 +118,8 @@ function renderStrategyCards() {
         html += `
             <div class="strategy-card ${isRecommended ? 'recommended' : ''}"
                  data-click="selectStrategy" data-arg="${key}" id="card-${key}">
-                ${isRecommended ? '<div class="recommended-badge">✨ RECOMMENDED</div>' : ''}
+                ${isRecommended ? '<div class="recommended-badge">Recommended</div>' : ''}
                 <div class="strategy-header">
-                    <div class="strategy-icon">${preset.icon}</div>
                     <div class="strategy-title preset-title--${key}">${preset.name}</div>
                 </div>
                 <div class="strategy-desc">${preset.description}</div>
@@ -203,8 +201,7 @@ async function fetchMarketCondition() {
 
         // Update UI with market data
         const preset = presets[recommendedStrategy];
-        document.getElementById('marketCondition').innerHTML = `${preset.icon} ${preset.name} Market Detected`;
-        document.getElementById('marketCondition').style.color = preset.color;
+        document.getElementById('marketCondition').textContent = `Today's market looks like: ${preset.name}`;
 
         document.getElementById('marketMetrics').hidden = false;
 
@@ -232,7 +229,7 @@ async function fetchMarketCondition() {
         renderStrategyCards();
     } catch (e) {
         console.error('Error fetching market condition:', e);
-        document.getElementById('marketCondition').innerHTML = '📊 Using Default Strategy (Sideways Income)';
+        document.getElementById('marketCondition').innerHTML = 'Using the default strategy (Sideways Income)';
         document.getElementById('loadingStatus').textContent = 'Could not detect market conditions';
     }
 }
@@ -268,7 +265,7 @@ async function applySelectedStrategy() {
 
     const btn = document.getElementById('applyBtn');
     btn.disabled = true;
-    btn.textContent = '⏳ Applying...';
+    btn.textContent = 'Applying…';
 
     try {
         const response = await fetch('/api/apply-strategy', {
@@ -284,13 +281,13 @@ async function applySelectedStrategy() {
         } else {
             alert('Error applying strategy: ' + result.message);
             btn.disabled = false;
-            btn.textContent = '🚀 Apply Selected Strategy';
+            btn.textContent = 'Apply selected strategy';
         }
     } catch (e) {
         console.error('Error:', e);
         alert('Error applying strategy');
         btn.disabled = false;
-        btn.textContent = '🚀 Apply Selected Strategy';
+        btn.textContent = 'Apply selected strategy';
     }
 }
 

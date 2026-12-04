@@ -202,7 +202,7 @@ async function saveSettings() {
 
         const result = await response.json();
         if (result.success) {
-            showMessage('success', '✓ Settings saved successfully!');
+            showMessage('success', 'Settings saved successfully!');
         } else {
             showMessage('error', result.message || 'Failed to save settings');
         }
@@ -235,7 +235,7 @@ function loadPreset(presetKey) {
     // Highlight active preset
     highlightPreset(presetKey);
 
-    showMessage('success', `✓ Loaded "${preset.name}" preset`);
+    showMessage('success', `Loaded "${preset.name}" preset`);
 }
 
 // Highlight active preset
@@ -267,7 +267,7 @@ function renderCustomPresets() {
             const preset = customPresets[key];
             return `
             <div class="preset-chip preset-custom" id="preset-${key}" data-click="loadPreset" data-arg="${escapeHtml(key)}">
-                📌 ${escapeHtml(preset.name)}
+                ${escapeHtml(preset.name)}
                 <button type="button" class="delete-btn" data-click="deletePreset" data-arg="${escapeHtml(key)}"
                         aria-label="Delete preset ${escapeHtml(preset.name)}">×</button>
             </div>
@@ -327,7 +327,7 @@ async function saveAsPreset() {
             nameInput.value = '';
             renderCustomPresets();
             highlightPreset(key);
-            showMessage('success', `✓ Preset "${name}" saved!`);
+            showMessage('success', `Preset "${name}" saved!`);
         }
     } catch (e) {
         console.error('Error saving preset:', e);
@@ -367,7 +367,7 @@ async function confirmDelete() {
 
         renderCustomPresets();
         closeDeleteModal();
-        showMessage('success', '✓ Preset deleted');
+        showMessage('success', 'Preset deleted');
     } catch (e) {
         console.error('Error deleting preset:', e);
         showMessage('error', 'Error deleting preset');
@@ -400,9 +400,9 @@ async function sendTestNotification() {
     try {
         const r = await fetch('/api/notifications/test', { method: 'POST' });
         const data = await r.json();
-        out.textContent = (data.success ? '✓ ' : '✗ ') + data.message;
+        out.textContent = (data.success ? '' : '') + data.message;
     } catch {
-        out.textContent = '✗ Could not send the test notification.';
+        out.textContent = 'Could not send the test notification.';
     }
 }
 

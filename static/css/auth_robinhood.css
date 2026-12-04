@@ -28,19 +28,22 @@ h1 {
     margin-bottom: 20px;
 }
 .status-waiting {
-    background: rgba(255, 193, 7, 0.1);
-    border: 1px solid rgba(255, 193, 7, 0.3);
-    color: #ffc107;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--warning);
+    color: var(--text);
 }
 .status-success {
-    background: rgba(0, 200, 83, 0.1);
-    border: 1px solid rgba(0, 200, 83, 0.3);
-    color: var(--green);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--green);
+    color: var(--text);
 }
 .status-error {
-    background: rgba(255, 82, 82, 0.1);
-    border: 1px solid rgba(255, 82, 82, 0.3);
-    color: var(--red);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--red);
+    color: var(--text);
 }
 .btn {
     padding: 14px 30px;
@@ -48,10 +51,6 @@ h1 {
     margin: 5px;
 }
 
-.btn-primary:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 5px 20px rgba(0, 212, 255, 0.3);
-}
 .btn-primary:disabled {
     opacity: 0.5;
     cursor: not-allowed;
@@ -64,11 +63,11 @@ h1 {
 }
 .spinner {
     display: inline-block;
-    width: 20px;
-    height: 20px;
-    border: 2px solid rgba(0, 0, 0, 0.3);
+    width: 18px;
+    height: 18px;
+    border: 2px solid var(--border-strong);
     border-radius: 50%;
-    border-top-color: #000;
+    border-top-color: var(--accent);
     animation: spin 1s linear infinite;
     margin-right: 10px;
     vertical-align: middle;

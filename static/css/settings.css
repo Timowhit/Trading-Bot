@@ -32,19 +32,12 @@ h1 {
     align-items: center;
     gap: 5px;
 }
-.btn-back {
-    background: #455a64;
-    color: #fff;
-}
-.btn-back:hover {
-    background: #607d8b;
-}
 .btn-save {
-    background: var(--green);
+    background: var(--accent);
     color: var(--on-accent);
 }
 .btn-save:hover {
-    background: #00e676;
+    background: color-mix(in srgb, var(--accent) 88%, var(--text-strong));
 }
 .btn-small {
     padding: 6px 12px;
@@ -54,7 +47,7 @@ h1 {
     color: var(--text-strong);
 }
 .btn-danger:hover {
-    background: #ff1744;
+    background: var(--red);
 }
 .btn-secondary {
     color: var(--text-strong);
@@ -63,11 +56,11 @@ h1 {
     background: var(--border-strong);
 }
 .btn-primary {
-    background: var(--solid-blue);
-    color: #fff;
+    background: var(--accent);
+    color: var(--on-accent);
 }
 .btn-primary:hover {
-    background: #42a5f5;
+    background: color-mix(in srgb, var(--accent) 88%, var(--text-strong));
 }
 
 /* Preset bar */
@@ -90,11 +83,9 @@ h1 {
     margin-bottom: 15px;
 }
 .preset-section-title {
-    font-size: 0.8rem;
+    font-size: 0.85rem;
     color: var(--muted);
-    text-transform: uppercase;
-    letter-spacing: 1px;
-    margin-bottom: 10px;
+    margin-bottom: 8px;
 }
 .preset-grid {
     display: flex;
@@ -102,22 +93,24 @@ h1 {
     gap: 10px;
 }
 .preset-chip {
-    padding: 8px 16px;
-    border-radius: 20px;
+    padding: 7px 14px;
+    border-radius: 999px;
     font-size: 0.9rem;
     cursor: pointer;
-    transition: all 0.2s ease;
-    border: 2px solid transparent;
+    transition: border-color 0.15s ease;
+    border: 1px solid var(--border-strong);
+    background: transparent;
+    color: var(--text);
     display: flex;
     align-items: center;
     gap: 8px;
 }
 .preset-chip:hover {
-    transform: translateY(-2px);
+    border-color: var(--muted);
 }
 .preset-chip.active {
-    border-color: var(--accent-2);
-    box-shadow: 0 0 10px rgba(0, 255, 136, 0.3);
+    border-color: var(--accent);
+    background: var(--surface-raised);
 }
 .preset-chip .delete-btn {
     background: var(--border-strong);
@@ -138,34 +131,26 @@ h1 {
     opacity: 1;
 }
 
-/* Preset colors */
 .preset-bullish {
-    background: rgba(0, 200, 83, 0.2);
-    color: var(--green);
+    --chip-color: var(--green);
 }
 .preset-bearish {
-    background: rgba(255, 82, 82, 0.2);
-    color: var(--red);
+    --chip-color: var(--red);
 }
 .preset-volatile {
-    background: rgba(255, 152, 0, 0.2);
-    color: var(--orange);
+    --chip-color: var(--orange);
 }
 .preset-stagnant {
-    background: rgba(156, 39, 176, 0.2);
-    color: var(--purple);
+    --chip-color: var(--purple);
 }
 .preset-recovery {
-    background: rgba(33, 150, 243, 0.2);
-    color: var(--blue);
+    --chip-color: var(--blue);
 }
 .preset-correction {
-    background: rgba(0, 188, 212, 0.2);
-    color: var(--cyan);
+    --chip-color: var(--cyan);
 }
 .preset-custom {
-    background: var(--surface-raised);
-    color: var(--text);
+    --chip-color: var(--accent);
 }
 
 /* New preset form */
@@ -190,19 +175,17 @@ h1 {
     border-color: var(--accent);
 }
 
-/* Card styles for form sections */
 .card {
     background: var(--surface);
-    border-radius: 16px;
-    padding: 25px;
+    border-radius: var(--radius);
+    padding: 24px;
     margin-bottom: 20px;
-    backdrop-filter: blur(10px);
     border: 1px solid var(--border);
 }
 .card h2 {
-    font-size: 1.2rem;
-    color: var(--accent);
-    margin-bottom: 20px;
+    font-size: 1.1rem;
+    color: var(--text-strong);
+    margin-bottom: 16px;
     display: flex;
     align-items: center;
     gap: 10px;
@@ -254,24 +237,21 @@ input[type='number'] {
     border-left: 3px solid var(--accent);
 }
 .help-details strong {
-    color: var(--accent);
+    color: var(--text-strong);
 }
 .help-example {
-    background: rgba(0, 212, 255, 0.1);
+    background: var(--surface-raised);
     padding: 8px 12px;
     border-radius: 4px;
     margin-top: 8px;
-    font-family: monospace;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: 0.85rem;
-    color: var(--accent);
+    color: var(--text);
 }
 .help-warning {
-    background: rgba(255, 152, 0, 0.1);
-    border-left-color: var(--orange);
-    color: var(--warning-text);
+    border-left-color: var(--warning);
 }
 .help-tip {
-    background: rgba(0, 200, 83, 0.1);
     border-left-color: var(--green);
 }
 
@@ -321,21 +301,21 @@ input[type='number'] {
     font-size: 0.9rem;
 }
 
-/* Success/Error messages */
 .message {
-    padding: 15px;
-    border-radius: 8px;
+    padding: 12px 14px;
+    border-radius: var(--radius-sm);
     margin-bottom: 20px;
     display: none;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left-width: 3px;
 }
 .message.success {
-    background: rgba(0, 200, 83, 0.1);
-    border: 1px solid rgba(0, 200, 83, 0.3);
+    border-left-color: var(--green);
     color: var(--green);
 }
 .message.error {
-    background: rgba(255, 82, 82, 0.1);
-    border: 1px solid rgba(255, 82, 82, 0.3);
+    border-left-color: var(--red);
     color: var(--red);
 }
 
@@ -385,12 +365,14 @@ input[type='number'] {
     line-height: 1.5;
 }
 .notify-status.on {
-    background: rgba(0, 200, 83, 0.12);
-    border: 1px solid rgba(0, 200, 83, 0.4);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--green);
 }
 .notify-status.off {
-    background: rgba(255, 152, 0, 0.12);
-    border: 1px solid rgba(255, 152, 0, 0.4);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--warning);
 }
 #notifyTestBtn:disabled {
     opacity: 0.5;
@@ -418,7 +400,7 @@ input[type='number'] {
 }
 .style-option:has(input:checked) {
     border-color: var(--accent);
-    background: rgba(0, 212, 255, 0.08);
+    background: var(--surface-raised);
 }
 .style-option input {
     margin-top: 4px;
@@ -458,4 +440,12 @@ code {
 }
 .time-sep {
     color: var(--muted);
+}
+
+.preset-chip::before {
+    content: '';
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--chip-color, var(--muted));
 }

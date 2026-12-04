@@ -34,59 +34,60 @@ h1 {
     text-decoration: none;
 }
 .btn-skip {
-    background: var(--surface-raised);
+    background: transparent;
     color: var(--text-strong);
     border: 1px solid var(--border-strong);
 }
 .btn-skip:hover {
-    background: var(--border-strong);
+    background: var(--surface-raised);
 }
 .btn-saved {
-    background: linear-gradient(90deg, var(--purple), #e91e63);
-    color: #fff;
+    background: var(--accent);
+    color: var(--on-accent);
 }
 .btn-saved:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 5px 20px rgba(156, 39, 176, 0.3);
+    background: color-mix(in srgb, var(--accent) 88%, var(--text-strong));
 }
 
-/* Countdown timer */
 .countdown-container {
     text-align: center;
-    margin: 15px 0;
-    padding: 12px;
-    background: rgba(255, 152, 0, 0.1);
-    border: 1px solid rgba(255, 152, 0, 0.3);
-    border-radius: 12px;
+    margin: 16px 0;
+    padding: 14px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
 }
 .countdown-text {
-    color: var(--warning-text);
+    color: var(--muted);
     font-size: 0.9rem;
 }
 .countdown-timer {
+    font-family: var(--font-display);
     font-size: 2rem;
-    font-weight: 700;
-    color: var(--orange);
-    margin: 5px 0;
+    font-weight: 500;
+    color: var(--text-strong);
+    font-variant-numeric: tabular-nums;
+    margin: 2px 0;
 }
 .countdown-action {
     color: var(--muted);
     font-size: 0.85rem;
 }
 
-/* Market condition banner */
 .market-banner {
     background: var(--surface);
-    border-radius: 16px;
-    padding: 20px;
+    border-radius: var(--radius);
+    padding: 22px;
     margin-bottom: 20px;
     text-align: center;
     border: 1px solid var(--border);
 }
 .market-condition {
+    font-family: var(--font-display);
     font-size: 1.6rem;
-    font-weight: 700;
-    margin-bottom: 10px;
+    font-weight: 500;
+    color: var(--text-strong);
+    margin-bottom: 8px;
 }
 .market-metrics {
     display: flex;
@@ -117,34 +118,33 @@ h1 {
 
 .strategy-card {
     background: var(--surface);
-    border-radius: 12px;
+    border-radius: var(--radius);
     padding: 20px;
-    border: 2px solid transparent;
+    border: 1px solid var(--border);
     cursor: pointer;
-    transition: all 0.3s ease;
+    transition: border-color 0.15s ease;
     position: relative;
 }
 .strategy-card:hover {
-    transform: translateY(-3px);
     border-color: var(--border-strong);
 }
 .strategy-card.recommended {
     border-color: var(--accent);
-    box-shadow: 0 0 15px rgba(0, 212, 255, 0.2);
 }
 .strategy-card.selected {
-    border-color: var(--accent-2);
-    box-shadow: 0 0 15px rgba(0, 255, 136, 0.3);
+    border-color: var(--accent);
+    outline: 2px solid var(--accent);
+    outline-offset: -1px;
 }
 
 .recommended-badge {
     position: absolute;
-    top: -8px;
-    right: 15px;
-    background: var(--brand-gradient);
+    top: -10px;
+    right: 16px;
+    background: var(--accent);
     color: var(--on-accent);
-    padding: 4px 12px;
-    border-radius: 15px;
+    padding: 2px 10px;
+    border-radius: 999px;
     font-size: 0.75rem;
     font-weight: 600;
 }
@@ -159,7 +159,10 @@ h1 {
     font-size: 2rem;
 }
 .strategy-title {
-    font-size: 1.1rem;
+    color: var(--text-strong);
+    display: flex;
+    align-items: center;
+    gap: 8px;
     font-weight: 600;
 }
 .strategy-desc {
@@ -195,21 +198,19 @@ h1 {
     margin-top: 8px;
 }
 .etf-tag {
-    background: rgba(0, 212, 255, 0.2);
-    color: var(--accent);
-    padding: 3px 8px;
+    background: var(--surface-raised);
+    color: var(--text);
+    padding: 2px 8px;
     border-radius: 4px;
     font-size: 0.8rem;
     font-weight: 500;
 }
 
-/* Saved strategy card */
 .saved-strategy-card {
-    background: rgba(156, 39, 176, 0.1);
-    border-color: rgba(156, 39, 176, 0.3);
+    border-style: dashed;
 }
 .saved-strategy-card:hover {
-    border-color: var(--purple);
+    border-color: var(--border-strong);
 }
 
 /* Action buttons */
@@ -226,8 +227,6 @@ h1 {
 }
 
 .btn-primary:hover {
-    transform: translateY(-3px);
-    box-shadow: 0 10px 30px rgba(0, 212, 255, 0.3);
 }
 
 /* Loading state */
@@ -239,7 +238,7 @@ h1 {
     display: inline-block;
     width: 16px;
     height: 16px;
-    border: 2px solid rgba(255, 255, 255, 0.1);
+    border: 2px solid var(--border-strong);
     border-top-color: var(--accent);
     border-radius: 50%;
     animation: spin 1s linear infinite;
@@ -252,22 +251,30 @@ h1 {
     }
 }
 
-/* Preset title colors (the same palette as the Settings preset chips) */
 .preset-title--bullish {
-    color: var(--green);
+    --chip-color: var(--green);
 }
 .preset-title--bearish {
-    color: var(--red);
+    --chip-color: var(--red);
 }
 .preset-title--volatile {
-    color: var(--orange);
+    --chip-color: var(--orange);
 }
 .preset-title--stagnant {
-    color: var(--purple);
+    --chip-color: var(--purple);
 }
 .preset-title--recovery {
-    color: var(--blue);
+    --chip-color: var(--blue);
 }
 .preset-title--correction {
-    color: var(--cyan);
+    --chip-color: var(--cyan);
+}
+
+.strategy-title::before {
+    content: '';
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--chip-color, var(--accent));
+    flex: none;
 }

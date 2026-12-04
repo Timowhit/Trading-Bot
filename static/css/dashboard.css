@@ -1,5 +1,5 @@
 /* ============================================================
-   CSS STYLES - Dark theme with gradient background
+   Dashboard styles (colors come from theme.css)
    ============================================================ */
 
 /* Reset default margins/padding */
@@ -7,15 +7,6 @@
     margin: 0;
     padding: 0;
     box-sizing: border-box;
-}
-
-/* Body - dark gradient background */
-body {
-    font-family: var(--font);
-    background: linear-gradient(135deg, var(--bg-1) 0%, var(--bg-2) 100%);
-    color: var(--text);
-    min-height: 100vh;
-    padding: 20px;
 }
 
 /* Main container - centers content */
@@ -34,32 +25,27 @@ body {
     gap: 15px;
 }
 
-/* Title with gradient text effect */
-h1 {
-    font-size: 2rem;
-    background: var(--brand-gradient);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-}
-
-/* Status badge (RUNNING/STOPPED) */
 .status-badge {
-    padding: 8px 20px;
-    border-radius: 20px;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    font-size: 0.82rem;
     font-weight: 600;
-    font-size: 0.9rem;
+    letter-spacing: 0.02em;
+    background: transparent;
 }
 .status-running {
-    background: var(--green);
-    color: var(--on-accent);
+    color: var(--green);
 }
 .status-stopped {
-    background: var(--solid-red);
-    color: #fff;
+    color: var(--muted);
 }
 .status-halted {
-    background: var(--warning);
-    color: #000;
+    color: var(--warning-text);
+    border-color: var(--warning);
 }
 
 /* Market status line and halt banner */
@@ -69,7 +55,7 @@ h1 {
     gap: 8px 18px;
     align-items: center;
     margin: -10px 0 20px;
-    color: #9aa0b4;
+    color: var(--muted);
     font-size: 0.9rem;
 }
 .market-dot {
@@ -83,15 +69,16 @@ h1 {
     background: var(--green);
 }
 .market-dot.closed {
-    background: #6b6f80;
+    background: var(--faint);
 }
 .halt-banner {
     display: none;
-    background: #3d2400;
-    border: 1px solid var(--warning);
-    color: #ffd8a8;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--warning);
+    color: var(--text);
     padding: 14px 18px;
-    border-radius: 12px;
+    border-radius: var(--radius);
     margin-bottom: 20px;
 }
 .halt-banner strong {
@@ -102,22 +89,23 @@ h1 {
     padding: 6px 14px;
 }
 .btn-kill {
-    background: #3a1010;
-    color: #ff8a80;
-    border: 1px solid var(--red);
+    background: transparent;
+    color: var(--red);
+    border-color: var(--red);
 }
 .btn-kill:hover {
     background: var(--solid-red);
+    border-color: var(--solid-red);
     color: #fff;
 }
 .btn-resume {
-    background: var(--warning);
-    color: #000;
+    background: var(--accent);
+    color: var(--on-accent);
 }
 .signal-hint {
     display: block;
     font-size: 0.75rem;
-    color: #8a8fa3;
+    color: var(--muted);
     font-weight: 400;
     margin-top: 2px;
 }
@@ -129,41 +117,37 @@ h1 {
     flex-wrap: wrap;
 }
 
-/* Button base styles */
 .btn {
-    padding: 10px 25px;
-    border: none;
-    border-radius: 8px;
-    font-size: 0.95rem;
+    padding: 9px 18px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    font-size: 0.92rem;
     font-weight: 600;
     cursor: pointer;
-    transition: all 0.3s ease;
 }
 
-/* Button variants */
 .btn-start {
-    background: var(--green);
+    background: var(--accent);
     color: var(--on-accent);
 }
 .btn-start:hover {
-    background: #00e676;
-    transform: translateY(-2px);
+    background: color-mix(in srgb, var(--accent) 88%, var(--text-strong));
 }
 .btn-stop {
-    background: var(--solid-red);
-    color: #fff;
+    background: transparent;
+    color: var(--text-strong);
+    border-color: var(--border-strong);
 }
 .btn-stop:hover {
-    background: #ff1744;
-    transform: translateY(-2px);
+    background: var(--surface-raised);
 }
 .btn-refresh {
-    background: var(--solid-blue);
-    color: #fff;
+    background: transparent;
+    color: var(--text-strong);
+    border-color: var(--border-strong);
 }
 .btn-refresh:hover {
-    background: #42a5f5;
-    transform: translateY(-2px);
+    background: var(--surface-raised);
 }
 
 /* Grid layout for cards */
@@ -174,27 +158,25 @@ h1 {
     margin-bottom: 20px;
 }
 
-/* Card component - glass morphism effect */
 .card {
     background: var(--surface);
-    border-radius: 16px;
-    padding: 20px;
-    backdrop-filter: blur(10px);
+    border-radius: var(--radius);
+    padding: 20px 22px;
     border: 1px solid var(--border);
 }
 .card h2 {
-    font-size: 1.1rem;
+    font-size: 0.95rem;
+    font-weight: 600;
     color: var(--muted);
-    margin-bottom: 15px;
-    text-transform: uppercase;
-    letter-spacing: 1px;
+    margin-bottom: 12px;
 }
 
-/* Big numbers for summary cards */
 .big-number {
-    font-size: 2.5rem;
-    font-weight: 700;
-    color: var(--accent);
+    font-size: 2.1rem;
+    font-weight: 500;
+    color: var(--text-strong);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
 }
 .sub-text {
     color: var(--faint);
@@ -221,11 +203,10 @@ td {
 th {
     color: var(--muted);
     font-weight: 600;
-    font-size: 0.85rem;
-    text-transform: uppercase;
+    font-size: 0.82rem;
 }
 tr:hover {
-    background: var(--surface);
+    background: var(--surface-hover);
 }
 
 /* Signal colors */
@@ -238,7 +219,7 @@ tr:hover {
     font-weight: 600;
 }
 .signal-hold {
-    color: #ffd600;
+    color: var(--warning-text);
     font-weight: 600;
 }
 .signal-wait {
@@ -302,12 +283,13 @@ tr:hover {
     color: var(--faint);
 }
 .connect-banner {
-    background: linear-gradient(90deg, #ff6b35, #f7c59f);
-    color: #000;
-    padding: 20px;
-    border-radius: 12px;
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    padding: 18px 20px;
+    border-radius: var(--radius);
     margin-bottom: 20px;
-    text-align: center;
 }
 .connect-banner h2 {
     font-size: 1.17em;
@@ -318,15 +300,23 @@ tr:hover {
 }
 .connect-banner__button {
     display: inline-block;
-    background: #000;
-    color: #fff;
-    padding: 12px 24px;
+    background: var(--accent);
+    color: var(--on-accent);
+    padding: 9px 18px;
     border-radius: var(--radius-sm);
     text-decoration: none;
     font-weight: 600;
 }
 .connect-banner__note {
     font-size: 0.85em;
-    opacity: 0.8;
-    margin: 15px 0 0 !important;
+    color: var(--muted);
+    margin: 12px 0 0 !important;
+}
+
+.status-badge::before {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
 }

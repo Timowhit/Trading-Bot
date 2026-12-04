@@ -1,14 +1,15 @@
 {% extends 'base.html' %}
 {% block title %}Login - Trading Bot{% endblock %}
 {% block head %}
-    <meta name="theme-color" content="#00d4ff">
+    <meta name="theme-color" content="#2b6a62">
     <link rel="manifest" href="/manifest.json">
     <link rel="stylesheet" href="{{ asset('css/login.css') }}">
 {% endblock %}
 {% block body %}
 <div class="login-container">
     <div class="card">
-        <h1><span class="h1-icon">🔐</span> Trading Bot</h1>
+        <div class="card-mark">{% include '_mark.html' %}</div>
+        <h1>Trading Bot</h1>
         <p class="subtitle">Enter your dashboard password</p>
 
         <div id="errorMsg" class="error-msg">Invalid password</div>
@@ -18,7 +19,7 @@
                 <label for="password">Password</label>
                 <input type="password" id="password" placeholder="Enter password" required autofocus>
             </div>
-            <button type="submit" class="btn">🚀 Login</button>
+            <button type="submit" class="btn">Login</button>
         </form>
     </div>
 </div>

@@ -31,8 +31,8 @@ function resetButton(label) {
 
 function connected() {
     clearTimeout(pollTimer);
-    showStatus('success', '✅ <strong>Connected!</strong><br>Redirecting to dashboard...');
-    el('connectBtn').innerHTML = '✅ Connected!';
+    showStatus('success', '<strong>Connected!</strong><br>Redirecting to dashboard...');
+    el('connectBtn').innerHTML = 'Connected';
     el('smsForm').classList.add('hidden');
     setTimeout(() => {
         window.location.href = '/?skip_strategy=1';
@@ -44,14 +44,14 @@ function failed(message) {
     showStatus(
         'error',
         `
-        ❌ <strong>${escapeHtml(message || 'Login failed')}</strong><br><br>
+        <strong>${escapeHtml(message || 'Login failed')}</strong><br><br>
         <strong>Tips:</strong><br>
         • Open the Robinhood app first, then click Try Again<br>
         • Check that notifications are enabled for Robinhood<br>
         • Double-check the email and password saved for the bot
     `
     );
-    resetButton('🔄 Try Again');
+    resetButton('Try again');
 }
 
 // Follow the background login until it succeeds, fails or needs a code
@@ -65,7 +65,7 @@ async function poll() {
         if (login.status === 'failed') return failed(login.message);
 
         if (login.status === 'needs_code') {
-            showStatus('waiting', '📨 ' + escapeHtml(login.message));
+            showStatus('waiting', '' + escapeHtml(login.message));
             if (el('smsForm').classList.contains('hidden')) {
                 el('codePrompt').textContent =
                     login.code_channel === 'email'
@@ -80,7 +80,7 @@ async function poll() {
             showStatus(
                 'waiting',
                 `
-                📱 <strong>Check your phone now!</strong><br><br>
+                <strong>Check your phone now!</strong><br><br>
                 <div class="status-lead">${escapeHtml(login.message)}</div>
                 <div class="status-note">Waiting ${login.elapsed_seconds || 0}s…
                 If you don't see a notification, open the Robinhood app.</div>
@@ -98,7 +98,7 @@ async function startAuth() {
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner"></span> Connecting...';
     el('instructions').classList.add('hidden');
-    showStatus('waiting', '📱 Contacting Robinhood…');
+    showStatus('waiting', 'Contacting Robinhood…');
 
     try {
         const response = await fetch('/api/auth-robinhood', {
@@ -119,11 +119,11 @@ async function startAuth() {
 async function submitSMSCode() {
     const code = el('smsCode').value.trim();
     if (!/^\d{4,8}$/.test(code)) {
-        showStatus('error', '❌ Please enter the numeric code Robinhood sent you');
+        showStatus('error', 'Please enter the numeric code Robinhood sent you');
         return;
     }
     el('codeBtn').disabled = true;
-    showStatus('waiting', '🔐 Checking the code with Robinhood…');
+    showStatus('waiting', 'Checking the code with Robinhood…');
     try {
         const response = await fetch('/api/auth-robinhood-sms-verify', {
             method: 'POST',
@@ -134,7 +134,7 @@ async function submitSMSCode() {
         if (!data.success) throw new Error(data.error || 'Code not accepted');
         el('smsForm').classList.add('hidden');
     } catch (error) {
-        showStatus('error', '❌ ' + escapeHtml(error.message));
+        showStatus('error', '' + escapeHtml(error.message));
     } finally {
         el('codeBtn').disabled = false;
     }
@@ -151,8 +151,8 @@ el('smsCode').addEventListener('keydown', (e) => {
         const data = await response.json();
         const login = data.login || {};
         if (data.logged_in) {
-            showStatus('success', '✅ Already connected to Robinhood!');
-            el('connectBtn').innerHTML = '✅ Already Connected';
+            showStatus('success', 'Already connected to Robinhood!');
+            el('connectBtn').innerHTML = 'Already connected';
             el('connectBtn').disabled = true;
             el('instructions').classList.add('hidden');
         } else if (login.status === 'pending' || login.status === 'needs_code') {

@@ -15,7 +15,6 @@ function updateThemeButton() {
         const next = currentTheme() === 'dark' ? 'light' : 'dark';
         button.setAttribute('aria-label', `Switch to ${next} theme`);
         button.title = `Switch to ${next} theme`;
-        button.textContent = next === 'light' ? '☀️' : '🌙';
     }
 }
 
