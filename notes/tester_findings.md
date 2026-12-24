@@ -41,7 +41,7 @@ The single place where findings are described and classified. The work to fix on
 
 ### QA-008: The backtest does not follow the bot's rules
 
-- **Defect, P1.** Read in the code. After a daily loss limit the backtest resumes the next day, while the bot stays halted until someone presses Resume. The backtest also ignores the day-trade guard. **Task:** CLD-005.
+- **Defect, P1.** Read in the code. After a daily loss limit the backtest resumes the next day, while the bot stays halted until someone presses Resume. The backtest also ignores the day-trade guard, and it starts with stop-loss and the daily loss limit off while the bot uses 5% for both. **Task:** CLD-005.
 
 ### QA-009: Trades give the wrong reason
 
@@ -53,6 +53,22 @@ The single place where findings are described and classified. The work to fix on
 - **Evidence:** Render's logs show `401 Unauthorized` from Robinhood, then `Error in iteration: 'NoneType' object is not subscriptable`, repeated from 2026-12-17 (the oldest line kept) to 2026-12-24.
 - **Cause (read in the code):** the login is checked only when the bot starts, and `RobinhoodSession.logged_in` stays true once set, so an expired login is never noticed. For the same reason **Connect Robinhood** answers "Already logged in" until the app restarts (`_start_robinhood_login` in `tradingbot/web/connect.py`).
 - **Expected:** the bot sees the refused login, says so on the dashboard and in a notification, pauses, and carries on after reconnecting.
+
+### QA-012: A halt did not always stop trading at once
+
+- **Defect, P0.** Reported by the failure testing in pull request #16, which fixes it: a halt during a check did not stop the remaining symbols, and a halt landing while the bot started could be cleared. **Task:** REQ-001.
+
+### QA-013: Impossible settings and prices were accepted
+
+- **Defect, P1.** Reported by the failure testing in pull request #16, which fixes it: a check interval of 0, a stock list given as text, and prices that are not real numbers. **Task:** REQ-001.
+
+### QA-014: A crash can lose the record of a trade
+
+- **Defect, P1.** Read in the code: a trade changes the paper portfolio first and is written to the journal after, so a crash in between leaves shares with no trade record. **Task:** CLD-017.
+
+### QA-015: A damaged secrets file removes the dashboard password
+
+- **Defect, P1.** Reproduced that a half-written `.bot_secrets.json` reads as empty. In local mode the dashboard then stops asking for its password (read in the code); the hosted dashboard locks itself instead. **Task:** CLD-018.
 
 ## 2. Improvements to check
 

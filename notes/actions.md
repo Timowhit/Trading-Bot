@@ -34,7 +34,7 @@ Each has a recommendation. Claude continues with other work until it is answered
 
 ## 3. The owner's goals (in progress)
 
-- [ ] **REQ-001** — Bring the Wedding repository's standards here: `CLAUDE.md`, skills, architecture notes, tests and failure tests. Also fixes QA-002 and QA-003. | Owner: Claude | Status: In Progress (pull request #16) | Priority: P1
+- [ ] **REQ-001** — Bring the Wedding repository's standards here: `CLAUDE.md`, skills, architecture notes, tests and failure tests. Also fixes QA-002, QA-003, QA-012 and QA-013. | Owner: Claude | Status: In Progress (pull request #16) | Priority: P1
 - [ ] **REQ-002** — Improve the strategies with automatic, continuous backtesting driven by the owner's preferences, with a page for the results. | Owner: Claude | Status: In Progress | Priority: P1 | Refs: T1, T12 and P3 in the old backlog
 - [ ] **REQ-003** — Trade automatically from the chosen strategy: paper by default, real account as an option, recovering from errors and restarts. Also covers QA-004, QA-005 and QA-011, and the owner's rule on automatic strategy switches ([notes.md](notes.md) "Important decisions"). | Owner: Claude | Status: In Progress | Priority: P0 | Refs: T7 in the old backlog
 - [ ] **REQ-004** — Redesign the look of the pages. | Owner: Claude | Status: In Progress | Priority: P1
@@ -47,9 +47,11 @@ Each has a recommendation. Claude continues with other work until it is answered
 - [ ] **CLD-002** — Retry the daily swing decision when it fails. One network error now skips the whole day, stop-loss included. | Owner: Claude | Status: In Progress (with REQ-003) | Priority: P0 | Refs: QA-001, `BotRunner.run` in `tradingbot/bot.py`
 - [ ] **CLD-003** — Do not value a holding at its purchase price when its quote is missing; use the last known price, so the daily loss limit still sees the loss. | Owner: Claude | Status: In Progress (with REQ-003) | Priority: P0 | Refs: QA-006, `PaperPortfolio.equity`
 - [ ] **CLD-004** — Keep paper and real equity history apart. | Owner: Claude | Status: In Progress (with REQ-003) | Priority: P0 | Refs: QA-007, `tradingbot/storage.py`
-- [ ] **CLD-005** — Make the backtest follow the bot's rules: the daily loss limit should halt it as it halts the bot, and the day-trade guard should apply. Add a cost for the gap between buying and selling prices. | Owner: Claude | Status: Not Started | Priority: P1 | Start: after REQ-002 (same file) | Refs: QA-008
+- [ ] **CLD-005** — Make the backtest follow the bot's rules: the daily loss limit should halt it as it halts the bot, the day-trade guard should apply, and both should start from the same default limits. Add a cost for the gap between buying and selling prices. | Owner: Claude | Status: Not Started | Priority: P1 | Start: after REQ-002 (same file) | Refs: QA-008
 - [ ] **CLD-006** — Record the true reason for each trade. Every strategy's signals are logged as "SMA band". | Owner: Claude | Status: Not Started | Priority: P1 | Start: after REQ-002 | Refs: QA-009, `decide` in `tradingbot/engine.py`
 - [ ] **CLD-007** — Cap the total invested and the overlap between holdings. QQQ, SPY and VOO hold many of the same companies, so three "separate" positions can act like one large one. | Owner: Claude | Status: Not Started | Priority: P1 | Start: after REQ-002 and REQ-003
+- [ ] **CLD-017** — Save a trade and the portfolio change together, so a crash cannot lose the record. | Owner: Claude | Status: Not Started | Priority: P0 | Start: after REQ-003 (same files) | Refs: QA-014
+- [ ] **CLD-018** — Refuse to open the dashboard when the secrets file is damaged, instead of treating it as "no password set", and write that file safely. | Owner: Claude | Status: Not Started | Priority: P1 | Start: after pull request #16 merges | Refs: QA-015, `tradingbot/secret_store.py`
 
 ### 4.2 Running reliably
 
