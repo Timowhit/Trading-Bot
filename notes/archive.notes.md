@@ -20,6 +20,14 @@ Permanent record. Open work lives in [actions.md](actions.md). Add new records a
 - **Source:** decision card. **Owner:** Engineer and Claude. **Final status:** Completed, 2026-12-24.
 - **Outcome:** automatic on paper, ask first on a real account. Built as part of REQ-002 and REQ-003.
 
+### Findings fixed by pull request #16
+
+- **Owner:** Claude. **Final status:** Fixed, merged 2026-12-24. **Evidence:** regression tests in `tests/test_failure_modes.py`, run in that pull request's checks.
+- QA-002: A settings save can undo the kill switch
+- QA-003: A damaged settings file stops settings from loading
+- QA-012: A halt did not always stop trading at once
+- QA-013: Impossible settings and prices were accepted
+
 ## 2. Work finished before this list (moved from `Action.md`, 2026-12-24)
 
 "Owner" items were ticked by the owner and not re-checked. `Action.md` itself is in git history at commit `f415a59`.

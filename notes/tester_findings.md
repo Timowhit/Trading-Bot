@@ -2,7 +2,7 @@
 
 The single place where findings are described and classified. The work to fix one is a task in [actions.md](actions.md) that cites the finding ID; resolved findings move to [archive.notes.md](archive.notes.md).
 
-- **Source:** Claude's code review of commit `f415a59`, 2026-12-24. "Reproduced" means a small script showed the behaviour that day; "read in the code" means it was not run.
+- **Source:** Claude's code review of commit `f415a59` and the failure testing in pull request #16, 2026-12-24. "Reproduced" means a small script showed the behaviour that day; "read in the code" means it was not run.
 - **Classification:** Defect (behaves wrongly), Improvement (works, worth making better), Enhancement (optional and new).
 
 ## 1. Unresolved defects
@@ -12,16 +12,6 @@ The single place where findings are described and classified. The work to fix on
 - **Defect, P0.** Reproduced. **Task:** CLD-002.
 - **Steps:** swing mode, decision time, and one failed account request.
 - **Expected:** try again before the close. **Actual:** the day is marked as decided before the attempt, so nothing is retried, and stop-losses are not checked until the next trading day.
-
-### QA-002: A settings save can undo the kill switch
-
-- **Defect, P0.** Reproduced by interleaving two saves by hand. **Task:** REQ-001.
-- **Steps:** the bot loads settings, the kill switch saves a halt, the bot saves its older copy.
-- **Expected:** the halt stays. **Actual:** the halt is gone from the file, so the bot could start again after a restart.
-
-### QA-003: A damaged settings file stops settings from loading
-
-- **Defect, P1.** Reproduced with a half-written file (`JSONDecodeError`). Saves write straight over the file, so a crash mid-save can cause it. **Task:** REQ-001.
 
 ### QA-004: A restart resets the daily loss limit
 
@@ -53,14 +43,6 @@ The single place where findings are described and classified. The work to fix on
 - **Evidence:** Render's logs show `401 Unauthorized` from Robinhood, then `Error in iteration: 'NoneType' object is not subscriptable`, repeated from 2026-12-17 (the oldest line kept) to 2026-12-24.
 - **Cause (read in the code):** the login is checked only when the bot starts, and `RobinhoodSession.logged_in` stays true once set, so an expired login is never noticed. For the same reason **Connect Robinhood** answers "Already logged in" until the app restarts (`_start_robinhood_login` in `tradingbot/web/connect.py`).
 - **Expected:** the bot sees the refused login, says so on the dashboard and in a notification, pauses, and carries on after reconnecting.
-
-### QA-012: A halt did not always stop trading at once
-
-- **Defect, P0.** Reported by the failure testing in pull request #16, which fixes it: a halt during a check did not stop the remaining symbols, and a halt landing while the bot started could be cleared. **Task:** REQ-001.
-
-### QA-013: Impossible settings and prices were accepted
-
-- **Defect, P1.** Reported by the failure testing in pull request #16, which fixes it: a check interval of 0, a stock list given as text, and prices that are not real numbers. **Task:** REQ-001.
 
 ### QA-014: A crash can lose the record of a trade
 

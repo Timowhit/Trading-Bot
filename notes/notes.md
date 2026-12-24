@@ -29,7 +29,7 @@ The order Claude proposes. Each step depends on the one before.
 - Paper trading only; order calls to Robinhood are disabled. Five strategies, intraday or one decision a day, six market presets, stop-loss, daily loss limit, day-trade guard and kill switch.
 - No evidence yet that any strategy makes money: they have been tested on made-up prices only (ENG-002).
 - Hosted on Render's Starter plan with a 1 GB disk (checked on Render, 2026-12-24). Robinhood has refused its login since at least 2026-12-17, so the hosted bot is running but cannot trade (QA-011, ENG-007).
-- The existing test suite was run on 2026-12-24: 193 passed.
+- The existing test suite was run on 2026-12-24 at that commit: 193 passed.
 
 ## 4. Important decisions
 

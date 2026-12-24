@@ -3,7 +3,7 @@
 Every open task, for everyone, lives here and nowhere else. Other files point to a task by ID and never keep its status. When a task is finished and verified it moves to [archive.notes.md](archive.notes.md) and is removed from this file.
 
 - Goals, plans and decisions: [notes.md](notes.md). QA findings: [tester_findings.md](tester_findings.md). Ideas nobody has approved: [future/](future/2026-12-24-ideas-backlog.md).
-- Last checked against the code: 2026-12-24 (commit `f415a59`, merged pull requests up to #15).
+- Last checked against the code: 2026-12-24 (commit `f415a59`, merged pull requests up to #15; #16 has merged since).
 
 ## Legend
 
@@ -34,10 +34,10 @@ Each has a recommendation. Claude continues with other work until it is answered
 
 ## 3. The owner's goals (in progress)
 
-- [ ] **REQ-001** — Bring the Wedding repository's standards here: `CLAUDE.md`, skills, architecture notes, tests and failure tests. Also fixes QA-002, QA-003, QA-012 and QA-013. | Owner: Claude | Status: In Progress (pull request #16) | Priority: P1
-- [ ] **REQ-002** — Improve the strategies with automatic, continuous backtesting driven by the owner's preferences, with a page for the results. | Owner: Claude | Status: In Progress | Priority: P1 | Refs: T1, T12 and P3 in the old backlog
-- [ ] **REQ-003** — Trade automatically from the chosen strategy: paper by default, real account as an option, recovering from errors and restarts. Also covers QA-004, QA-005 and QA-011, and the owner's rule on automatic strategy switches ([notes.md](notes.md) "Important decisions"). | Owner: Claude | Status: In Progress | Priority: P0 | Refs: T7 in the old backlog
-- [ ] **REQ-004** — Redesign the look of the pages. | Owner: Claude | Status: In Progress | Priority: P1
+- [ ] **REQ-001** — Bring the Wedding repository's standards here: `CLAUDE.md`, skills, architecture notes, tests and failure tests. `CLAUDE.md` and the failure tests are merged (#16); the rest is in review. | Owner: Claude | Status: In Progress (pull request #23) | Priority: P1
+- [ ] **REQ-002** — Improve the strategies with automatic, continuous backtesting driven by the owner's preferences, with a page for the results. | Owner: Claude | Status: In Progress (pull request #21) | Priority: P1 | Refs: T1, T12 and P3 in the old backlog
+- [ ] **REQ-003** — Trade automatically from the chosen strategy: paper by default, real account as an option, recovering from errors and restarts. Also covers QA-004, QA-005 and QA-011, and the owner's rule on automatic strategy switches ([notes.md](notes.md) "Important decisions"). | Owner: Claude | Status: In Progress (pull request #22) | Priority: P0 | Refs: T7 in the old backlog
+- [ ] **REQ-004** — Redesign the look of the pages. | Owner: Claude | Status: In Progress (pull request #20) | Priority: P1
 
 ## 4. Claude can do alone
 
@@ -52,7 +52,7 @@ Each has a recommendation. Claude continues with other work until it is answered
 - [ ] **CLD-007** — Cap the total invested and the overlap between holdings. QQQ, SPY and VOO hold many of the same companies, so three "separate" positions can act like one large one. | Owner: Claude | Status: Not Started | Priority: P1 | Start: after REQ-002 and REQ-003
 - [ ] **CLD-017** — Save a trade and the portfolio change together, so a crash cannot lose the record. | Owner: Claude | Status: Not Started | Priority: P0 | Start: after REQ-003 (same files) | Refs: QA-014
 - [ ] **CLD-019** — Build the real-order connection to Robinhood Agentic Trading, which trades from a separate account. Paper stays the default. Build it only if Robinhood confirms in writing that a program without AI may use it. | Owner: Claude | Status: Blocked (waiting for ENG-008) | Priority: P0 | Start: after ENG-008 and REQ-003 | Refs: `notes/future/2026-12-24-real-order-connections.md` (pull request #18)
-- [ ] **CLD-018** — Refuse to open the dashboard when the secrets file is damaged, instead of treating it as "no password set", and write that file safely. | Owner: Claude | Status: Not Started | Priority: P1 | Start: after pull request #16 merges | Refs: QA-015, `tradingbot/secret_store.py`
+- [ ] **CLD-018** — Refuse to open the dashboard when the secrets file is damaged, instead of treating it as "no password set", and write that file safely. | Owner: Claude | Status: Not Started | Priority: P1 | Start: Now | Refs: QA-015, `tradingbot/secret_store.py`
 
 ### 4.2 Running reliably
 
