@@ -5,6 +5,7 @@ reconciled, owner told. Each test matches a row in docs/architecture/failure-mod
 
 import datetime as dt
 import json
+import os
 import random
 import socket
 import threading
@@ -18,6 +19,7 @@ from tradingbot.broker import RobinhoodBroker
 from tradingbot.market_clock import MarketClock
 from tradingbot.notify import Notifier
 from tradingbot.paper import PaperPortfolio
+from tradingbot.secret_store import SecretStore
 from tradingbot.settings import SettingsFile, default_settings, validate_risk_settings
 from tradingbot.storage import Store
 
@@ -307,6 +309,135 @@ def test_default_and_preset_settings_are_valid():
     assert validate_risk_settings(default_settings()) is None
     for name in MARKET_PRESETS:
         assert validate_risk_settings({**default_settings(), **preset_changes(name)}) is None, name
+
+
+# ---------------- secrets file ----------------
+
+SECRET = 'scrypt-do-not-show-me'
+DAMAGED_SECRETS = {
+    'half written': f'{{"dashboard_password_hash": "{SECRET}'.encode(),
+    'empty': b'',
+    'zeros after a power cut': b'\0' * 64,
+    'not text': b'\xff\xfe' + SECRET.encode(),
+    'not a set of values': f'["{SECRET}"]'.encode(),
+    'just null': b'null',
+    'nested too deeply': b'[' * 200_000,
+    'password erased': b'{"dashboard_password_hash": ""}',
+    'password is null': b'{"dashboard_password_hash": null}',
+    'password is not text': b'{"dashboard_password_hash": 12345}',
+}
+
+
+@pytest.fixture
+def secrets_file(tmp_path):
+    """Where load_app's dashboard keeps its secrets."""
+    path = tmp_path / 'data' / '.bot_secrets.json'
+    path.parent.mkdir()
+    return path
+
+
+@pytest.mark.parametrize('damage', DAMAGED_SECRETS)
+def test_damaged_secrets_file_refuses_to_open_the_dashboard(load_app, secrets_file, capfd, damage):
+    """QA-015: read as empty, it would turn off the password. The file is kept so it can be repaired."""
+    secrets_file.write_bytes(DAMAGED_SECRETS[damage])
+    with pytest.raises(SystemExit) as stopped:
+        load_app()
+    message = str(stopped.value.code)
+    assert str(secrets_file) in message and 'did not start' in message
+    out, err = capfd.readouterr()
+    assert SECRET not in message + out + err
+    assert secrets_file.read_bytes() == DAMAGED_SECRETS[damage]
+
+
+def test_damaged_secrets_file_refuses_to_open_in_the_cloud_even_with_a_password_set(load_app, secrets_file):
+    secrets_file.write_bytes(DAMAGED_SECRETS['half written'])
+    with pytest.raises(SystemExit):
+        load_app(cloud=True, password='hunter22')
+
+
+def test_secrets_file_that_cannot_be_opened_refuses_to_open_the_dashboard(load_app, secrets_file):
+    secrets_file.mkdir()  # like a permission problem, but also works when the tests run as root
+    with pytest.raises(SystemExit) as stopped:
+        load_app()
+    assert 'could not be opened' in str(stopped.value.code)
+
+
+def test_damaged_secrets_file_keeps_secrets_still_in_the_settings_file(load_app, secrets_file):
+    """An old install's secrets move across at startup; a failed move must not lose them."""
+    secrets_file.write_bytes(DAMAGED_SECRETS['half written'])
+    old = {'stocks': ['QQQ'], 'dashboard_password_hash': 'old-hash'}
+    with pytest.raises(SystemExit):
+        load_app(settings=old)
+    assert json.loads((secrets_file.parent / 'bot_settings.json').read_text()) == old
+
+
+def test_new_install_without_a_secrets_file_still_opens(load_app, secrets_file):
+    _, client, _ = load_app()
+    assert client.get('/api/status').status_code == 200
+
+
+@pytest.mark.parametrize('damage', DAMAGED_SECRETS)
+def test_secrets_file_damaged_while_running_keeps_the_dashboard_closed(load_app, secrets_file, damage):
+    m, client, _ = load_app()
+    m.set_dashboard_password('correct horse')
+    client.application.config['PROPAGATE_EXCEPTIONS'] = False  # answer as the real server does
+    secrets_file.write_bytes(DAMAGED_SECRETS[damage])
+    answers = [
+        client.get('/api/status'),
+        client.get('/settings'),
+        client.post('/api/setup-password', json={'password': 'intruder'}),
+        client.post('/api/skip-password'),
+    ]
+    assert [r.status_code for r in answers] == [500] * 4
+    assert all(SECRET not in r.get_data(as_text=True) for r in answers)
+    assert secrets_file.read_bytes() == DAMAGED_SECRETS[damage]  # nothing was saved over it
+
+
+def test_failed_secrets_save_leaves_the_old_secrets(tmp_path):
+    store = SecretStore(str(tmp_path / '.bot_secrets.json'))
+    store.set('dashboard_password_hash', 'keep me')
+    with pytest.raises(TypeError):
+        store.set('rh_token', object())  # json fails half way through writing
+    assert store.get('dashboard_password_hash') == 'keep me'
+    assert [p.name for p in tmp_path.iterdir()] == ['.bot_secrets.json']  # no half-written copy of the secrets
+
+
+def test_secrets_are_on_disk_before_they_replace_the_old_file(tmp_path, monkeypatch):
+    """Otherwise a power cut can leave the new name pointing at an empty file."""
+    steps_taken = []
+    real_fsync, real_replace = os.fsync, os.replace
+    monkeypatch.setattr(os, 'fsync', lambda fd: (steps_taken.append('flush'), real_fsync(fd)))
+    monkeypatch.setattr(os, 'replace', lambda a, b: (steps_taken.append('replace'), real_replace(a, b)))
+    SecretStore(str(tmp_path / '.bot_secrets.json')).set('rh_token', 'abc')
+    assert steps_taken == ['flush', 'replace']
+
+
+@pytest.mark.skipif(os.name == 'nt', reason='Windows has no owner-only file modes')
+def test_leftover_temporary_file_does_not_loosen_the_secrets_permissions(tmp_path):
+    leftover = tmp_path / '.bot_secrets.json.tmp'
+    leftover.write_text('{"half')
+    leftover.chmod(0o644)
+    store = SecretStore(str(tmp_path / '.bot_secrets.json'))
+    store.set('rh_token', 'abc')
+    assert os.stat(store.path).st_mode & 0o777 == 0o600
+
+
+def test_moving_secrets_out_of_the_settings_keeps_the_settings_if_it_fails(tmp_path, monkeypatch):
+    settings = tmp_path / 'bot_settings.json'
+    old = {'trading_halted': {'reason': 'keep me'}, 'rh_token': 'abc'}
+    settings.write_text(json.dumps(old))
+    store = SecretStore(str(tmp_path / '.bot_secrets.json'))
+    real_replace = os.replace
+
+    def crash_on_settings(source, target):
+        if str(target) == str(settings):
+            raise OSError('power cut')
+        real_replace(source, target)
+
+    monkeypatch.setattr(os, 'replace', crash_on_settings)
+    with pytest.raises(OSError):
+        store.migrate_from_settings(str(settings))
+    assert json.loads(settings.read_text()) == old
 
 
 # ---------------- money ----------------

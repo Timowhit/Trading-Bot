@@ -19,6 +19,7 @@ Cloud mode turns on when the host sets PORT (Render, Railway, ...). See README.m
 
 import os
 import secrets
+import sys
 import threading
 import time
 import webbrowser
@@ -37,7 +38,7 @@ from tradingbot.paper import PaperPortfolio
 from tradingbot.presets import MarketRegimeDetector
 from tradingbot.rh_auth import RobinhoodLogin
 from tradingbot.rh_session import RobinhoodSession, default_token_path
-from tradingbot.secret_store import SecretStore
+from tradingbot.secret_store import SecretsFileError, SecretStore
 from tradingbot.settings import SettingsFile
 from tradingbot.storage import Store
 from tradingbot.web import Services, create_app
@@ -65,6 +66,31 @@ if _settings_dir:
 
 # Sensitive values live in a separate owner-only file, never in bot_settings.json
 SECRETS = SecretStore.next_to(SETTINGS_FILE)
+
+
+def _secrets_file_help(problem):
+    """What to tell the owner when the secrets file can't be used: what happened and how to recover."""
+    if IS_CLOUD:
+        fix = (
+            'Set the SECRETS_FILE environment variable to a new file name in the same folder and deploy again.\n'
+            '   Check that DASHBOARD_PASSWORD is set, then use Connect Robinhood to log in again.'
+        )
+    else:
+        fix = (
+            'Restore the file from a backup, or rename it and start again. After renaming it the dashboard has\n'
+            '   no password: set one straight away at /setup-password, then use Connect Robinhood to log in again.'
+        )
+    return (
+        f'❌ The dashboard did not start: {problem}.\n'
+        '   This file holds your dashboard password, so opening without it could let anyone in.\n'
+        f'   {fix}'
+    )
+
+
+try:
+    SECRETS.check()
+except SecretsFileError as e:
+    sys.exit(_secrets_file_help(e))
 _moved_secrets = SECRETS.migrate_from_settings(SETTINGS_FILE)
 if _moved_secrets:
     print(f'🔒 Moved {len(_moved_secrets)} sensitive value(s) out of {SETTINGS_FILE} into the secret store')
