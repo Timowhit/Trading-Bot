@@ -55,7 +55,8 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - run: python -m pytest -q
 
-  # Secrets in any commit. Built from a pinned release through the Go module proxy, so no
+  # Secrets in every commit this change is built on (HEAD: other open branches are checked by their
+  # own pull requests). Known false alarms are in .gitleaks.toml. Built from a pinned release through the Go module proxy, so no
   # third-party action runs with this repository's token.
   secrets:
     runs-on: ubuntu-latest
@@ -67,4 +68,4 @@ jobs:
       - name: Install gitleaks
         run: go install github.com/zricethezav/gitleaks/v8@v8.30.1
       - name: Scan the history for secrets
-        run: '$(go env GOPATH)/bin/gitleaks git --no-banner --redact --exit-code 1 .'
+        run: '$(go env GOPATH)/bin/gitleaks git --no-banner --redact --exit-code 1 --log-opts="HEAD" .'

@@ -12,7 +12,7 @@ What each automated check enforces and what it does not. Add a row when you add 
 | `npx prettier --check .` | CSS, JS, JSON and YAML formatting (not Markdown or templates) | `scripts/check.sh`, CI |
 | `python -m pytest -q` | Every test | `scripts/check.sh`, CI on Python 3.10 and 3.12 |
 | `pip-audit -r requirements.txt` | Known vulnerabilities in what the app installs | CI; by hand after a dependency change |
-| gitleaks | Secrets in any commit | CI |
+| gitleaks | Secrets in every commit behind the change; false alarms go in `.gitleaks.toml`, as narrowly as possible | CI |
 
 CI also runs weekly, so a new advisory shows up without a code change. Dependabot proposes updates; read the release notes before merging one that touches login, sessions or Robinhood.
 
