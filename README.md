@@ -23,7 +23,7 @@ A Python-based trading bot with a real-time web dashboard for monitoring and man
 
 ### Prerequisites
 
-- Python 3.8 or higher
+- Python 3.10 or higher
 - A Robinhood account
 - pip (Python package manager)
 
@@ -107,7 +107,8 @@ scripts/check.sh                      # Windows: scripts\check.bat
 ```
 
 `check` runs ruff, ESLint, Prettier and the tests; CI runs the same steps on every pull request.
-Conventions (layers, no inline code, tokens, accessibility) are in [Claude.md §0](Claude.md#0-conventions).
+CI also scans the dependencies and the git history for known vulnerabilities and secrets. The engineering rules
+are in [CLAUDE.md](CLAUDE.md), and how each system works is in [docs/architecture](docs/architecture/README.md).
 
 ## 📁 Project Structure
 
@@ -156,7 +157,9 @@ Trading-Bot/
 ├── requirements.txt           # Python dependencies (requirements-dev.txt adds pytest)
 ├── .env.example               # Every environment variable, documented
 ├── bot_settings.json          # Your settings (stocks, strategy, risk). No secrets.
-├── Claude.md                  # Project status, roadmap and ideas backlog
+├── CLAUDE.md                  # Engineering rules for every change
+├── docs/architecture/         # How each system works, what must hold, what happens when it fails
+├── .claude/                   # Claude Code skills (workflows) and edit hooks
 ├── Action.md                  # Open decisions / actions for the owner
 └── README.md                  # This file
 ```
@@ -169,7 +172,6 @@ Created automatically when the app runs, and never committed:
 | `.bot_secrets.json` | Robinhood session token, dashboard password hash, session key |
 | `bot_data.sqlite3` | Trade journal, equity history, recent prices, paper portfolio |
 
-The restructure plan and its progress are in [Claude.md §3](Claude.md#3-plan).
 
 ## ☁️ Cloud Deployment (Render)
 

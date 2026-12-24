@@ -4,16 +4,27 @@ on:
   push:
     branches: [Stock_market]
   pull_request:
+  workflow_dispatch:
+  # Weekly, so a new vulnerability in a dependency shows up without waiting for a pull request
+  schedule:
+    - cron: '23 6 * * 1'
+
+# A new push to a pull request cancels its run still in progress; other runs each get their own group
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
+  # The same steps as scripts/check.sh, plus the dependency scan
   pytest:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: '3.12'
           cache: pip
@@ -21,7 +32,7 @@ jobs:
       - run: python -m py_compile Trading_Bot_Dashboard.py scripts/generate_token.py
       - run: ruff check .
       - run: ruff format --check .
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -29,3 +40,31 @@ jobs:
       - run: npx eslint .
       - run: npx prettier --check .
       - run: python -m pytest -q
+      - run: pip-audit -r requirements.txt
+
+  # The oldest Python the README promises
+  oldest-python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.10'
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest -q
+
+  # Secrets in any commit. Built from a pinned release through the Go module proxy, so no
+  # third-party action runs with this repository's token.
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks
+        run: go install github.com/zricethezav/gitleaks/v8@v8.30.1
+      - name: Scan the history for secrets
+        run: '$(go env GOPATH)/bin/gitleaks git --no-banner --redact --exit-code 1 .'
