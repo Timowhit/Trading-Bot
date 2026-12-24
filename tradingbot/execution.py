@@ -275,7 +275,12 @@ class LiveExecutor:
                 self._refused(order, status['state'], now)
         elif status['state'] not in DONE_STATES and age >= cancel_after:
             self.on_event('cancel', f'{order["side"]} {order["symbol"]}: not filled in time')
-            self.connection.cancel(order['id'])
+            try:
+                self.connection.cancel(order['id'])
+            except Exception as e:
+                # The fill above is already in the book, so it must still be returned and journaled
+                self.log(f'⚠️ Could not cancel the {order["symbol"]} order, trying again soon: {e}')
+                self.unchecked.add(order['symbol'])
         return fill
 
     def _find(self, order, age):

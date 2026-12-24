@@ -286,3 +286,18 @@ def test_equity_history_from_older_versions_is_kept(tmp_path):
         store = Store(path)
         assert store.equity_curve() == [{'ts': '2026-12-01T10:00:00-05:00', 'equity': 900, 'cash': 100}]
         store.close()
+
+
+def test_a_fill_is_still_reported_when_the_cancel_after_it_fails(live, rh):
+    live.buy('AAA', 4, 10.0, 'dip', NOW)
+    rh.fill(shares=1)
+
+    def broken(order_id):
+        raise ConnectionError('no route')
+
+    rh.cancel = broken
+    [fill] = live.settle(later(CANCEL_AFTER_SECONDS))
+    assert (fill.side, fill.shares) == ('BUY', 1)
+    assert live.book.orders[0]['filled'] == 1  # still open, so it is checked and cancelled later
+    with pytest.raises(OrderNotPlaced):
+        live.buy('BBB', 1, 10.0, 'dip', later(CANCEL_AFTER_SECONDS))
