@@ -1,6 +1,7 @@
 # Ways to place real orders
 
-- **Status:** PROPOSED. This is research for the owner's decision SHR-003; nothing here is approved.
+- **Decision (owner, 2026-12-24, SHR-003):** Robinhood Agentic Trading, built only if Robinhood confirms that a program without AI may use it. Until then real orders stay off. The recommendation below was Alpaca and is kept as the record of the advice given.
+- **Status:** Waiting for the owner to ask Robinhood support. The question to send is under "If the owner prefers Robinhood".
 - **Task:** CLD-001. **Date:** 2026-12-24. Services change, so check the linked pages again before opening an account.
 - **How it was checked:** public web pages, plus the source code of `robin-stocks` 3.4.0. No account was opened, no login was used and no order was placed.
 
