@@ -7,7 +7,7 @@ import pytest
 from test_app_security import load_app, login  # noqa: F401  (fixture)
 from test_optimizer import swing_settings, waves
 
-from tradingbot.autotest import CannotApply, StrategyTester, apply_recommendation, last_finished_day
+from tradingbot.autotest import StrategyTester, apply_recommendation, last_finished_day
 from tradingbot.market_clock import ET, MarketClock
 from tradingbot.settings import SettingsFile, default_settings
 from tradingbot.storage import KEEP_BACKTESTS, Store
@@ -173,11 +173,11 @@ def test_auto_apply_never_touches_a_live_account(bench):
 def test_apply_refuses_stale_and_empty_recommendations(bench):
     b = bench()
     run = b.tester.check()
-    with pytest.raises(CannotApply):
-        apply_recommendation(b.settings, b.store, {**run, 'verdict': 'keep'})
+    assert 'did not recommend' in apply_recommendation(b.settings, b.store, {**run, 'verdict': 'keep'})
     b.settings.update(stop_loss_pct=0.2)
-    with pytest.raises(CannotApply, match='changed'):
-        apply_recommendation(b.settings, b.store, run)
+    before = b.settings.load()
+    assert 'changed after this test' in apply_recommendation(b.settings, b.store, run)
+    assert b.settings.load() == before
 
 
 def test_old_runs_are_dropped(tmp_path):

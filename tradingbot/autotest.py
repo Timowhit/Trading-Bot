@@ -27,10 +27,6 @@ CLOSE_SETTLE = dt.timedelta(minutes=30)  # daily closes are final a little after
 METHOD_VERSION = 1  # raise when optimizer.py changes its results, so saved runs are redone
 
 
-class CannotApply(Exception):
-    """The recommendation can't be applied; the message is written for the user."""
-
-
 def settings_hash(settings):
     """Identifies everything in the settings that a run depends on."""
     settings = {**default_settings(), **settings}
@@ -56,19 +52,19 @@ def apply_recommendation(settings_file, store, run, automatic=False):
     """
     Write a saved run's recommendation into the settings, and note that on the run.
 
-    Raises:
-        CannotApply: nothing to apply, or the settings changed since the run
+    Returns:
+        None when applied, else why not, written for the user
     """
     recommendation = run.get('recommendation')
     if run.get('verdict') != 'switch' or not recommendation:
-        raise CannotApply('This test did not recommend a change.')
+        return 'This test did not recommend a change.'
     settings = settings_file.load()
     if settings_hash(settings) != run.get('settings_hash'):
-        raise CannotApply('Your settings changed after this test. Wait for the new test, then try again.')
+        return 'Your settings changed after this test. Wait for the new test, then try again.'
     changes = recommendation['changes']
     error = validate_risk_settings({**settings, **changes})
     if error:
-        raise CannotApply(error)
+        return error
     settings_file.update(
         **changes,
         preset_applied=None,  # the setup no longer matches a preset
@@ -76,6 +72,7 @@ def apply_recommendation(settings_file, store, run, automatic=False):
         strategy_applied_at=dt.datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
     )
     store.mark_backtest_applied(run['id'], MarketClock.now(), automatic)
+    return None
 
 
 class PricesUnavailable(Exception):
@@ -230,11 +227,10 @@ class StrategyTester:
             and run['current']['comparable']
         )
         if automatic:
-            try:
-                apply_recommendation(self.settings, self.store, run, automatic=True)
-                applied = True
-            except CannotApply as e:
-                self.log(f'Recommendation not applied: {e}')
+            error = apply_recommendation(self.settings, self.store, run, automatic=True)
+            applied = error is None
+            if error:
+                self.log(f'Recommendation not applied: {error}')
         key = json.dumps([run['settings_hash'], run['recommendation']['changes']], sort_keys=True)
         if not applied and self.store.get_json('backtest_notified') == key:
             return  # the same advice as last time

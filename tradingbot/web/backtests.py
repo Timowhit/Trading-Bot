@@ -2,7 +2,7 @@
 
 from flask import Blueprint, jsonify, redirect, render_template, request
 
-from ..autotest import CannotApply, apply_recommendation, settings_hash
+from ..autotest import apply_recommendation, settings_hash
 from ..credentials import credentials_exist
 from ..preferences import HORIZONS, RISK_PROFILES, preferences_from
 from ..strategy import STRATEGIES
@@ -68,8 +68,7 @@ def api_backtests_apply():
     run = S.store.backtest(run_id)
     if not run:
         return jsonify({'success': False, 'message': 'That test no longer exists'}), 404
-    try:
-        apply_recommendation(S.settings, S.store, run)
-    except CannotApply as e:
-        return jsonify({'success': False, 'message': str(e)}), 409
+    error = apply_recommendation(S.settings, S.store, run)
+    if error:
+        return jsonify({'success': False, 'message': error}), 409
     return jsonify({'success': True, 'message': f'Now using: {run["recommendation"]["description"]}'})
