@@ -195,8 +195,6 @@ def api_skip_password():
     # Skipping is only possible when no password exists, and never in cloud mode
     if is_auth_enabled() or S.is_cloud:
         return jsonify({'success': False, 'message': 'Password setup cannot be skipped'}), 403
-    settings = S.settings.load()
-    settings['password_skipped'] = True
-    S.settings.save(settings)
+    S.settings.update(password_skipped=True)
     session['authenticated'] = True
     return jsonify({'success': True})

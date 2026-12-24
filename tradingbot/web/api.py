@@ -47,10 +47,8 @@ def apply_strategy_api():
 
         if strategy == 'saved':
             # Keep existing settings, just mark that user chose saved
-            settings = S.settings.load()
-            settings['strategy_source'] = 'saved'
-            settings['strategy_applied_at'] = dt.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-            S.settings.save(settings)
+            applied_at = dt.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+            S.settings.update(strategy_source='saved', strategy_applied_at=applied_at)
             return jsonify({'success': True, 'message': 'Saved strategy applied'})
 
         elif strategy in MARKET_PRESETS:
@@ -110,14 +108,14 @@ def handle_settings():
     if not isinstance(incoming, dict):
         return jsonify({'success': False, 'message': 'Expected a JSON object'}), 400
     # Merge into existing settings; secrets and bot-managed state can't be set from the browser
-    settings = S.settings.load()
-    for key, value in incoming.items():
-        if key not in SECRET_KEYS and key not in PROTECTED_SETTINGS:
-            settings[key] = value
+    before = S.settings.load()
+    allowed = {k: v for k, v in incoming.items() if k not in SECRET_KEYS and k not in PROTECTED_SETTINGS}
+    settings = {**before, **allowed}
     error = validate_risk_settings(settings)
     if error:
         return jsonify({'success': False, 'message': error}), 400
-    S.settings.save(settings)
+    # Write only what this request changed, so a kill switch pressed meanwhile isn't overwritten
+    S.settings.update(**{k: v for k, v in settings.items() if k in allowed or before.get(k) != v})
     return jsonify({'success': True})
 
 

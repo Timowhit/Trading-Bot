@@ -95,14 +95,22 @@ class BotRunner:
 
     def start(self):
         """Start the loop in a background thread. Returns (started, message)."""
-        halted = self.settings.load().get('trading_halted')
-        if halted:
-            return False, f'Trading is halted: {halted.get("reason")}. Resume it from the dashboard first.'
         with self.lock:  # check-and-set under one lock so two callers can't both start it
             if self.state['running']:
                 return False, 'Bot is already running'
             self.state['running'] = True
+        # Clear the stop flag before reading the halt: one pressed from here on sets it again
         self.stop_event.clear()
+        try:
+            halted = self.settings.load().get('trading_halted')
+        except ValueError as e:
+            # Defaults would drop a halt and the owner's risk limits, so don't trade on them
+            self.log(f'Settings file is unreadable: {e}')
+            self.set(running=False)
+            return False, "The settings file can't be read, so the bot was not started. Fix or restore it first."
+        if halted:
+            self.set(running=False)
+            return False, f'Trading is halted: {halted.get("reason")}. Resume it from the dashboard first.'
         self.thread = threading.Thread(target=self.run, daemon=True)
         self.thread.start()
         return True, 'Bot started'
@@ -363,6 +371,8 @@ class BotRunner:
 
         signals, smas, ratios, triggers, decisions = {}, {}, {}, {}, {}
         for stock in stocks:
+            if self.stop_event.is_set():  # halted or stopped during this pass: no more orders
+                break
             try:
                 price = price_dict[stock]
                 log(f'\n{stock}: ${price:.2f}')

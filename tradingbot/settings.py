@@ -7,6 +7,9 @@ on demand, so a saved change applies the next time the bot starts.
 
 import datetime as dt
 import json
+import os
+import re
+import threading
 
 from .market_clock import MarketClock
 
@@ -71,10 +74,16 @@ def default_settings():
 
 
 class SettingsFile:
-    """bot_settings.json, merged over the defaults on every load."""
+    """
+    bot_settings.json, merged over the defaults on every load.
+
+    The bot thread and web requests both write it, so change it with update(): it locks the
+    whole load-change-save. load() raises ValueError when the file isn't valid JSON.
+    """
 
     def __init__(self, path):
         self.path = path
+        self._lock = threading.RLock()
 
     def load(self):
         settings = default_settings()
@@ -86,18 +95,23 @@ class SettingsFile:
         return settings
 
     def save(self, settings):
-        with open(self.path, 'w') as f:
-            json.dump(settings, f, indent=2)
+        """Replace the file in one step, so a crash part way leaves the old settings intact."""
+        tmp = f'{self.path}.tmp'
+        with self._lock:
+            with open(tmp, 'w') as f:
+                json.dump(settings, f, indent=2)
+            os.replace(tmp, self.path)
 
     def update(self, **changes):
         """Load, apply changes (a value of None removes the key), save."""
-        settings = self.load()
-        for key, value in changes.items():
-            if value is None:
-                settings.pop(key, None)
-            else:
-                settings[key] = value
-        self.save(settings)
+        with self._lock:
+            settings = self.load()
+            for key, value in changes.items():
+                if value is None:
+                    settings.pop(key, None)
+                else:
+                    settings[key] = value
+            self.save(settings)
         return settings
 
 
@@ -130,9 +144,22 @@ def make_market_clock(settings):
     return MarketClock(open_time, close_time, settings.get('extra_market_holidays') or [])
 
 
+# A ticker as Robinhood writes it: QQQ, BRK.B
+SYMBOL = re.compile(r'[A-Z][A-Z0-9.-]{0,9}')
+
+
 def validate_risk_settings(settings):
     """Return an error message if a risk setting is out of range, else None (normalizes in place)."""
+    stocks = settings.get('stocks') or []
+    if not isinstance(stocks, list) or not all(isinstance(s, str) for s in stocks):
+        return 'stocks must be a list of ticker symbols'
+    settings['stocks'] = [s.strip().upper() for s in stocks]
+    for symbol in settings['stocks']:
+        if not SYMBOL.fullmatch(symbol):
+            return f"'{symbol}' is not a valid ticker symbol"
+
     limits = {
+        'trading_buffer': (0.0001, 0.5),
         'limit_offset_pct': (0, 0.05),
         'stop_loss_pct': (0, 0.5),
         'take_profit_pct': (0, 5),
@@ -151,7 +178,13 @@ def validate_risk_settings(settings):
 
     if settings.get('timeframe', 'intraday') not in TIMEFRAMES:
         return f'timeframe must be one of: {", ".join(TIMEFRAMES)}'
-    whole_numbers = {'swing_sma_days': (2, 200), 'swing_decision_lead_minutes': (1, 120)}
+    whole_numbers = {
+        'check_interval': (5, 3600),  # seconds; any faster would hammer Robinhood
+        'sma_window': (2, 500),
+        'min_shares_to_buy': (1, 1_000_000),
+        'swing_sma_days': (2, 200),
+        'swing_decision_lead_minutes': (1, 120),
+    }
     for key, (low, high) in whole_numbers.items():
         try:
             value = int(settings.get(key, low))
