@@ -507,3 +507,22 @@ body :is(input, select, textarea):focus-visible {
         font-size: 1.7rem;
     }
 }
+
+/* Chart series, in fixed order. Checked for color-blind separation on both surfaces. */
+:root {
+    --series-tested: #2fa08e;
+    --series-current: #c98500;
+    --series-held: #8f83e0;
+}
+@media (prefers-color-scheme: light) {
+    :root:not([data-theme='dark']) {
+        --series-tested: #008573;
+        --series-current: #b3731d;
+        --series-held: #6b5fc0;
+    }
+}
+:root[data-theme='light'] {
+    --series-tested: #008573;
+    --series-current: #b3731d;
+    --series-held: #6b5fc0;
+}

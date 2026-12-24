@@ -83,3 +83,10 @@ def test_daily_loss_guard():
 
 def test_decide_blocks_reentry_when_not_allowed():
     assert decide('BUY', 100.0, 0, 0, 10_000, SETTINGS, allow_buy=False).action is None
+
+
+def test_reason_names_the_strategy_that_signalled():
+    """QA-009: every strategy used to be journaled as an SMA band trade."""
+    settings = {'strategy': 'rsi', 'max_cash_per_stock': 0.5}
+    assert decide('BUY', 10, 0, 0, 1000, settings).reason == 'RSI oversold / overbought: buy signal'
+    assert decide('SELL', 10, 5, 10, 0, settings).reason == 'RSI oversold / overbought: sell signal'

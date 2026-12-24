@@ -8,6 +8,7 @@ exercises exactly the rules the bot trades with.
 from dataclasses import dataclass
 
 from .risk import exit_reason, limit_price
+from .strategy import STRATEGIES
 
 
 @dataclass
@@ -16,6 +17,11 @@ class Decision:
     shares: float = 0
     limit: float = 0.0
     reason: str = ''
+
+
+def _strategy_label(settings):
+    name = settings.get('strategy', 'sma')
+    return STRATEGIES.get(name, name)
 
 
 def decide(signal, price, held_shares, avg_cost, cash, settings, allow_buy=True):
@@ -47,7 +53,9 @@ def decide(signal, price, held_shares, avg_cost, cash, settings, allow_buy=True)
                 f'{label}: {change:+.1%} vs avg cost ${avg_cost:,.2f}',
             )
         if signal == 'SELL':
-            return Decision('SELL', held_shares, limit_price(price, 'SELL', offset), 'Price above SMA band')
+            return Decision(
+                'SELL', held_shares, limit_price(price, 'SELL', offset), f'{_strategy_label(settings)}: sell signal'
+            )
         return Decision(None, reason='Holding')
 
     if signal == 'BUY':
@@ -57,6 +65,6 @@ def decide(signal, price, held_shares, avg_cost, cash, settings, allow_buy=True)
         shares = int(budget / price)
         if shares < settings.get('min_shares_to_buy', 1):
             return Decision(None, reason=f'Budget ${budget:,.2f} buys fewer than the minimum shares')
-        return Decision('BUY', shares, limit_price(price, 'BUY', offset), 'Price below SMA band')
+        return Decision('BUY', shares, limit_price(price, 'BUY', offset), f'{_strategy_label(settings)}: buy signal')
 
     return Decision(None, reason='No signal')

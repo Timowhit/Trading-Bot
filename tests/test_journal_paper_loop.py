@@ -135,7 +135,7 @@ def test_bot_loop_trades_paper_portfolio(load_app, monkeypatch):
     assert [t['side'] for t in trades] == ['BUY', 'SELL']
     buy, sell = trades
     assert buy['shares'] == 5  # 50% of $1,000 paper cash at ~$95
-    assert sell['pnl'] > 0 and sell['reason'] == 'Price above SMA band'
+    assert sell['pnl'] > 0 and sell['reason'] == 'SMA mean reversion: sell signal'
     assert m.PAPER.starting_cash == 1_000  # paper_starting_cash, not the real $50k
     assert m.PAPER.positions == {}
     assert m.PAPER.cash > 1_000

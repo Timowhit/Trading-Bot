@@ -28,6 +28,7 @@ import robin_stocks.robinhood.authentication as rh_auth_module
 import robin_stocks.robinhood.helper as rh_helper
 from dotenv import load_dotenv
 
+from tradingbot.autotest import StrategyTester
 from tradingbot.bot import BotRunner
 from tradingbot.broker import RobinhoodBroker
 from tradingbot.credentials import credentials_exist
@@ -112,6 +113,8 @@ NOTIFIER = Notifier(channels_from_env(), settings_loader=SETTINGS.load)
 BROKER = RobinhoodBroker(rh)
 RUNNER = BotRunner(BROKER, SETTINGS, STORE, PAPER, paper_lock, _bot_login_check, mode=TRADING_MODE, notifier=NOTIFIER)
 MARKET_REGIME = MarketRegimeDetector(BROKER, _bot_login_check)
+# Re-tests the strategy after every trading day; the thread starts with the server
+TESTER = StrategyTester(BROKER, SETTINGS, STORE, _bot_login_check, notifier=NOTIFIER)
 
 SERVICES = Services(
     is_cloud=IS_CLOUD,
@@ -127,6 +130,7 @@ SERVICES = Services(
     rh_login=RH_LOGIN,
     login_limiter=LoginRateLimiter(max_failures=5, window_seconds=15 * 60),
     env_file_path=ENV_FILE_PATH,
+    tester=TESTER,
     notifier=NOTIFIER,
     trading_mode=TRADING_MODE,
 )
@@ -264,6 +268,8 @@ if __name__ == '__main__':
         started, message = RUNNER.start()
         if not started:
             print(f'   Not started: {message}')
+
+    TESTER.start()
 
     # Run Flask web server
     # Locally, listen on this computer only; set HOST=0.0.0.0 to allow other devices
