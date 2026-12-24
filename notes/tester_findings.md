@@ -47,6 +47,13 @@ The single place where findings are described and classified. The work to fix on
 
 - **Defect, P1.** Reproduced: an RSI buy is recorded as "Price below SMA band". **Task:** CLD-006.
 
+### QA-011: An expired Robinhood login goes unnoticed and stops all trading
+
+- **Defect, P0.** Seen on the hosted bot, 2026-12-24. **Task:** REQ-003 (the bot), ENG-007 (reconnecting now).
+- **Evidence:** Render's logs show `401 Unauthorized` from Robinhood, then `Error in iteration: 'NoneType' object is not subscriptable`, repeated from 2026-12-17 (the oldest line kept) to 2026-12-24.
+- **Cause (read in the code):** the login is checked only when the bot starts, and `RobinhoodSession.logged_in` stays true once set, so an expired login is never noticed.
+- **Expected:** the bot sees the refused login, says so on the dashboard and in a notification, pauses, and carries on after reconnecting.
+
 ## 2. Improvements to check
 
 ### QA-010: The intraday settings may almost never trade

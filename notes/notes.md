@@ -18,9 +18,9 @@ From the owner, 2026-12-24 (part spoken): improve the trading strategies; backte
 
 The order Claude proposes. Each step depends on the one before.
 
-1. **Finish the four goals in progress:** REQ-001 to REQ-004. Meanwhile CLD-001 and CLD-008 can run, because nothing else touches their files.
-2. **Close the P0 fixes:** CLD-002, CLD-003 and CLD-004.
-3. **Collect evidence:** settle hosting (SHR-001), test on real prices (ENG-002), then run the paper trial (ENG-005) while the rest of the list is built.
+1. **Finish the four goals in progress:** REQ-001 to REQ-004. CLD-001 and CLD-008 run alongside.
+2. **Close the P0 fixes:** CLD-002, CLD-003 and CLD-004, being fixed with REQ-003.
+3. **Collect evidence:** reconnect Robinhood (ENG-007), test on real prices (ENG-002), then run the paper trial (ENG-005) while the rest of the list is built.
 4. **Consider real money:** agree the bar (SHR-002) and the connection (SHR-003); the owner then makes the switch (ENG-006).
 5. **Consider selling it:** SHR-007, only once the bot has a record.
 
@@ -28,6 +28,7 @@ The order Claude proposes. Each step depends on the one before.
 
 - Paper trading only; order calls to Robinhood are disabled. Five strategies, intraday or one decision a day, six market presets, stop-loss, daily loss limit, day-trade guard and kill switch.
 - No evidence yet that any strategy makes money: they have been tested on made-up prices only (ENG-002).
+- Hosted on Render's Starter plan with a 1 GB disk (checked on Render, 2026-12-24). Robinhood has refused its login since at least 2026-12-17, so the hosted bot is running but cannot trade (QA-011, ENG-007).
 - The existing test suite was run on 2026-12-24: 193 passed.
 
 ## 4. Important decisions
@@ -35,12 +36,14 @@ The order Claude proposes. Each step depends on the one before.
 Most recent first. The owner's words are quoted.
 
 - **2026-12-24, real money:** "Default to paper trading, but always add the option for real account use."
+- **2026-12-24, hosting (decision card, was SHR-001):** Render's paid Starter plan for the paper trial. The service is already on it.
+- **2026-12-24, automatic strategy switches (decision card, was SHR-004):** automatic on paper, ask the owner first on a real account.
 - **2026-12-24, how we work:** Claude carries out what it can alone; the owner reviews and approves decisions as they come up.
 - **Strategy timeframe (old item A6):** "Yes, it should have as many possibilities as we can reliably make." Built as intraday or daily swing, for any preset (PR #13).
 - **Project direction (old item A5):** "This is for personal use but I want it to reach a level of compliance for app distribution sales or commission on profit." See SHR-007.
-- **Hosting (old item A3):** Render, on the free plan "until proven to do well". Revisited in SHR-001, because the free plan cannot keep the record that would prove it.
+- **Hosting (old item A3):** Render, on the free plan "until proven to do well". Replaced by the 2026-12-24 decision above.
 - **Structure:** Python and Flask throughout, with no second Node server. Wedding is a model for standards, not for code.
 
 ## 5. Outstanding questions
 
-The decisions waiting for the owner are SHR-001 to SHR-007 in [actions.md](actions.md). SHR-001 and SHR-002 matter most.
+The decisions waiting for the owner are the `SHR-` tasks in [actions.md](actions.md). SHR-002 matters most.

@@ -4,7 +4,16 @@ Permanent record. Open work lives in [actions.md](actions.md). Add new records a
 
 ## 1. Completed tasks
 
-None yet under the current IDs.
+### SHR-001: Where the bot runs
+
+- **Source:** old item A3 and the hosting decision card. **Owner:** Engineer and Claude. **Final status:** Completed, 2026-12-24.
+- **Evidence:** Render lists the service on the Starter plan with a 1 GB disk at `/var/data`.
+- **Outcome:** the owner chose Starter; nothing had to change. The task had wrongly assumed the free plan, from the owner's earlier answer in A3.
+
+### SHR-004: Whether backtesting may switch the strategy by itself
+
+- **Source:** decision card. **Owner:** Engineer and Claude. **Final status:** Completed, 2026-12-24.
+- **Outcome:** automatic on paper, ask first on a real account. Built as part of REQ-002 and REQ-003.
 
 ## 2. Work finished before this list (moved from `Action.md`, 2026-12-24)
 
@@ -14,7 +23,7 @@ None yet under the current IDs.
 | --- | --- | --- |
 | A1 | Merge the first merge pull request | Done, PR #4, 2026-11-29 |
 | A2 | Delete the SwingTrader repository | Owner: done |
-| A3 | Move hosting from Railway to Render | Owner: done, on the free plan. Follow-up: SHR-001 |
+| A3 | Move hosting from Railway to Render | Owner: done. On the Starter plan when checked on 2026-12-24 (SHR-001) |
 | A4 | Approve the roadmap | Approved 2026-11-29 |
 | A5 | Personal tool or product? | Answered; recorded in [notes.md](notes.md). Follow-up: SHR-007 |
 | A6 | Strategy timeframe | Answered; both styles built, PR #13, 2026-12-01 |
