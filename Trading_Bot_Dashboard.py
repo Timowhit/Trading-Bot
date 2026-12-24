@@ -36,6 +36,8 @@ from tradingbot.market_clock import MarketClock  # noqa: F401  (tests use it thr
 from tradingbot.notify import Notifier, channels_from_env
 from tradingbot.paper import PaperPortfolio
 from tradingbot.presets import MarketRegimeDetector
+from tradingbot.rh_agent import RobinhoodAgent
+from tradingbot.rh_agent_login import AgentLogin
 from tradingbot.rh_auth import RobinhoodLogin
 from tradingbot.rh_session import RobinhoodSession, default_token_path, limit_request_time
 from tradingbot.secret_store import SecretStore
@@ -120,9 +122,18 @@ def _bot_login_check():
 # Trade / halt / error / daily-summary messages; channels come from NOTIFY_* env vars
 NOTIFIER = Notifier(channels_from_env(), settings_loader=SETTINGS.load)
 
-# Reads prices and the account. No order_connection is passed to the runner, so only paper trading is
-# possible until an approved connection for real orders exists.
-BROKER = RobinhoodBroker(rh)
+BROKER = RobinhoodBroker(rh)  # reads prices and the account, never sends orders
+
+
+def _live_order(key):
+    """The bot's own record of one open real order, or None."""
+    with paper_lock:
+        return next((dict(order) for order in RUNNER.live.orders if order['key'] == key), None)
+
+
+# Real orders. Refuses everything until ROBINHOOD_ALLOWS_THIS_PROGRAM; after that the owner still has to
+# sign in on the Settings page and switch to the real account.
+RH_AGENT = RobinhoodAgent(AgentLogin(SECRETS), _live_order)
 RUNNER = BotRunner(
     BROKER,
     SETTINGS,
@@ -132,6 +143,7 @@ RUNNER = BotRunner(
     _bot_login_check,
     notifier=NOTIFIER,
     on_connection_lost=RH_SESSION.forget,
+    order_connection=RH_AGENT,
 )
 AUTO_START_BOT = os.getenv('AUTO_START_BOT', '').lower() in ('1', 'true', 'yes')
 AUTOPILOT = Autopilot(RUNNER, SETTINGS, enabled_by_default=AUTO_START_BOT)
@@ -153,6 +165,7 @@ SERVICES = Services(
     env_file_path=ENV_FILE_PATH,
     notifier=NOTIFIER,
     autopilot=AUTOPILOT,
+    rh_agent=RH_AGENT,
 )
 app = create_app(SERVICES, secret_key=_load_secret_key())  # stable key: logins survive redeploys
 

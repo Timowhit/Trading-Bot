@@ -30,6 +30,7 @@ class Services:
     env_file_path: str  # local .env holding Robinhood credentials
     notifier: Any = None  # tradingbot.notify.Notifier
     autopilot: Any = None  # tradingbot.autopilot.Autopilot
+    rh_agent: Any = None  # tradingbot.rh_agent.RobinhoodAgent, real orders
 
     @property
     def trading_mode(self):

@@ -53,6 +53,9 @@ class OrderConnection(Protocol):
     `key` is made by the bot, one per order: the brokerage must refuse to act twice on the same key.
     """
 
+    def problem(self):
+        """Why no order can be sent now (not signed in, for example), or None. Makes no network call."""
+
     def balances(self):
         """{'cash', 'equity'} of the account the orders trade in."""
 

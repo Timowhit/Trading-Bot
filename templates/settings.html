@@ -623,6 +623,7 @@
         </div>
     </form>
 
+    {% include '_real_orders.html' %}
     {% include '_trading_account.html' %}
 </div>
 
@@ -639,4 +640,5 @@
 </div>
 {% endblock %}
 {% block scripts %}<script src="{{ asset('js/settings.js') }}"></script>
-<script src="{{ asset('js/trading_account.js') }}"></script>{% endblock %}
+<script src="{{ asset('js/trading_account.js') }}"></script>
+<script src="{{ asset('js/real_orders.js') }}"></script>{% endblock %}

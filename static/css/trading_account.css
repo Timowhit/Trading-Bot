@@ -22,3 +22,6 @@
 .trading-account .btn-danger:hover {
     color: var(--on-accent); /* the default text color is too dark on red */
 }
+.trading-account a {
+    color: var(--text-strong); /* readable in both themes */
+}

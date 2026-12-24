@@ -10,7 +10,8 @@ const ACTIVITY_NAMES = {
     mode: 'Account switched',
     order: 'Order sent',
     cancel: 'Order cancelled',
-    refused: 'Order refused'
+    refused: 'Order refused',
+    connect: 'Real orders connection'
 };
 
 function showAccountMessage(text) {
