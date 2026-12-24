@@ -17,8 +17,10 @@ Files it creates (never commit them):
 Cloud mode turns on when the host sets PORT (Render, Railway, ...). See README.md.
 """
 
+import errno
 import os
 import secrets
+import sys
 import threading
 import time
 import webbrowser
@@ -42,6 +44,7 @@ from tradingbot.settings import SettingsFile
 from tradingbot.storage import Store
 from tradingbot.web import Services, create_app
 from tradingbot.web import auth as web_auth
+from tradingbot.web.server import open_server
 from tradingbot.web_security import LoginRateLimiter
 
 # Values in .env are read literally (passwords may contain $)
@@ -159,7 +162,7 @@ def open_browser():
     Open the dashboard in the default web browser.
 
     Runs in a background thread with a short delay to give
-    the Flask server time to start.
+    the server time to start.
     Only runs in local mode, not cloud.
     """
     if IS_CLOUD:
@@ -253,6 +256,19 @@ if __name__ == '__main__':
 
     print('=' * 60)
 
+    # Open the port before anything can trade: a second copy started by mistake stops here.
+    # Locally, listen on this computer only; set HOST=0.0.0.0 to allow other devices
+    # on your network. Cloud hosts need 0.0.0.0.
+    host = os.getenv('HOST', '0.0.0.0' if IS_CLOUD else '127.0.0.1')
+    try:
+        server = open_server(app, host, PORT, is_cloud=IS_CLOUD)
+    except OSError as e:
+        if e.errno == errno.EADDRINUSE:
+            print(f'❌ Port {PORT} is already in use. The bot may already be running in another window.')
+        else:
+            print(f'❌ Could not open {host}:{PORT}: {e}')
+        sys.exit(1)
+
     # Start browser opener in background thread (local mode only)
     if not IS_CLOUD:
         browser_thread = threading.Thread(target=open_browser, daemon=True)
@@ -265,8 +281,4 @@ if __name__ == '__main__':
         if not started:
             print(f'   Not started: {message}')
 
-    # Run Flask web server
-    # Locally, listen on this computer only; set HOST=0.0.0.0 to allow other devices
-    # on your network. Cloud hosts need 0.0.0.0. debug=False because we run our own threads.
-    host = os.getenv('HOST', '0.0.0.0' if IS_CLOUD else '127.0.0.1')
-    app.run(host=host, port=PORT, debug=False)
+    server.run()  # answers requests until Ctrl+C
