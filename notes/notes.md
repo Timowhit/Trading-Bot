@@ -1,0 +1,46 @@
+# Project notes: goals, plans and decisions
+
+This file owns **why** and **what next**; it does not track status. Task status lives only in [actions.md](actions.md) (refer to a task by ID), QA findings in [tester_findings.md](tester_findings.md), and finished work in [archive.notes.md](archive.notes.md).
+
+## 1. Active project requests
+
+From the owner, 2026-12-24 (part spoken): improve the trading strategies; backtest continuously and automatically, based on the owner's preferences; automate the trading; refresh the page's look; and work to the Wedding repository's standards for structure, testing and failure testing.
+
+| Request | Task |
+| --- | --- |
+| Wedding's standards, skills and failure testing | REQ-001 |
+| Better strategies through continuous, preference-driven backtesting | REQ-002 |
+| Automated trading, paper by default with a real-account option | REQ-003 |
+| New look for the pages | REQ-004 |
+| A list of ideas and plans, run through together, the owner approving decisions as they come | this list |
+
+## 2. Plan
+
+The order Claude proposes. Each step depends on the one before.
+
+1. **Finish the four goals in progress:** REQ-001 to REQ-004. Meanwhile CLD-001 and CLD-008 can run, because nothing else touches their files.
+2. **Close the P0 fixes:** CLD-002, CLD-003 and CLD-004.
+3. **Collect evidence:** settle hosting (SHR-001), test on real prices (ENG-002), then run the paper trial (ENG-005) while the rest of the list is built.
+4. **Consider real money:** agree the bar (SHR-002) and the connection (SHR-003); the owner then makes the switch (ENG-006).
+5. **Consider selling it:** SHR-007, only once the bot has a record.
+
+## 3. Current state (commit `f415a59`, 2026-12-24)
+
+- Paper trading only; order calls to Robinhood are disabled. Five strategies, intraday or one decision a day, six market presets, stop-loss, daily loss limit, day-trade guard and kill switch.
+- No evidence yet that any strategy makes money: they have been tested on made-up prices only (ENG-002).
+- The existing test suite was run on 2026-12-24: 193 passed.
+
+## 4. Important decisions
+
+Most recent first. The owner's words are quoted.
+
+- **2026-12-24, real money:** "Default to paper trading, but always add the option for real account use."
+- **2026-12-24, how we work:** Claude carries out what it can alone; the owner reviews and approves decisions as they come up.
+- **Strategy timeframe (old item A6):** "Yes, it should have as many possibilities as we can reliably make." Built as intraday or daily swing, for any preset (PR #13).
+- **Project direction (old item A5):** "This is for personal use but I want it to reach a level of compliance for app distribution sales or commission on profit." See SHR-007.
+- **Hosting (old item A3):** Render, on the free plan "until proven to do well". Revisited in SHR-001, because the free plan cannot keep the record that would prove it.
+- **Structure:** Python and Flask throughout, with no second Node server. Wedding is a model for standards, not for code.
+
+## 5. Outstanding questions
+
+The decisions waiting for the owner are SHR-001 to SHR-007 in [actions.md](actions.md). SHR-001 and SHR-002 matter most.

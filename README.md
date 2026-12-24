@@ -157,7 +157,7 @@ Trading-Bot/
 ├── .env.example               # Every environment variable, documented
 ├── bot_settings.json          # Your settings (stocks, strategy, risk). No secrets.
 ├── Claude.md                  # Project status, roadmap and ideas backlog
-├── Action.md                  # Open decisions / actions for the owner
+├── notes/                     # actions.md (every open task), notes.md (goals, decisions), findings, archive, ideas
 └── README.md                  # This file
 ```
 

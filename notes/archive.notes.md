@@ -1,0 +1,28 @@
+# Archive: completed and retired work
+
+Permanent record. Open work lives in [actions.md](actions.md). Add new records at the end of their section; never rewrite an existing one, add a note under it. Each record gives source, owner, final status, date, evidence and outcome.
+
+## 1. Completed tasks
+
+None yet under the current IDs.
+
+## 2. Work finished before this list (moved from `Action.md`, 2026-12-24)
+
+"Owner" items were ticked by the owner and not re-checked. `Action.md` itself is in git history at commit `f415a59`.
+
+| Old item | What it was | Outcome |
+| --- | --- | --- |
+| A1 | Merge the first merge pull request | Done, PR #4, 2026-11-29 |
+| A2 | Delete the SwingTrader repository | Owner: done |
+| A3 | Move hosting from Railway to Render | Owner: done, on the free plan. Follow-up: SHR-001 |
+| A4 | Approve the roadmap | Approved 2026-11-29 |
+| A5 | Personal tool or product? | Answered; recorded in [notes.md](notes.md). Follow-up: SHR-007 |
+| A6 | Strategy timeframe | Answered; both styles built, PR #13, 2026-12-01 |
+| A7 | Stop tracking `bot_settings.json` | Resolved differently: secrets moved to `.bot_secrets.json`, 2026-11-29 |
+| A8, A9 | Rotate the Robinhood token, reset the dashboard password | Owner: done |
+| A10 | Backtest on real history | Owner: ticked, but no results were recorded. Follow-up: ENG-002 |
+| A11, A12 | Reinstall requirements, check Render settings | Owner: done |
+| A13 | Let the paper portfolio run for a week | Owner: ticked, but no results were recorded. Follow-up: ENG-005 |
+| A14 | Review and merge PR #14 | Merged. The page check continues as ENG-003 |
+
+Still open and renumbered: A15 is SHR-006, A16 is ENG-001, A17 is ENG-002, A18 is ENG-004.

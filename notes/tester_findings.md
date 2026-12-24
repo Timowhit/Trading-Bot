@@ -1,0 +1,54 @@
+# Tester findings
+
+The single place where findings are described and classified. The work to fix one is a task in [actions.md](actions.md) that cites the finding ID; resolved findings move to [archive.notes.md](archive.notes.md).
+
+- **Source:** Claude's code review of commit `f415a59`, 2026-12-24. "Reproduced" means a small script showed the behaviour that day; "read in the code" means it was not run.
+- **Classification:** Defect (behaves wrongly), Improvement (works, worth making better), Enhancement (optional and new).
+
+## 1. Unresolved defects
+
+### QA-001: One failed check skips the whole day in swing mode
+
+- **Defect, P0.** Reproduced. **Task:** CLD-002.
+- **Steps:** swing mode, decision time, and one failed account request.
+- **Expected:** try again before the close. **Actual:** the day is marked as decided before the attempt, so nothing is retried, and stop-losses are not checked until the next trading day.
+
+### QA-002: A settings save can undo the kill switch
+
+- **Defect, P0.** Reproduced by interleaving two saves by hand. **Task:** REQ-001.
+- **Steps:** the bot loads settings, the kill switch saves a halt, the bot saves its older copy.
+- **Expected:** the halt stays. **Actual:** the halt is gone from the file, so the bot could start again after a restart.
+
+### QA-003: A damaged settings file stops settings from loading
+
+- **Defect, P1.** Reproduced with a half-written file (`JSONDecodeError`). Saves write straight over the file, so a crash mid-save can cause it. **Task:** REQ-001.
+
+### QA-004: A restart resets the daily loss limit
+
+- **Defect, P0.** Reproduced for the loss limit: 9% down trips a 5% limit, but a new guard at the same equity does not trip. The block on buying again after a stop-loss is also kept only in memory (read in the code). **Task:** REQ-003.
+
+### QA-005: Shares of a removed symbol are never sold
+
+- **Defect, P0.** Reproduced: a held symbol missing from the watchlist is not checked, so its stop-loss never runs. Applying a preset replaces the watchlist, so this is easy to cause. **Task:** REQ-003.
+
+### QA-006: A missing quote hides a loss
+
+- **Defect, P0.** Reproduced: 90 shares bought at $100 and now worth $50 count as $100 each when the quote is missing, so equity reads $10,000 instead of $5,500 and the daily loss limit sees nothing. **Task:** CLD-003.
+
+### QA-007: Paper and real equity records overwrite each other
+
+- **Defect, P0 once real trading exists.** Reproduced: a real record in the same second replaces the paper one, because time alone is the key. **Task:** CLD-004.
+
+### QA-008: The backtest does not follow the bot's rules
+
+- **Defect, P1.** Read in the code. After a daily loss limit the backtest resumes the next day, while the bot stays halted until someone presses Resume. The backtest also ignores the day-trade guard. **Task:** CLD-005.
+
+### QA-009: Trades give the wrong reason
+
+- **Defect, P1.** Reproduced: an RSI buy is recorded as "Price below SMA band". **Task:** CLD-006.
+
+## 2. Improvements to check
+
+### QA-010: The intraday settings may almost never trade
+
+- **Improvement, P1.** Not measured. The saved settings need a price 3% away from its own 6-minute average, which is rare for funds like QQQ and SPY. Backtest on real prices to confirm. **Task:** REQ-002, ENG-002.
