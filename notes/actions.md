@@ -53,7 +53,7 @@ Each has a recommendation. Claude continues with other work until it is answered
 
 ### 4.2 Running reliably
 
-- [ ] **CLD-008** — Serve the dashboard with a production web server instead of Flask's development server. It must stay a single process, or two copies of the bot would trade. | Owner: Claude | Status: In Progress | Priority: P1 | Refs: `Trading_Bot_Dashboard.py`, `render.yaml`
+- [ ] **CLD-008** — Serve the dashboard with a production web server instead of Flask's development server. It must stay a single process, or two copies of the bot would trade. | Owner: Claude | Status: Needs Verification (pull request #19 waiting for review; not yet run on Windows or deployed to Render) | Priority: P1 | Refs: `Trading_Bot_Dashboard.py`, `render.yaml`
 - [ ] **CLD-009** — Log every settings change, start, stop, halt and mode switch, with a page to read it. | Owner: Claude | Status: Not Started | Priority: P1 | Start: after REQ-003 and REQ-004
 - [ ] **CLD-010** — Warn before the Robinhood login expires, and show the login's age. | Owner: Claude | Status: Not Started | Priority: P1 | Start: after REQ-003
 - [ ] **CLD-011** — Replace `print` with proper logging: levels, and a file that does not grow forever. | Owner: Claude | Status: Not Started | Priority: P2 | Start: after REQ-001 to REQ-003 (touches most files)
