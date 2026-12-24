@@ -7,7 +7,7 @@ import threading
 import pytest
 from fake_rh import FakeRobinhood
 
-from tradingbot.broker import LiveTradingDisabled, OrderRejected, OrderUnknown, RobinhoodBroker
+from tradingbot.broker import LiveTradingDisabled, RobinhoodBroker
 from tradingbot.execution import (
     CANCEL_AFTER_SECONDS,
     LIVE_BOOK_KEY,
@@ -44,38 +44,41 @@ def live(store, rh):
     book = PaperPortfolio(store, key=LIVE_BOOK_KEY)
     book.start(1_000, NOW)
     problems = []
-    broker = RobinhoodBroker(rh, live_enabled=lambda: True)
-    ex = LiveExecutor(broker, book, threading.Lock(), on_problem=problems.append, log=lambda *a: None)
+    ex = LiveExecutor(
+        RobinhoodBroker(rh), rh, lambda: True, book, threading.Lock(), on_problem=problems.append, log=lambda *a: None
+    )
     ex.problems = problems
     ex.begin(account_cash=50_000)
     return ex
 
 
-# ---------------- broker order calls ----------------
-def test_broker_refuses_orders_unless_live_is_enabled(rh):
-    for broker in (RobinhoodBroker(rh), RobinhoodBroker(rh, live_enabled=lambda: False)):
+# ---------------- where real orders may go ----------------
+def test_the_robin_stocks_connection_never_places_orders(rh):
+    broker = RobinhoodBroker(rh)
+    for order in (broker.buy_limit, broker.sell_limit):
         with pytest.raises(LiveTradingDisabled):
-            broker.buy_limit('AAA', 1, 10.0)
-        with pytest.raises(LiveTradingDisabled):
-            broker.sell_limit('AAA', 1, 10.0)
-    assert rh.placed == []
+            order('AAA', 1, 10.0)
 
 
-def test_broker_orders_are_good_for_the_day_only(rh):
-    order_id = RobinhoodBroker(rh, live_enabled=lambda: True).buy_limit('AAA', 2, 10.5)
-    [order] = rh.placed
-    assert order['id'] == order_id and order['time_in_force'] == 'gfd'
-    assert (order['side'], order['symbol'], float(order['price'])) == ('buy', 'AAA', 10.5)
+def test_live_executor_refuses_orders_once_the_mode_is_not_live(live, rh):
+    live.is_live = lambda: False
+    with pytest.raises(LiveTradingDisabled):
+        live.buy('AAA', 1, 10.0, 'dip', NOW)
+    assert rh.placed == [] and live.book.orders == []
 
 
-def test_broker_tells_a_rejection_from_a_lost_reply(rh):
-    broker = RobinhoodBroker(rh, live_enabled=lambda: True)
-    rh.next_order = 'reject'
-    with pytest.raises(OrderRejected, match='Not enough buying power'):
-        broker.buy_limit('AAA', 1, 10.0)
-    rh.next_order = 'lost'
-    with pytest.raises(OrderUnknown):
-        broker.buy_limit('AAA', 1, 10.0)
+def test_every_order_has_its_own_key_saved_before_it_is_sent(live, rh, store):
+    saved = []
+    place = rh.place
+
+    def look_then_place(key, *args):
+        saved.append((key, PaperPortfolio(store, key=LIVE_BOOK_KEY).orders[-1]['key']))
+        return place(key, *args)
+
+    rh.place = look_then_place
+    live.buy('AAA', 1, 10.0, 'dip', NOW)
+    live.buy('BBB', 1, 10.0, 'dip', NOW)
+    assert all(sent == stored for sent, stored in saved) and len({sent for sent, _ in saved}) == 2
 
 
 def test_account_without_equity_is_an_error_not_an_empty_account(rh):
@@ -182,20 +185,11 @@ def test_order_that_never_arrived_is_dropped_after_a_while(live, rh):
     assert live.book.orders == []
 
 
-def test_someone_elses_matching_order_is_not_adopted(live, rh):
-    rh.order_buy_limit('AAA', 5, 100.0)
-    rh.placed[0]['created_at'] = later(-3600).isoformat()  # the user's own order, an hour earlier
-    rh.next_order = 'dropped'
-    live.buy('AAA', 5, 100.0, 'dip', NOW)
-    live.settle(later(5))
-    assert live.book.orders[0]['id'] is None
-
-
 def test_open_orders_survive_a_restart(live, rh, store):
     live.buy('AAA', 5, 100.0, 'dip', NOW)
     rh.fill(price=100.0)
     book = PaperPortfolio(store, key=LIVE_BOOK_KEY)
-    restarted = LiveExecutor(live.broker, book, threading.Lock(), log=lambda *a: None)
+    restarted = LiveExecutor(live.broker, rh, lambda: True, book, threading.Lock(), log=lambda *a: None)
     assert [f.shares for f in restarted.settle(later(30))] == [5]
     assert PaperPortfolio(store, key=LIVE_BOOK_KEY).shares('AAA') == 5
 
@@ -222,7 +216,7 @@ def test_runaway_buying_is_capped_but_selling_is_not(live, rh):
     with pytest.raises(OrderNotPlaced, match='today'):
         live.buy('ONE', 1, 1.0, 'dip', NOW)
     live.sell('KEEP', 1, 1.0, 'stop', NOW)
-    assert rh.placed[-1]['side'] == 'sell'
+    assert rh.placed[-1]['side'] == 'SELL'
     rh.quote_age_seconds = -24 * 3600  # tomorrow, with tomorrow's quotes
     live.buy('ONE', 1, 1.0, 'dip', NOW + dt.timedelta(days=1))
 

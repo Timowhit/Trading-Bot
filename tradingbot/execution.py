@@ -2,7 +2,7 @@
 Order execution: turns the engine's decisions into fills.
 
 PaperExecutor fills at once in the simulated portfolio. LiveExecutor places real
-orders and only counts shares once Robinhood reports them filled. The bot loop uses
+orders and only counts shares once the brokerage reports them filled. The bot loop uses
 either one the same way:
 
     begin(account_cash)      start of a pass over the stocks
@@ -13,15 +13,17 @@ either one the same way:
 """
 
 import datetime as dt
+import uuid
 from dataclasses import dataclass
+from typing import Protocol
 
-from .broker import OrderUnknown
+from .broker import LiveTradingDisabled, OrderUnknown
 from .paper import InsufficientFunds
 
 LIVE_BOOK_KEY = 'live_portfolio'
 
 CANCEL_AFTER_SECONDS = 60  # a limit order that hasn't filled by then is priced off an old quote
-LOST_ORDER_SECONDS = 180  # how long an unanswered order may take to appear in Robinhood's list
+LOST_ORDER_SECONDS = 180  # how long an unanswered order may take to become visible
 RETRY_AFTER_SECONDS = 15 * 60  # wait before trying a symbol again after a rejection
 MAX_QUOTE_AGE_SECONDS = 5 * 60  # don't buy on an older quote than this
 MAX_LIVE_BUYS_PER_DAY = 20  # stops a faulty strategy from churning real money; sells are never capped
@@ -43,6 +45,31 @@ class Fill:
     reason: str
     pnl: float = None
     avg_cost: float = None
+
+
+class OrderConnection(Protocol):
+    """
+    What a brokerage connection must offer before the bot can trade a real account with it.
+    `key` is made by the bot, one per order: the brokerage must refuse to act twice on the same key.
+    """
+
+    def balances(self):
+        """{'cash', 'equity'} of the account the orders trade in."""
+
+    def place(self, key, side, symbol, shares, limit):
+        """
+        Send a limit order that is good for today; return its id. Raises OrderRejected when it was
+        definitely not placed and OrderUnknown when there was no usable reply.
+        """
+
+    def status(self, order_id):
+        """{'state', 'filled' shares, 'average_price' or None}, or None if it couldn't be read."""
+
+    def find(self, key):
+        """The id of the order with this key, or None if there is none. Raises if the lookup failed."""
+
+    def cancel(self, order_id):
+        """Ask for a cancellation. The order may still fill first."""
 
 
 class PaperExecutor:
@@ -85,7 +112,9 @@ class PaperExecutor:
 class LiveExecutor:
     """
     Args:
-        broker: places, reads and cancels real orders
+        broker: where quotes come from
+        connection: an OrderConnection, where orders go
+        is_live: checked before every order; False refuses it
         book: PaperPortfolio(store, key=LIVE_BOOK_KEY), the bot's share of the account
         lock: guards `book` (the web app reads it)
         on_problem: called with a message the user should see
@@ -98,9 +127,19 @@ class LiveExecutor:
     mode = 'LIVE'
 
     def __init__(
-        self, broker, book, lock, on_problem=lambda message: None, on_event=lambda kind, detail: None, log=print
+        self,
+        broker,
+        connection,
+        is_live,
+        book,
+        lock,
+        on_problem=lambda message: None,
+        on_event=lambda kind, detail: None,
+        log=print,
     ):
         self.broker = broker
+        self.connection = connection
+        self.is_live = is_live
         self.book = book
         self.lock = lock
         self.on_problem = on_problem
@@ -151,13 +190,16 @@ class LiveExecutor:
             if self.book.buys_on(now.date()) >= MAX_LIVE_BUYS_PER_DAY:
                 raise OrderNotPlaced(f'Already placed {MAX_LIVE_BUYS_PER_DAY} buy orders today')
             self.book.count_buy(now.date())
-        return self._place('BUY', self.broker.buy_limit, symbol, shares, limit, reason, now)
+        return self._place('BUY', symbol, shares, limit, reason, now)
 
     def sell(self, symbol, shares, limit, reason, now):
-        return self._place('SELL', self.broker.sell_limit, symbol, shares, limit, reason, now)
+        return self._place('SELL', symbol, shares, limit, reason, now)
 
-    def _place(self, side, send, symbol, shares, limit, reason, now):
+    def _place(self, side, symbol, shares, limit, reason, now):
+        if not self.is_live():
+            raise LiveTradingDisabled('The bot is trading on paper, so real orders are refused')
         order = {
+            'key': str(uuid.uuid4()),
             'id': None,
             'side': side,
             'symbol': symbol,
@@ -173,7 +215,7 @@ class LiveExecutor:
             self.book.save()
         self.on_event('order', f'{side} {shares:g} {symbol} at ${limit} or better ({reason})')
         try:
-            order_id = send(symbol, shares, limit)
+            order_id = self.connection.place(order['key'], side, symbol, shares, limit)
         except OrderUnknown as e:
             self.log(f'⚠️ {e}. Looking it up instead of sending it again.')
             return []
@@ -195,7 +237,7 @@ class LiveExecutor:
     def _refused(self, order, why, now):
         self.retry_at[order['symbol']] = now + dt.timedelta(seconds=RETRY_AFTER_SECONDS)
         self.on_event('refused', f'{order["side"]} {order["symbol"]}: {why}')
-        self.on_problem(f'Robinhood did not accept the order to {order["side"]} {order["symbol"]}: {why}')
+        self.on_problem(f'The brokerage did not accept the order to {order["side"]} {order["symbol"]}: {why}')
 
     # ---------------- following up ----------------
     def settle(self, now, cancel_after=CANCEL_AFTER_SECONDS):
@@ -221,9 +263,9 @@ class LiveExecutor:
         age = (now - dt.datetime.fromisoformat(order['placed_at'])).total_seconds()
         if order['id'] is None and not self._find(order, age):
             return None
-        status = self.broker.order_status(order['id'])
+        status = self.connection.status(order['id'])
         if status is None:
-            raise RuntimeError('no answer from Robinhood')
+            raise RuntimeError('no answer from the brokerage')
         fill = self._apply(order, status)
         complete = status['state'] != 'filled' or order['filled'] >= order['shares']
         caught_up = order['filled'] >= status['filled']
@@ -233,23 +275,19 @@ class LiveExecutor:
                 self._refused(order, status['state'], now)
         elif status['state'] not in DONE_STATES and age >= cancel_after:
             self.on_event('cancel', f'{order["side"]} {order["symbol"]}: not filled in time')
-            self.broker.cancel(order['id'])
+            self.connection.cancel(order['id'])
         return fill
 
     def _find(self, order, age):
-        """An order whose reply was lost: adopt it if Robinhood has it, forget it if it never arrived."""
-        placed_at = dt.datetime.fromisoformat(order['placed_at'])
-        known = {o['id'] for o in self.book.orders}
-        order_id = self.broker.find_order(
-            order['side'], order['symbol'], order['shares'], order['limit'], placed_at, exclude=known
-        )
+        """An order whose reply was lost: adopt it if the brokerage has it, forget it if it never arrived."""
+        order_id = self.connection.find(order['key'])
         if order_id:
             with self.lock:
                 order['id'] = order_id
                 self.book.save()
             return True
         if age >= LOST_ORDER_SECONDS:
-            self.log(f'The {order["side"]} order for {order["symbol"]} never reached Robinhood')
+            self.log(f'The {order["side"]} order for {order["symbol"]} never reached the brokerage')
             self._remove(order)
         return False
 

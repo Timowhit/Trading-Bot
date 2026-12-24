@@ -31,6 +31,7 @@ from .settings import (
 from .strategy import STRATEGIES, make_strategy
 
 MAX_FAILED_CHECKS = 5  # in a row, before the bot stops and its connection is checked again
+NO_ORDER_CONNECTION = 'Trading your real account is not available yet: no approved order connection is set up.'
 STATE_PDT_LIVE = 'pdt:LIVE'  # paper day trades must not count against the real account, or the reverse
 
 
@@ -86,6 +87,7 @@ class BotRunner:
         clock_factory: settings -> market clock (tests swap in a fake)
         notifier: tradingbot.notify.Notifier (trades, halts, errors, daily summary)
         on_connection_lost: called when checks keep failing, so the login is verified again
+        order_connection: tradingbot.execution.OrderConnection for real orders; None = only paper is possible
         sleep, log: injectable for tests
     """
 
@@ -102,6 +104,7 @@ class BotRunner:
         log=print,
         notifier=None,
         on_connection_lost=lambda: None,
+        order_connection=None,
     ):
         self.broker = broker
         self.settings = settings
@@ -111,6 +114,7 @@ class BotRunner:
         self.paper_lock = paper_lock
         self.login_check = login_check
         self.on_connection_lost = on_connection_lost
+        self.order_connection = order_connection
         self.clock_factory = clock_factory
         self.sleep = sleep
         self.log = log
@@ -141,6 +145,8 @@ class BotRunner:
 
     def live_problem(self, settings):
         """Why the real account can't be traded yet, or None."""
+        if self.order_connection is None:
+            return NO_ORDER_CONNECTION
         if not self.live.initialized or self.live.starting_cash <= 0:
             return 'Set how much real money the bot may use before trading your real account.'
         if not settings.get('max_daily_loss_pct'):
@@ -308,6 +314,8 @@ class BotRunner:
 
         return LiveExecutor(
             self.broker,
+            self.order_connection,
+            lambda: trading_mode(self.settings.load()) == 'LIVE',
             self.live,
             self.paper_lock,
             on_problem=on_problem,
@@ -317,6 +325,9 @@ class BotRunner:
 
     def _new_session(self, settings, clock):
         mode = trading_mode(settings)
+        problem = self.live_problem(settings) if mode == 'LIVE' else None
+        if problem:  # the settings file was edited by hand while the bot ran
+            raise RuntimeError(problem)
         stocks = stocks_from(settings)
         executor = self._make_executor(mode)
         with self.paper_lock:
@@ -544,7 +555,8 @@ class BotRunner:
         today = now_et.date()
         log(f'\n--- Iteration {run.iteration} at {now_et.strftime("%H:%M:%S")} ET ---')
 
-        account = self.broker.account()
+        # A real order connection may trade in an account of its own
+        account = self.order_connection.balances() if run.executor.mode == 'LIVE' else self.broker.account()
         cash, equity = account['cash'], account['equity']
         price_dict = self.broker.latest_prices(run.watched)
         holdings = self.broker.holdings(run.watched)

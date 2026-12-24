@@ -3,16 +3,16 @@
     <h2 id="tradingAccountTitle">Trading account</h2>
     <p id="tradingAccountNow" class="trading-account__now">Checking which account is in use…</p>
 
+    <p id="realAccountUnavailable" class="card-description" hidden>
+        Trading your real account isn't available yet. The plan is to use Robinhood Agentic Trading, which trades from a
+        separate account, once Robinhood confirms that a program like this one may use it.
+    </p>
+
     <div id="realAccountForm" hidden>
         <p class="card-description">
             The bot trades with simulated money until you switch. With your real account it places real orders
             with real money, by itself, and it can lose that money. It never sells more shares of a stock than it
             bought itself.
-        </p>
-        <p class="trading-account__warning">
-            Robinhood says it does not allow trading tools like this one without its written permission, so using your
-            real account may break its terms.
-            <a href="https://robinhood.com/us/en/support/articles/third-party-connections/" target="_blank" rel="noopener noreferrer">Read Robinhood's policy</a>
         </p>
         <div class="form-group">
             <label for="maxCapital">Most the bot may use ($)</label>

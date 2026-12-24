@@ -38,7 +38,7 @@ These rules outrank features, speed and tidiness.
 
 - **Paper is the default.** A new install, an unset or invalid mode, a restart or an upgrade must never put the bot into live trading. A real account is an option the owner turns on deliberately, never a side effect.
 - **Real orders need the live mode.** They may be placed only while the trading mode is live, and only the dedicated mode switch can set it: not a settings save, a preset, a default or a restart. Every order goes through the risk rules, the kill switch and order tracking.
-- **One mode switch:** `trading_mode` is live only after `POST /api/trading-mode`, and `tradingbot/broker.py` checks it again before every order. Claude never turns it on. See `docs/architecture/automated-trading.md`.
+- **One mode switch:** `trading_mode` is live only after `POST /api/trading-mode`, and is checked again before every order. No connection for real orders exists yet, so live refuses to start; never place orders through `robin_stocks`. Claude never turns live on. See `docs/architecture/automated-trading.md`.
 - **When unsure, do not trade.** A missing or impossible price, unreadable settings, a lost login or an exception means no order. Never invent a price, a balance or a fill.
 - **Stops hold.** A halt (kill switch or daily loss limit) survives restarts, settings saves and preset changes, and only the owner's Resume clears it. No code path may place an order while halted.
 - **Risk rules live in one place.** Every order decision goes through `decide()` in `tradingbot/engine.py` and `tradingbot/risk.py`. Do not copy a rule elsewhere or loosen a default limit without owner approval.
@@ -67,7 +67,7 @@ These rules outrank features, speed and tidiness.
 | `tradingbot/strategy.py`, `engine.py`, `risk.py`, `market_clock.py`, `performance.py` | Pure decisions and calculations. No network, files, database or Flask. |
 | `tradingbot/bot.py` | The loop: reads the broker, asks the engine, journals, notifies. |
 | `tradingbot/execution.py`, `autopilot.py` | Paper fills and real orders behind one interface; keeping the bot running. |
-| `tradingbot/broker.py` | The only place that reads market data from, or sends orders to, a brokerage. |
+| `tradingbot/broker.py` | The only place that reads market data from a brokerage. Never sends orders. |
 | `tradingbot/storage.py` | All SQL. Parameterized; one lock around the connection. |
 | `tradingbot/settings.py`, `secret_store.py` | Defaults, validation and atomic saves; secrets in a separate owner-only file. |
 | `tradingbot/web/` | Blueprints: validate, call the services through `S`, answer. The only package that imports Flask. |

@@ -237,7 +237,7 @@ The dashboard listens on this computer only. To open it from your phone on the s
 
 ### Dashboard Controls
 
-- **PAPER / LIVE badge**: which account the bot trades (paper unless you switch in Settings)
+- **PAPER / LIVE badge**: which account the bot trades (always paper today)
 - **▶ Start** - Start the trading bot
 - **■ Stop** - Stop the trading bot
 - **↻ Refresh** - Manually refresh portfolio data
@@ -391,16 +391,16 @@ Press **Start** once. The bot then keeps running: it starts again after a restar
 a lost Robinhood connection, and picks up a changed strategy within a minute. **Stop** and the **kill
 switch** turn that off until you press Start again.
 
-### Real account (optional)
+### Real account (planned)
 
-Settings → **Trading account** switches between paper and your real Robinhood account. It needs a
-dashboard password, a daily loss limit, the most money the bot may use, and typing `REAL MONEY`.
+Paper trading is the only mode that works today. Settings → **Trading account** will switch to your real
+account once a connection for real orders exists: Robinhood Agentic Trading, if Robinhood confirms that a
+program without AI may use it. The current Robinhood login only reads prices and your account, because
+Robinhood [doesn't allow](https://robinhood.com/us/en/support/articles/third-party-connections/) trading APIs
+without its written authorization.
 
-- **Robinhood's terms:** Robinhood [says](https://robinhood.com/us/en/support/articles/third-party-connections/)
-  it does not allow third-party trading tools without its written permission, so this may break its terms.
-- **Not tested with real orders.** Every test uses a simulated Robinhood. Start with a very small amount.
-- Run only one copy of the bot against an account.
-- Stop, the kill switch and the daily loss limit cancel the bot's open orders but keep its positions.
+The switch will need a dashboard password, a daily loss limit, the most money the bot may use, and typing
+`REAL MONEY`.
 
 How it works and fails: [docs/architecture/automated-trading.md](docs/architecture/automated-trading.md).
 

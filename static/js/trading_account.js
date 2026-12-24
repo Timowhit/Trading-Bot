@@ -27,7 +27,9 @@ async function loadTradingAccount() {
         document.getElementById('tradingAccountNow').textContent = live
             ? `Real account. The bot may use up to $${Number(limit).toLocaleString('en-US')}.`
             : 'Paper trading. No real orders are placed.';
-        document.getElementById('realAccountForm').hidden = live;
+        const available = (status.live || {}).available === true;
+        document.getElementById('realAccountUnavailable').hidden = available;
+        document.getElementById('realAccountForm').hidden = live || !available;
         document.getElementById('paperAccountForm').hidden = !live;
 
         const list = document.getElementById('activityList');

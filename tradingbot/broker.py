@@ -5,20 +5,17 @@ The bot loop and the dashboard talk to a broker object instead of calling
 robin_stocks directly, so tests and future brokers (e.g. Alpaca) can plug in
 without touching the loop.
 
-Orders are refused unless the `live_enabled` callable says the user has chosen
-their real account; in PAPER mode tradingbot.execution fills orders in the
-simulated portfolio instead. See docs/architecture/automated-trading.md.
+This connection only reads. Real orders go through a separate order connection
+(OrderConnection in tradingbot.execution), and none is built yet.
+See docs/architecture/automated-trading.md.
 """
 
 import datetime as dt
 import math
 
-# A matching order may carry a creation time slightly before ours if the two clocks differ
-CLOCK_SKEW = dt.timedelta(seconds=60)
-
 
 class LiveTradingDisabled(RuntimeError):
-    """An order was attempted while the bot is trading on paper."""
+    """A real order was attempted where none is allowed."""
 
 
 class OrderRejected(RuntimeError):
@@ -29,22 +26,13 @@ class OrderUnknown(RuntimeError):
     """No usable reply: the order may or may not have been placed, so it must not be sent again."""
 
 
-def _rejection_text(response):
-    """Robinhood explains a refusal in 'detail' or in per-field lists of messages."""
-    parts = []
-    for value in response.values():
-        parts.extend(str(v) for v in value) if isinstance(value, list) else parts.append(str(value))
-    return ' '.join(parts)[:300] or 'no reason given'
-
-
 class RobinhoodBroker:
     """Reads account data from Robinhood through robin_stocks."""
 
     name = 'robinhood'
 
-    def __init__(self, rh, live_enabled=lambda: False):
+    def __init__(self, rh):
         self.rh = rh  # robin_stocks.robinhood (or a fake with the same shape)
-        self.live_enabled = live_enabled  # checked before every order
 
     # ---------------- account ----------------
     def account(self):
@@ -195,64 +183,9 @@ class RobinhoodBroker:
                 log(f'Error processing option: {e}')
         return options
 
-    # ---------------- orders ----------------
+    # ---------------- orders (never through robin_stocks) ----------------
     def buy_limit(self, symbol, shares, limit):
-        """Place a real buy order, good for today. Returns its id; raises OrderRejected or OrderUnknown."""
-        return self._place(lambda: self.rh.orders.order_buy_limit, symbol, shares, limit)
+        raise LiveTradingDisabled('Robinhood does not allow orders through this connection')
 
     def sell_limit(self, symbol, shares, limit):
-        """Place a real sell order, good for today. Returns its id; raises OrderRejected or OrderUnknown."""
-        return self._place(lambda: self.rh.orders.order_sell_limit, symbol, shares, limit)
-
-    def _place(self, order_function, symbol, shares, limit):
-        if not self.live_enabled():
-            raise LiveTradingDisabled('The bot is trading on paper, so real orders are refused')
-        try:
-            response = order_function()(symbol, shares, limit, timeInForce='gfd')
-        except Exception as e:
-            # robin_stocks catches every error from the moment it sends the order, so one that
-            # escapes happened while preparing it
-            raise OrderRejected(f'The order could not be prepared: {e}') from e
-        if not isinstance(response, dict):
-            raise OrderUnknown(f'No reply from Robinhood to the order for {symbol}')
-        if not response.get('id'):
-            raise OrderRejected(_rejection_text(response))
-        return response['id']
-
-    def order_status(self, order_id):
-        """{'state', 'filled' shares, 'average_price' or None}, or None if it couldn't be read."""
-        info = self.rh.orders.get_stock_order_info(order_id)
-        if not info or not info.get('state'):
-            return None
-        return {
-            'state': info['state'],
-            'filled': float(info.get('cumulative_quantity') or 0),
-            'average_price': float(info['average_price']) if info.get('average_price') else None,
-        }
-
-    def find_order(self, side, symbol, shares, limit, since, exclude=()):
-        """
-        The id of an order placed since `since` that matches, or None if there is none.
-        Raises if the order list can't be read: "not found" has to be certain.
-        """
-        since = since.astimezone(dt.timezone.utc) - CLOCK_SKEW
-        orders = self.rh.orders.get_all_stock_orders(start_date=since.strftime('%Y-%m-%dT%H:%M:%SZ'))
-        instruments = self.rh.stocks.get_instruments_by_symbols(symbol, info='url')
-        if orders is None or None in orders or not instruments:
-            raise RuntimeError('Could not read the order list')
-        for order in orders:
-            created = dt.datetime.fromisoformat(order['created_at'].replace('Z', '+00:00'))
-            if (
-                order['id'] not in exclude
-                and order['side'] == side.lower()
-                and order['instrument'] == instruments[0]
-                and float(order['quantity']) == shares
-                and abs(float(order.get('price') or 0) - limit) < 0.005
-                and created >= since
-            ):
-                return order['id']
-        return None
-
-    def cancel(self, order_id):
-        """Ask Robinhood to cancel an order. It may still fill first: check order_status afterwards."""
-        self.rh.orders.cancel_stock_order(order_id)
+        raise LiveTradingDisabled('Robinhood does not allow orders through this connection')

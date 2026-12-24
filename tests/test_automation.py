@@ -55,7 +55,7 @@ class Bot:
         """What a crash or a redeploy does: every object is new, only the files remain."""
         self.store = Store.next_to(self.settings.path)
         self.sent = []
-        broker = RobinhoodBroker(self.rh, live_enabled=lambda: trading_mode(self.settings.load()) == 'LIVE')
+        broker = RobinhoodBroker(self.rh)
         self.runner = BotRunner(
             broker,
             self.settings,
@@ -65,6 +65,7 @@ class Bot:
             lambda: None,
             clock_factory=lambda settings: OpenClock(),
             log=lambda *a: None,
+            order_connection=self.rh,
         )
         self.runner.notifier.notify = lambda event, title, text, priority='default': self.sent.append((event, text))
 
@@ -372,7 +373,7 @@ def test_live_bot_trades_the_real_account_within_its_limit(live_bot):
     b = live_bot
     b.play(100, 100, 100, 95, lambda: b.rh.fill(price=95), 95, 110, lambda: b.rh.fill(price=111), 110)
     assert b.trades() == [('LIVE', 'BUY', 'AAA', 5), ('LIVE', 'SELL', 'AAA', 5)]
-    assert [(o['side'], float(o['quantity'])) for o in b.rh.placed] == [('buy', 5), ('sell', 5)]
+    assert [(o['side'], float(o['quantity'])) for o in b.rh.placed] == [('BUY', 5), ('SELL', 5)]
     assert b.runner.live.cash == pytest.approx(1_080)
     assert not b.runner.paper.initialized
     assert b.store.equity_curve('LIVE') and not b.store.equity_curve('PAPER')
@@ -395,13 +396,13 @@ def test_stopping_a_live_bot_cancels_its_open_order(live_bot):
 def test_kill_switch_stops_orders_in_the_middle_of_a_check(live_bot):
     b = live_bot
     b.settings.update(stocks=['AAA', 'BBB'])
-    place = b.rh.order_buy_limit
+    place = b.rh.place
 
     def place_then_halt(*args, **kwargs):
         b.runner.halt('kill')
         return place(*args, **kwargs)
 
-    b.rh.order_buy_limit = place_then_halt
+    b.rh.place = place_then_halt
     both = lambda p: {'AAA': p, 'BBB': p}  # noqa: E731
     b.play(both(100), both(100), both(100), both(95), both(95))
     assert len(b.rh.placed) == 1
@@ -460,7 +461,20 @@ REAL = {'mode': 'live', 'confirm': 'REAL MONEY', 'max_capital': 500}
 def web(load_app):
     m, c, _ = load_app(password='correct-horse')
     login(c, 'correct-horse')
+    m.RUNNER.order_connection = FakeRobinhood()  # the app itself has none yet
     return m, c
+
+
+def test_the_app_cannot_trade_a_real_account_yet(load_app):
+    m, c, settings_file = load_app(password='correct-horse')
+    login(c, 'correct-horse')
+    assert c.get('/api/status').get_json()['live']['available'] is False
+    r = c.post('/api/trading-mode', json=REAL)
+    assert r.status_code == 409 and 'not available yet' in r.get_json()['message']
+    m.RUNNER.live.set_allocation(500)
+    m.SETTINGS.update(trading_mode='live')  # even a hand-edited file starts nothing
+    r = c.post('/api/bot/start').get_json()
+    assert not r['success'] and 'not available yet' in r['message']
 
 
 def test_switching_to_the_real_account_and_back(web):
@@ -502,6 +516,7 @@ def test_real_account_needs_a_loss_limit(web):
 
 def test_real_account_needs_a_dashboard_password(load_app):
     m, c, _ = load_app()
+    m.RUNNER.order_connection = FakeRobinhood()
     r = c.post('/api/trading-mode', json=REAL)
     assert r.status_code == 403 and 'password' in r.get_json()['message']
 
@@ -552,3 +567,12 @@ def test_performance_page_names_the_account_it_shows(web):
     m.SETTINGS.update(trading_mode='paper')
     page = c.get('/performance').get_data(as_text=True)
     assert 'Paper equity' in page and 'Reset paper portfolio' in page
+
+
+def test_editing_the_file_to_live_while_running_places_no_orders(tmp_path):
+    b = Bot(tmp_path)
+    b.runner.order_connection = None
+    b.runner.live.start(500, MarketClock.now())
+    b.play(100, lambda: b.settings.update(trading_mode='live'), 97, 97, 97)
+    assert b.rh.placed == [] and b.runner.live.positions == {} and b.runner.live.orders == []
+    assert not b.runner.running

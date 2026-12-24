@@ -39,7 +39,7 @@ from tradingbot.presets import MarketRegimeDetector
 from tradingbot.rh_auth import RobinhoodLogin
 from tradingbot.rh_session import RobinhoodSession, default_token_path, limit_request_time
 from tradingbot.secret_store import SecretStore
-from tradingbot.settings import SettingsFile, trading_mode
+from tradingbot.settings import SettingsFile
 from tradingbot.storage import Store
 from tradingbot.web import Services, create_app
 from tradingbot.web import auth as web_auth
@@ -120,8 +120,9 @@ def _bot_login_check():
 # Trade / halt / error / daily-summary messages; channels come from NOTIFY_* env vars
 NOTIFIER = Notifier(channels_from_env(), settings_loader=SETTINGS.load)
 
-# Real orders are refused unless the user has switched to the real account
-BROKER = RobinhoodBroker(rh, live_enabled=lambda: trading_mode(SETTINGS.load()) == 'LIVE')
+# Reads prices and the account. No order_connection is passed to the runner, so only paper trading is
+# possible until an approved connection for real orders exists.
+BROKER = RobinhoodBroker(rh)
 RUNNER = BotRunner(
     BROKER,
     SETTINGS,

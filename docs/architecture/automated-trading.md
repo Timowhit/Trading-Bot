@@ -27,25 +27,29 @@ Resume clears the day's starting equity, so the loss limit counts again from tha
 ## Paper or real account
 
 - Paper is the default. Only the exact value `live` in `trading_mode` means the real account.
-- Only `POST /api/trading-mode` writes it. Switching to live needs a stopped bot, a dashboard password, a daily loss limit, a spending limit and the typed confirmation.
-- `RobinhoodBroker` checks the mode again before every order and otherwise raises `LiveTradingDisabled`.
+- Only `POST /api/trading-mode` writes it. Switching to live needs an order connection, a stopped bot, a dashboard password, a daily loss limit, a spending limit and the typed confirmation.
+- `LiveExecutor` checks the mode again before every order and otherwise raises `LiveTradingDisabled`.
 - The real account has its own book. It records only what the bot bought, starts from the spending limit, and is what the loss limit watches. The bot never sells more of a stock than this book holds.
 - Backtesting may change the strategy by itself on paper, and asks first on a real account (owner's decision, 2026-12-24).
 
-Robinhood says it does not allow third-party trading tools without written permission. The page says so next to the switch.
+## No order connection yet
 
-## Real orders
+The app passes no `order_connection` to `BotRunner`, so the switch and Start both refuse live mode. The owner chose Robinhood Agentic Trading (SHR-003, 2026-12-24), to be built only if Robinhood confirms that a program without AI may use it. `RobinhoodBroker` (robin_stocks) only reads: Robinhood [doesn't allow](https://robinhood.com/us/en/support/articles/third-party-connections/) trading APIs without written authorization.
+
+A new connection implements `OrderConnection` in `tradingbot/execution.py`. The bot gives every order its own key, which the brokerage must not act on twice.
+
+## Real orders, once a connection exists
 
 `LiveExecutor` in `tradingbot/execution.py`:
 
 1. Saves the order in the book, then sends a limit order that is good for the day.
-2. Counts shares only when Robinhood reports them filled, at the reported price. The order's progress and the position are saved in one write.
+2. Counts shares only when the brokerage reports them filled, at the reported price. The order's progress and the position are saved in one write.
 3. Cancels an order that hasn't filled after 60 seconds, and every open order when the bot stops.
 
 | When this happens | The bot does this |
 |---|---|
 | Order refused | Tells the user, waits 15 minutes before that symbol |
-| No reply to an order | Never resends. Looks for it in Robinhood's order list; drops it only when a successful lookup after 3 minutes finds nothing |
+| No reply to an order | Never resends. Looks it up by its key; drops it only when a successful lookup after 3 minutes finds nothing |
 | Crash after sending | Same, at the next start |
 | Any order can't be checked | No new positions until it can |
 | Quote missing or over 5 minutes old, or stock halted | No buy |
@@ -56,7 +60,7 @@ Robinhood says it does not allow third-party trading tools without written permi
 
 ## Limits to know about
 
-- Tested only against a simulated Robinhood (`tests/fake_rh.py`), never with a real order.
+- Real orders are tested only against a simulated brokerage (`tests/fake_rh.py`).
 - After a halt the bot holds its positions and no longer checks their stop-loss.
 - In swing mode, stop-loss and take-profit are checked once a day.
 - If the user sells shares the bot bought, the book doesn't notice.

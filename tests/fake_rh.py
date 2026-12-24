@@ -1,16 +1,16 @@
-"""A stand-in for robin_stocks.robinhood that behaves like a small brokerage. Never contacts the network."""
+"""A small simulated brokerage: robin_stocks' reads plus an OrderConnection. Never contacts the network."""
 
 import datetime as dt
 import uuid
 
-INSTRUMENT_URL = 'https://broker.test/instruments/{}/'
+from tradingbot.broker import OrderRejected, OrderUnknown
 
 
 class FakeRobinhood:
     """
     Orders wait as 'confirmed' until fill() is called. Set `next_order` to change how the next
     order is answered: 'accept', 'reject', 'lost' (placed, but the reply never arrives) or
-    'dropped' (never reached Robinhood, and no reply).
+    'dropped' (never arrived, and no reply).
     """
 
     def __init__(self, cash=50_000.0, equity=50_000.0, prices=None, held=None):
@@ -22,7 +22,7 @@ class FakeRobinhood:
         self.lookups_fail = False
         self.quote_age_seconds = 0
         self.halted_symbols = set()
-        self.account = self.stocks = self.orders = self.options = self
+        self.account = self.stocks = self.options = self
 
     # account
     def build_user_profile(self):
@@ -46,57 +46,53 @@ class FakeRobinhood:
             'trading_halted': symbol in self.halted_symbols,
         }
 
-    def get_instruments_by_symbols(self, symbol, info=None):
-        return [INSTRUMENT_URL.format(symbol)]
+    # order connection (tradingbot.execution.OrderConnection)
+    def balances(self):
+        return {'cash': self.cash, 'equity': self.equity}
 
-    # orders
-    def _order(self, side, symbol, quantity, limit, time_in_force):
+    def place(self, key, side, symbol, shares, limit):
+        assert key not in [o['key'] for o in self.placed], 'the same order was sent twice'
         answer, self.next_order = self.next_order, 'accept'
         if answer == 'reject':
-            return {'non_field_errors': ['Not enough buying power.']}
-        if answer == 'dropped':
-            return None
-        order = {
-            'id': str(uuid.uuid4()),
-            'symbol': symbol,
-            'instrument': INSTRUMENT_URL.format(symbol),
-            'side': side,
-            'quantity': f'{quantity:.8f}',
-            'price': f'{limit:.8f}',
-            'time_in_force': time_in_force,
-            'state': 'confirmed',
-            'cumulative_quantity': '0.00000000',
-            'average_price': None,
-            'created_at': dt.datetime.now(dt.timezone.utc).isoformat().replace('+00:00', 'Z'),
-        }
-        self.placed.append(order)
-        return None if answer == 'lost' else dict(order)
+            raise OrderRejected('Not enough buying power.')
+        if answer != 'dropped':
+            order = {
+                'id': str(uuid.uuid4()),
+                'key': key,
+                'side': side,
+                'symbol': symbol,
+                'quantity': shares,
+                'price': limit,
+                'state': 'confirmed',
+                'filled': 0.0,
+                'average_price': None,
+            }
+            self.placed.append(order)
+        if answer != 'accept':
+            raise OrderUnknown(f'No reply to the order for {symbol}')
+        return order['id']
 
-    def order_buy_limit(self, symbol, quantity, limitPrice, timeInForce='gtc'):
-        return self._order('buy', symbol, quantity, limitPrice, timeInForce)
-
-    def order_sell_limit(self, symbol, quantity, limitPrice, timeInForce='gtc'):
-        return self._order('sell', symbol, quantity, limitPrice, timeInForce)
-
-    def get_stock_order_info(self, order_id):
+    def status(self, order_id):
         if self.lookups_fail:
             return None
-        return next(dict(o) for o in self.placed if o['id'] == order_id)
+        order = next(o for o in self.placed if o['id'] == order_id)
+        return {k: order[k] for k in ('state', 'filled', 'average_price')}
 
-    def get_all_stock_orders(self, start_date=None):
-        return [None] if self.lookups_fail else [dict(o) for o in self.placed]
+    def find(self, key):
+        if self.lookups_fail:
+            raise ConnectionError('lookup failed')
+        return next((o['id'] for o in self.placed if o['key'] == key), None)
 
-    def cancel_stock_order(self, order_id):
+    def cancel(self, order_id):
         for order in self.placed:
             if order['id'] == order_id and order['state'] not in ('filled', 'rejected'):
                 order['state'] = 'cancelled'
-        return {}
 
     def fill(self, order=None, shares=None, price=None):
         """Fill the newest order, fully or up to `shares` in total."""
         order = order or self.placed[-1]
-        total = float(order['quantity'])
+        total = order['quantity']
         done = total if shares is None else shares
-        order['cumulative_quantity'] = str(done)
-        order['average_price'] = str(price or float(order['price']))
+        order['filled'] = float(done)
+        order['average_price'] = price or order['price']
         order['state'] = 'filled' if done >= total else 'partially_filled'

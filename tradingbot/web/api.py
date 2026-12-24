@@ -7,6 +7,7 @@ import time
 
 from flask import Blueprint, Response, jsonify, request
 
+from ..bot import NO_ORDER_CONNECTION
 from ..day_state import DayState
 from ..market_clock import MarketClock
 from ..notify import DEFAULT_TOGGLES as NOTIFY_SETTINGS
@@ -169,6 +170,7 @@ def book_summary_now(book):
 def live_summary_now():
     """What the bot has bought in the real account, and its orders still open there."""
     summary = book_summary_now(S.runner.live)
+    summary['available'] = S.runner.order_connection is not None
     with S.paper_lock:
         summary['orders'] = [
             {key: order[key] for key in ('side', 'symbol', 'shares', 'limit', 'filled', 'placed_at')}
@@ -207,6 +209,8 @@ def set_trading_mode():
         note = f' The bot no longer watches the shares it bought in your real account: {held}.' if held else ''
         return jsonify({'success': True, 'message': f'Now trading on paper.{note}'})
 
+    if S.runner.order_connection is None:
+        return refuse(NO_ORDER_CONNECTION, 409)
     if not is_auth_enabled():
         return refuse('Set a dashboard password before trading your real account', 403)
     if data.get('confirm') != REAL_MONEY_CONFIRMATION:
