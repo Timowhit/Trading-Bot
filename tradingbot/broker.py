@@ -6,10 +6,11 @@ robin_stocks directly, so tests and future brokers (e.g. Alpaca) can plug in
 without touching the loop.
 
 Live order placement is disabled on purpose: PAPER mode fills orders in
-tradingbot.paper instead. See Claude.md before enabling it.
+tradingbot.paper instead. See CLAUDE.md (Trading safety) before enabling it.
 """
 
 import datetime as dt
+import math
 
 
 class LiveTradingDisabled(RuntimeError):
@@ -38,9 +39,11 @@ class RobinhoodBroker:
         prices = {}
         for i, symbol in enumerate(symbols):
             try:
-                prices[symbol] = float(raw[i]) if raw[i] else 0.0
+                price = float(raw[i]) if raw[i] else 0.0
             except (TypeError, ValueError, IndexError):
-                prices[symbol] = 0.0
+                price = 0.0
+            # 'nan' and 'inf' parse as floats but would slip past every price comparison
+            prices[symbol] = price if math.isfinite(price) and price > 0 else 0.0
         return prices
 
     def quote(self, symbol):

@@ -1,76 +1,7 @@
-# Claude.md — Project Log
+# Project log (moved from Claude.md on 2026-12-24)
 
-Claude's working file for this project: **status, actions taken, plans, and requests**.
-Anything that needs *your* input lives in [Action.md](Action.md).
-
-| Section | What's in it |
-|---|---|
-| [0. Conventions](#0-conventions) | How code in this repo is written and checked (read before changing anything) |
-| [1. Status](#1-status) | Where the project stands right now |
-| [2. Activity log](#2-activity-log) | What Claude did, newest first |
-| [3. Plan](#3-plan) | Target structure + phased migration |
-| [4. Ideas backlog](#4-ideas-backlog) | Features, pages, security, UI/UX, pivots, user pain points |
-| [5. Requests](#5-requests) | Open questions for the owner (mirrored in Action.md) |
-
-**How to update this file:** add a dated line to the activity log, move ideas between
-backlog → plan → done, and keep Status short enough to read in 30 seconds.
-
-**Priority key:** 🔴 P0 must fix before real money · 🟠 P1 high value · 🟡 P2 nice to have · ⚪ P3 someday · ✅ done · ◐ partly done
-**Effort key:** S < 1 hr · M a few hours · L a day+ · XL multi-day
-
----
-
-## 0. Conventions
-
-Modelled on the Wedding repo's `CLAUDE.md`, adapted to Python/Flask.
-
-### Commands
-- `python Trading_Bot_Dashboard.py`: run locally (`run_dashboard.bat` on Windows).
-- `scripts/check.sh` (`scripts\check.bat`): ruff lint + ruff format check + ESLint + Prettier check + pytest.
-  **Must pass before a change is done**; CI runs the same steps. Setup once:
-  `pip install -r requirements-dev.txt` and `npm install` (Node is for the dev tools only).
-- `ruff format .` and `npx prettier --write .` fix formatting; `ruff check --fix .` and `npx eslint --fix .` fix lint.
-- `python -m tradingbot.backtest ...`: replay a strategy before trusting it with money.
-
-### Code style
-- Python: ruff (`pyproject.toml`): 4 spaces, single quotes, 120 columns, sorted imports. Must run on Python 3.9.
-- CSS/JS: Prettier (`.prettierrc.json`) with the same settings; ESLint (`eslint.config.js`) bans `var`,
-  loose `==` (except `== null`) and `console.log` (use `console.info/warn/error`).
-- Comments explain *why*, not what. History belongs in git, not in comments.
-- Named constants instead of magic numbers.
-
-### Layers
-- `Trading_Bot_Dashboard.py` only builds the services and starts the server. No routes or trading logic.
-- `tradingbot/` never imports Flask (except `tradingbot/web/`). Trading logic, the broker, settings,
-  storage and strategies are testable on their own.
-- Routes live in the blueprints in `tradingbot/web/` and reach shared objects through `S` (`S.runner`,
-  `S.store`, ...). Protected routes use `@require_auth`.
-- Every robin_stocks call goes through `tradingbot/broker.py`; nothing else imports `rh` for data.
-- Strategies are built only by `make_strategy()`, which the bot, swing mode and the backtester share.
-  A new strategy needs a parity test (live = backtest) in `tests/test_swing.py`.
-- Settings: defaults in `default_settings()`, every user-editable value validated in
-  `validate_risk_settings()` (or `validate_strategy_settings()`). Secrets never go in `bot_settings.json`.
-- Live order placement stays disabled (`broker.buy_limit/sell_limit`) until the owner explicitly turns it on.
-
-### Views
-- Every page extends `templates/base.html`. App pages set `{% block nav %}<key>{% endblock %}` to get the
-  site header (`_site_header.html`) and footer; add a new page to the `links` list there.
-- Link files with `asset('css/x.css')`, never a bare `/static/...` URL: it adds a content hash so browsers and
-  the service worker don't mix old and new files.
-- **No inline code**: no `<script>` blocks, `on*=` handlers or `style=""`, in templates or in HTML that
-  scripts build. The Content-Security-Policy blocks them and `tests/test_pages.py` checks every page.
-  Use `data-click="fn"` / `data-submit` / `data-change` (+ `data-arg`), wired by `static/js/actions.js`,
-  and list those functions in the page script's `/* exported ... */` header.
-- Styles go in `static/css/theme.css` (shared, tokens for both themes) or the page's own CSS file, using
-  tokens (`var(--text)`, `var(--surface)`, ...), never raw colors, so light and dark mode both work.
-- Look: calm and flat. No gradients, glows, blur or drop shadows; hairline borders separate panels.
-  One accent (`--accent`, verdigris) for the primary action of an area; other buttons are outlines.
-  Status is a dot plus a word. Serif (`--font-display`) for page titles only. Sentence case for
-  headings and buttons; no ALL-CAPS labels and no emoji in UI text. The logo is `templates/_mark.html`
-  (also `static/img/mark.svg` and the PWA icon in `tradingbot/web/pwa.py`).
-- Escape anything inserted with `innerHTML` (`escapeHtml`). Prefer `textContent`.
-- Accessibility: every control has a `<label for>` or `aria-label`; icon-only buttons get an `aria-label`;
-  keep text at 4.5:1 contrast in **both** themes (check with axe-core when changing colors).
+Status, activity log, restructure plan and ideas backlog as they stood when the standing rules moved to
+[CLAUDE.md](../CLAUDE.md). Kept unchanged for reference: it is history, not a task list. Section numbers are the originals.
 
 ---
 
@@ -522,7 +453,7 @@ own risk" disclaimers.
 
 ## 5. Requests
 
-Open questions for the owner. The full checklist is in [Action.md](Action.md).
+Open questions for the owner. The full checklist is in [Action.md](../Action.md).
 
 1. Backtest on real Robinhood history (Action.md A10), and let the paper portfolio run for a week.
    Those two numbers decide whether the strategy is worth keeping, tuning, or replacing (T8/T9).
