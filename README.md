@@ -160,7 +160,7 @@ Trading-Bot/
 ├── CLAUDE.md                  # Engineering rules for every change
 ├── docs/architecture/         # How each system works, what must hold, what happens when it fails
 ├── .claude/                   # Claude Code skills (workflows) and edit hooks
-├── Action.md                  # Open decisions / actions for the owner
+├── notes/                     # actions.md (every open task), notes.md (goals, decisions), findings, archive, ideas
 └── README.md                  # This file
 ```
 
