@@ -1,0 +1,35 @@
+# Ideas backlog
+
+- **Status:** PROPOSED, nothing here is approved. An idea becomes work only when the owner approves it and it gets a task ID in [actions.md](../actions.md).
+- **Date:** 2026-12-24. **Source:** the unbuilt ideas from the project log's backlog (old codes in brackets), plus Claude's review of the code.
+
+## 1. Trading
+
+| Idea | Why | Watch out for |
+| --- | --- | --- |
+| Buy and sell in steps instead of all at once (T10) | Smoother risk | More trades, more cost |
+| Size positions by how much a stock moves | A calm fund and a jumpy stock should not get the same money | Needs reliable price history |
+| Trailing stop-loss | Protects gains as the price rises | Can sell on a brief dip |
+| Fractional shares (T14) | Small accounts can hold expensive stocks | Which order types allow it varies by broker |
+| Compare strategies side by side on paper (P10) | Real evidence, beyond backtests | Needs several paper portfolios |
+| Pick the market preset automatically | The bot already detects the market's mood | The detection rules are untested against history |
+| Options income: covered calls, cash-secured puts (T13, M6) | The app already reads options | Much higher stakes; assignment surprises |
+
+## 2. Using the app
+
+| Idea | Why | Watch out for |
+| --- | --- | --- |
+| One setup wizard instead of four pages (P8) | Setup is the hardest part for a new user | Mostly matters if others use the app |
+| Second login step for the dashboard (S14) | It will control real money | A way back in if the phone is lost |
+| Live updates instead of repeated checks (U9) | Faster, with fewer requests | Needs CLD-008 first |
+| Several profiles or accounts (P11) | Separate experiments | Touches almost everything |
+| Docker image (D6) | One-command install | Another thing to maintain |
+
+## 3. If it becomes a product (SHR-007 first)
+
+| Idea | Upside | Watch out for |
+| --- | --- | --- |
+| Signals only, no trading (M5) | Works with any broker | Selling signals can still need legal advice |
+| Paper-trading coach (M2) | Large beginner audience, no real money | Needs teaching content |
+| Self-hosted and private (M3) | Users keep their own logins | Support for other people's setups |
+| Shared presets with results (M4) | Users bring users | Hype from lucky results; needs moderation |
