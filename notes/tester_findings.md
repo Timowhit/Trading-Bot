@@ -51,7 +51,7 @@ The single place where findings are described and classified. The work to fix on
 
 - **Defect, P0.** Seen on the hosted bot, 2026-12-24. **Task:** REQ-003 (the bot), ENG-007 (reconnecting now).
 - **Evidence:** Render's logs show `401 Unauthorized` from Robinhood, then `Error in iteration: 'NoneType' object is not subscriptable`, repeated from 2026-12-17 (the oldest line kept) to 2026-12-24.
-- **Cause (read in the code):** the login is checked only when the bot starts, and `RobinhoodSession.logged_in` stays true once set, so an expired login is never noticed.
+- **Cause (read in the code):** the login is checked only when the bot starts, and `RobinhoodSession.logged_in` stays true once set, so an expired login is never noticed. For the same reason **Connect Robinhood** answers "Already logged in" until the app restarts (`_start_robinhood_login` in `tradingbot/web/connect.py`).
 - **Expected:** the bot sees the refused login, says so on the dashboard and in a notification, pauses, and carries on after reconnecting.
 
 ## 2. Improvements to check
