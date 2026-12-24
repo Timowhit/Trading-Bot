@@ -37,7 +37,8 @@ If instructions conflict: safety and the owner's current instruction first, then
 These rules outrank features, speed and tidiness.
 
 - **Paper is the default.** A new install, an unset or invalid mode, a restart or an upgrade must never put the bot into live trading. A real account is an option the owner turns on deliberately, never a side effect.
-- **Live orders do not work today:** `buy_limit` and `sell_limit` in `tradingbot/broker.py` raise `LiveTradingDisabled`. Enabling them is its own reviewed change with the owner's explicit approval. It must go through every risk rule, the kill switch and order tracking.
+- **Real orders need the live mode.** They may be placed only while the trading mode is live, and only the dedicated mode switch can set it: not a settings save, a preset, a default or a restart. Every order goes through the risk rules, the kill switch and order tracking.
+- **Live orders do not work today:** `buy_limit` and `sell_limit` in `tradingbot/broker.py` raise `LiveTradingDisabled` until the mode switch is built and reviewed.
 - **When unsure, do not trade.** A missing or impossible price, unreadable settings, a lost login or an exception means no order. Never invent a price, a balance or a fill.
 - **Stops hold.** A halt (kill switch or daily loss limit) survives restarts, settings saves and preset changes, and only the owner's Resume clears it. No code path may place an order while halted.
 - **Risk rules live in one place.** Every order decision goes through `decide()` in `tradingbot/engine.py` and `tradingbot/risk.py`. Do not copy a rule elsewhere or loosen a default limit without owner approval.
