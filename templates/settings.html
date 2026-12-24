@@ -3,13 +3,14 @@
 {% block nav %}settings{% endblock %}
 {% block head %}
     <link rel="stylesheet" href="{{ asset('css/settings.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/trading_account.css') }}">
 {% endblock %}
 {% block body %}
 <div class="container">
     <header class="page-header">
         <div>
             <h1>Settings</h1>
-            <p class="subtitle">Strategy, risk limits, timing and notifications. Changes apply the next time the bot starts.</p>
+            <p class="subtitle">Strategy, risk limits, timing and notifications. A running bot picks up changes within a minute.</p>
         </div>
         <div class="header-buttons">
             <button type="button" class="btn btn-save" data-click="saveSettings">Save settings</button>
@@ -621,6 +622,8 @@
             </div>
         </div>
     </form>
+
+    {% include '_trading_account.html' %}
 </div>
 
 <!-- Delete Confirmation Modal -->
@@ -635,4 +638,5 @@
     </div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ asset('js/settings.js') }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ asset('js/settings.js') }}"></script>
+<script src="{{ asset('js/trading_account.js') }}"></script>{% endblock %}

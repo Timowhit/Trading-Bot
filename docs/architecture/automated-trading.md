@@ -1,0 +1,69 @@
+# Automated trading
+
+How the bot runs without anyone watching, and how it places orders on paper or in a real account.
+
+## Keeping the bot running
+
+`tradingbot/autopilot.py` holds the user's choice in the setting `automation_enabled`. Start turns it on; Stop, the kill switch and the daily loss limit turn it off. Until the user has chosen, `AUTO_START_BOT` decides.
+
+While it is on, a background thread starts the bot whenever it isn't running. It waits 30 seconds after the first failure and doubles that up to 15 minutes. Reconnecting Robinhood ends the wait.
+
+`BotRunner.run()` checks the login and then runs sessions. A session is one set of trading settings. Each pass re-reads the settings and starts a new session when one that affects trading has changed (`trading_settings()` in `settings.py`). Symbols dropped from the list stay watched while the bot holds them, and are never bought again.
+
+After five failed checks in a row the bot stops, forgets the cached login and lets the autopilot start over with a verified one.
+
+## What survives a restart
+
+| State | Where |
+|---|---|
+| Halt, automation on or off, trading mode | `bot_settings.json` (protected keys) |
+| Day's starting equity, symbols sold by a stop-loss, daily swing decision | `kv` row `day:PAPER` or `day:LIVE` |
+| Paper positions; real positions and open orders | `kv` rows `paper_portfolio`, `live_portfolio` |
+| Day trades | setting `pdt_state` (paper), `kv` row `pdt:LIVE` |
+| Starts, stops, halts, switches, orders | table `events` |
+
+Resume clears the day's starting equity, so the loss limit counts again from that moment.
+
+## Paper or real account
+
+- Paper is the default. Only the exact value `live` in `trading_mode` means the real account.
+- Only `POST /api/trading-mode` writes it. Switching to live needs an order connection, a stopped bot, a dashboard password, a daily loss limit, a spending limit and the typed confirmation.
+- `LiveExecutor` checks the mode again before every order and otherwise raises `LiveTradingDisabled`.
+- The real account has its own book. It records only what the bot bought, starts from the spending limit, and is what the loss limit watches. The bot never sells more of a stock than this book holds.
+- Backtesting may change the strategy by itself on paper, and asks first on a real account (owner's decision, 2026-12-24).
+
+## No order connection yet
+
+The app passes no `order_connection` to `BotRunner`, so the switch and Start both refuse live mode. The owner chose Robinhood Agentic Trading (SHR-003, 2026-12-24), to be built only if Robinhood confirms that a program without AI may use it. `RobinhoodBroker` (robin_stocks) only reads: Robinhood [doesn't allow](https://robinhood.com/us/en/support/articles/third-party-connections/) trading APIs without written authorization.
+
+A new connection implements `OrderConnection` in `tradingbot/execution.py`. The bot gives every order its own key, which the brokerage must not act on twice.
+
+## Real orders, once a connection exists
+
+`LiveExecutor` in `tradingbot/execution.py`:
+
+1. Saves the order in the book, then sends a limit order that is good for the day.
+2. Counts shares only when the brokerage reports them filled, at the reported price. The order's progress and the position are saved in one write.
+3. Cancels an order that hasn't filled after 60 seconds, and every open order when the bot stops.
+
+| When this happens | The bot does this |
+|---|---|
+| Order refused | Tells the user, waits 15 minutes before that symbol |
+| No reply to an order | Never resends. Looks it up by its key; drops it only when a successful lookup after 3 minutes finds nothing |
+| Crash after sending | Same, at the next start |
+| Any order can't be checked | No new positions until it can |
+| Quote missing or over 5 minutes old, or stock halted | No buy |
+| A held stock has no price | No new positions; values it at the last saved price, so a loss isn't hidden |
+| Settings can't be read | No new positions; tells the user |
+| Kill switch during a pass | No further orders in that pass; open ones cancelled |
+| Strategy buys too often | At most 20 buy orders a day. Sells are not capped |
+
+## Limits to know about
+
+- Real orders are tested only against a simulated brokerage (`tests/fake_rh.py`).
+- After a halt the bot holds its positions and no longer checks their stop-loss.
+- In swing mode, stop-loss and take-profit are checked once a day.
+- If the user sells shares the bot bought, the book doesn't notice.
+- One copy of the bot per account: two would not know about each other's orders.
+
+Tests: `tests/test_execution.py`, `tests/test_automation.py`, `tests/test_failure_modes.py`.

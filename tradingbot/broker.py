@@ -5,15 +5,25 @@ The bot loop and the dashboard talk to a broker object instead of calling
 robin_stocks directly, so tests and future brokers (e.g. Alpaca) can plug in
 without touching the loop.
 
-Live order placement is disabled on purpose: PAPER mode fills orders in
-tradingbot.paper instead. See Claude.md before enabling it.
+This connection only reads. Real orders go through a separate order connection
+(OrderConnection in tradingbot.execution), and none is built yet.
+See docs/architecture/automated-trading.md.
 """
 
 import datetime as dt
+import math
 
 
 class LiveTradingDisabled(RuntimeError):
-    pass
+    """A real order was attempted where none is allowed."""
+
+
+class OrderRejected(RuntimeError):
+    """The order was definitely not placed."""
+
+
+class OrderUnknown(RuntimeError):
+    """No usable reply: the order may or may not have been placed, so it must not be sent again."""
 
 
 class RobinhoodBroker:
@@ -28,7 +38,8 @@ class RobinhoodBroker:
     def account(self):
         """{'cash': float, 'equity': float}; raises if the profile can't be loaded."""
         profile = self.rh.account.build_user_profile()
-        if not profile:
+        # With an expired session robin_stocks returns a profile without the balances
+        if not profile or 'equity' not in profile or 'cash' not in profile:
             raise RuntimeError('Failed to fetch account profile')
         return {'cash': float(profile.get('cash', 0)), 'equity': float(profile.get('equity', 0))}
 
@@ -38,9 +49,11 @@ class RobinhoodBroker:
         prices = {}
         for i, symbol in enumerate(symbols):
             try:
-                prices[symbol] = float(raw[i]) if raw[i] else 0.0
+                price = float(raw[i]) if raw[i] else 0.0
             except (TypeError, ValueError, IndexError):
-                prices[symbol] = 0.0
+                price = 0.0
+            # 'nan' and 'inf' parse as floats but would slip past every price comparison
+            prices[symbol] = price if math.isfinite(price) and price > 0 else 0.0
         return prices
 
     def quote(self, symbol):
@@ -170,13 +183,9 @@ class RobinhoodBroker:
                 log(f'Error processing option: {e}')
         return options
 
-    # ---------------- orders (disabled) ----------------
+    # ---------------- orders (never through robin_stocks) ----------------
     def buy_limit(self, symbol, shares, limit):
-        raise LiveTradingDisabled('Live trading is disabled; PAPER mode fills orders in tradingbot.paper')
-        # When enabling: self.rh.orders.order_buy_limit(symbol=symbol, quantity=shares,
-        #                                               limitPrice=limit, timeInForce='gfd')
+        raise LiveTradingDisabled('Robinhood does not allow orders through this connection')
 
     def sell_limit(self, symbol, shares, limit):
-        raise LiveTradingDisabled('Live trading is disabled; PAPER mode fills orders in tradingbot.paper')
-        # When enabling: self.rh.orders.order_sell_limit(symbol=symbol, quantity=shares,
-        #                                                limitPrice=limit, timeInForce='gfd')
+        raise LiveTradingDisabled('Robinhood does not allow orders through this connection')

@@ -82,6 +82,7 @@ function updateDashboard(data) {
     }
 
     updateMarketLine(data);
+    updateAutomation(data);
     updatePaperCard(data.paper);
 
     // Update summary cards
@@ -156,6 +157,20 @@ function updateMarketLine(data) {
         banner.style.display = 'none';
     }
     document.getElementById('killBtn').disabled = !!data.halted;
+}
+
+/**
+ * Whether the bot keeps itself running, and why it isn't trading if something is wrong
+ */
+function updateAutomation(data) {
+    const line = document.getElementById('automationText');
+    if (!line) return;
+    const on = (data.automation || {}).enabled;
+    let text = on ? 'Trades automatically' : '';
+    if (data.error && !data.running && !data.halted) {
+        text = data.error + (on ? ' · trying again by itself' : '');
+    }
+    line.textContent = text;
 }
 
 /**
@@ -335,6 +350,9 @@ function updateTradeLog(logs) {
  * Start the trading bot
  */
 async function startBot() {
+    const real = document.getElementById('modeBadge').textContent.trim() === 'LIVE';
+    if (real && !confirm('Start trading your real account? The bot will place real orders until you press Stop.'))
+        return;
     try {
         const response = await fetch('/api/bot/start', { method: 'POST' });
         const data = await response.json();

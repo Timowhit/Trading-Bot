@@ -1,0 +1,107 @@
+"""
+Keeps the bot running without anyone pressing buttons.
+
+Pressing Start turns automation on, and it stays on across restarts, crashes and lost
+connections until the user presses Stop, or trading is halted. While it is on, a
+background thread starts the bot whenever it isn't running, waiting longer after each
+failed try.
+"""
+
+import threading
+import time
+
+CHECK_SECONDS = 10
+FIRST_RETRY_SECONDS = 30
+MAX_RETRY_SECONDS = 15 * 60
+STEADY_SECONDS = 10 * 60  # running this long means the last problem is over
+
+
+class Autopilot:
+    """
+    Args:
+        runner: tradingbot.bot.BotRunner
+        settings: tradingbot.settings.SettingsFile
+        enabled_by_default: used until the user has pressed Start or Stop once (AUTO_START_BOT)
+        clock, log: injectable for tests
+    """
+
+    def __init__(self, runner, settings, enabled_by_default=False, clock=time.monotonic, log=print):
+        self.runner = runner
+        self.settings = settings
+        self.enabled_by_default = enabled_by_default
+        self.clock = clock
+        self.log = log
+        self.failures = 0
+        self.last_start = None
+        self.lock = threading.Lock()  # a Stop can't slip in between a check and its start
+
+    def _enabled_in(self, settings):
+        return bool(settings.get('automation_enabled', self.enabled_by_default))
+
+    @property
+    def enabled(self):
+        return self._enabled_in(self.settings.load())
+
+    def enable(self):
+        """Start the bot and keep it running. Returns (started, message)."""
+        with self.lock:
+            self.failures = 0
+            started, message = self._start()
+            if started or self.runner.running:
+                self.settings.update(automation_enabled=True)
+            return started, message
+
+    def disable(self):
+        """Stop the bot and keep it stopped. Returns (stopped, message)."""
+        with self.lock:
+            was_enabled = self.enabled
+            self.settings.update(automation_enabled=False)
+            sent, message = self.runner.stop()
+            if not sent and was_enabled:
+                return True, 'Automatic trading is off'
+            return sent, message
+
+    def retry_now(self):
+        """The cause may be fixed (Robinhood was just reconnected), so don't wait out the delay."""
+        with self.lock:
+            self.failures = 0
+
+    def _start(self):
+        self.last_start = self.clock()
+        return self.runner.start()
+
+    def retry_in(self):
+        """Seconds until the next automatic start (0 = at the next check)."""
+        if self.last_start is None or not self.failures:
+            return 0
+        wait = min(FIRST_RETRY_SECONDS * 2 ** (self.failures - 1), MAX_RETRY_SECONDS)
+        return max(0, self.last_start + wait - self.clock())
+
+    def check(self):
+        """Start the bot if it should be running and isn't."""
+        with self.lock:
+            settings = self.settings.load()
+            if self.runner.running:
+                if self.last_start is not None and self.clock() - self.last_start >= STEADY_SECONDS:
+                    self.failures = 0
+                return
+            if not self._enabled_in(settings) or settings.get('trading_halted') or self.retry_in() > 0:
+                return
+            self.failures += 1  # forgotten once the bot has run steadily for a while
+            started, message = self._start()
+            self.log(f'🔁 Automatic start: {message}')
+
+    def start_background(self):
+        if self.enabled:
+            self.log('▶️  Automatic trading is on: the bot starts by itself')
+        thread = threading.Thread(target=self._run, name='autopilot', daemon=True)
+        thread.start()
+        return thread
+
+    def _run(self):
+        while True:
+            try:
+                self.check()
+            except Exception as e:
+                self.log(f'⚠️ Automatic start failed, trying again soon: {e}')
+            time.sleep(CHECK_SECONDS)

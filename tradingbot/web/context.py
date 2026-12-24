@@ -29,7 +29,12 @@ class Services:
     login_limiter: Any  # tradingbot.web_security.LoginRateLimiter
     env_file_path: str  # local .env holding Robinhood credentials
     notifier: Any = None  # tradingbot.notify.Notifier
-    trading_mode: str = 'PAPER'
+    autopilot: Any = None  # tradingbot.autopilot.Autopilot
+
+    @property
+    def trading_mode(self):
+        """'PAPER' or 'LIVE', following the user's switch."""
+        return self.runner.mode
 
 
 EXTENSION_KEY = 'tradingbot'

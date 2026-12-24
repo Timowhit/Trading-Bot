@@ -1,0 +1,24 @@
+.trading-account__now {
+    margin-bottom: 14px;
+    color: var(--text-strong);
+    font-weight: 600;
+}
+.trading-account__message:not(:empty) {
+    margin-top: 14px;
+}
+.trading-account h3 {
+    margin: 22px 0 8px;
+    font-size: 1rem;
+}
+.trading-account__activity {
+    padding-left: 0;
+    list-style: none;
+    color: var(--muted);
+    font-size: 0.9rem;
+}
+.trading-account__activity li + li {
+    margin-top: 6px;
+}
+.trading-account .btn-danger:hover {
+    color: var(--on-accent); /* the default text color is too dark on red */
+}

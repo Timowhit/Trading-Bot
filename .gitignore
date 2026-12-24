@@ -4,6 +4,7 @@
 !.env.example
 .bot_secrets.json
 .bot_secrets.json.tmp
+bot_settings.json.tmp
 
 # Test cache
 .pytest_cache/
