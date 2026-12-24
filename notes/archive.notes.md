@@ -10,6 +10,11 @@ Permanent record. Open work lives in [actions.md](actions.md). Add new records a
 - **Evidence:** Render lists the service on the Starter plan with a 1 GB disk at `/var/data`.
 - **Outcome:** the owner chose Starter; nothing had to change. The task had wrongly assumed the free plan, from the owner's earlier answer in A3.
 
+### SHR-003: Which connection places real orders
+
+- **Source:** the comparison in CLD-001 (pull request #18) and a decision card. **Owner:** Engineer and Claude. **Final status:** Completed, 2026-12-24.
+- **Outcome:** Robinhood Agentic Trading, on condition that Robinhood support confirms a program without AI may use it (ENG-008). The connection is CLD-019. Reopens if the answer is no.
+
 ### SHR-004: Whether backtesting may switch the strategy by itself
 
 - **Source:** decision card. **Owner:** Engineer and Claude. **Final status:** Completed, 2026-12-24.

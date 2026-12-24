@@ -21,7 +21,7 @@ The order Claude proposes. Each step depends on the one before.
 1. **Finish the four goals in progress:** REQ-001 to REQ-004. CLD-001 and CLD-008 run alongside.
 2. **Close the P0 fixes:** CLD-002, CLD-003 and CLD-004, being fixed with REQ-003, then CLD-017.
 3. **Collect evidence:** reconnect Robinhood (ENG-007), test on real prices (ENG-002), then run the paper trial (ENG-005) while the rest of the list is built.
-4. **Consider real money:** agree the bar (SHR-002) and the connection (SHR-003); the owner then makes the switch (ENG-006).
+4. **Consider real money:** agree the bar (SHR-002), get Robinhood's answer (ENG-008) and build the connection (CLD-019); the owner then makes the switch (ENG-006).
 5. **Consider selling it:** SHR-007, only once the bot has a record.
 
 ## 3. Current state (commit `f415a59`, 2026-12-24)
@@ -38,6 +38,7 @@ Most recent first. The owner's words are quoted.
 - **2026-12-24, real money:** "Default to paper trading, but always add the option for real account use."
 - **2026-12-24, hosting (decision card, was SHR-001):** Render's paid Starter plan for the paper trial. The service is already on it.
 - **2026-12-24, automatic strategy switches (decision card, was SHR-004):** automatic on paper, ask the owner first on a real account.
+- **2026-12-24, real orders (decision card, was SHR-003):** Robinhood Agentic Trading, built only if Robinhood support confirms that a program without AI may use it. Claude had recommended Alpaca.
 - **2026-12-24, how we work:** Claude carries out what it can alone; the owner reviews and approves decisions as they come up.
 - **Strategy timeframe (old item A6):** "Yes, it should have as many possibilities as we can reliably make." Built as intraday or daily swing, for any preset (PR #13).
 - **Project direction (old item A5):** "This is for personal use but I want it to reach a level of compliance for app distribution sales or commission on profit." See SHR-007.
