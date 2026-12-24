@@ -6,7 +6,7 @@ robin_stocks directly, so tests and future brokers (e.g. Alpaca) can plug in
 without touching the loop.
 
 Live order placement is disabled on purpose: PAPER mode fills orders in
-tradingbot.paper instead. See Claude.md before enabling it.
+tradingbot.paper instead. See CLAUDE.md (Trading safety) before enabling it.
 """
 
 import datetime as dt
