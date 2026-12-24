@@ -200,7 +200,7 @@ from PowerShell or Command Prompt (Git Bash can't take a hidden password).
 |---|---|---|
 | `FLASK_SECRET_KEY` | auto-generated | Keeps you logged in across deploys |
 | `SETTINGS_FILE` | `/var/data/bot_settings.json` | Stores settings on the persistent disk |
-| `AUTO_START_BOT` | `true` | Starts the trading loop after every restart or deploy |
+| `AUTO_START_BOT` | `true` | Starts the bot after a restart until you press Start or Stop once; after that, your last choice counts |
 | `PYTHON_VERSION` | `3.12.8` | Python version Render installs |
 
 **Plan:** the blueprint uses Render's paid **Starter** plan with a 1 GB disk. The free plan sleeps
@@ -237,7 +237,7 @@ The dashboard listens on this computer only. To open it from your phone on the s
 
 ### Dashboard Controls
 
-- **PAPER badge**: trades are simulated and logged only (live trading is off)
+- **PAPER / LIVE badge**: which account the bot trades (paper unless you switch in Settings)
 - **▶ Start** - Start the trading bot
 - **■ Stop** - Stop the trading bot
 - **↻ Refresh** - Manually refresh portfolio data
@@ -369,8 +369,8 @@ python -m tradingbot.backtest --symbols QQQ SPY --swing --set swing_sma_days=50 
 cash and positions saved in `bot_data.sqlite3`. A paper buy really "owns" the shares afterwards, so
 stop-losses, sells and P/L behave as they would with real orders. The paper portfolio starts with
 your real cash balance the first time the bot runs (or `paper_starting_cash` from
-`bot_settings.json`), and can be reset from the Performance page. Your real Robinhood holdings are
-shown on the dashboard but never traded.
+`bot_settings.json`), and can be reset from the Performance page. In this mode your real Robinhood
+holdings are shown on the dashboard but never traded.
 
 Before even considering live trading, backtest the strategy on real history:
 
@@ -385,7 +385,24 @@ python -m tradingbot.backtest --symbols QQQ --set trading_buffer=0.005 --set sto
 python -m tradingbot.backtest --csv prices.csv
 ```
 
-The live order calls are commented out in `run_trading_bot` in `Trading_Bot_Dashboard.py`.
+### Trading by itself
+
+Press **Start** once. The bot then keeps running: it starts again after a restart, a deploy, an error or
+a lost Robinhood connection, and picks up a changed strategy within a minute. **Stop** and the **kill
+switch** turn that off until you press Start again.
+
+### Real account (optional)
+
+Settings → **Trading account** switches between paper and your real Robinhood account. It needs a
+dashboard password, a daily loss limit, the most money the bot may use, and typing `REAL MONEY`.
+
+- **Robinhood's terms:** Robinhood [says](https://robinhood.com/us/en/support/articles/third-party-connections/)
+  it does not allow third-party trading tools without its written permission, so this may break its terms.
+- **Not tested with real orders.** Every test uses a simulated Robinhood. Start with a very small amount.
+- Run only one copy of the bot against an account.
+- Stop, the kill switch and the daily loss limit cancel the bot's open orders but keep its positions.
+
+How it works and fails: [docs/architecture/automated-trading.md](docs/architecture/automated-trading.md).
 
 ### Market Hours
 
@@ -492,8 +509,10 @@ so a slow or broken channel never delays trading. The daily summary is sent only
 | `/api/market-condition` | GET | Detect current market condition |
 | `/api/apply-strategy` | POST | Apply a strategy preset |
 | `/api/presets` | GET | Get all available presets |
-| `/api/bot/start` | POST | Start the trading bot |
-| `/api/bot/stop` | POST | Stop the trading bot |
+| `/api/trading-mode` | POST | Switch between paper and the real account |
+| `/api/activity` | GET | Recent starts, stops, halts, account switches and orders |
+| `/api/bot/start` | POST | Start the trading bot and keep it running |
+| `/api/bot/stop` | POST | Stop the trading bot and keep it stopped |
 | `/api/bot/halt` | POST | Kill switch: stop and stay stopped until resumed |
 | `/api/bot/resume` | POST | Clear a halt |
 | `/healthz` | GET | Health check (no login, no account data) |

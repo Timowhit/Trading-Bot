@@ -28,6 +28,7 @@ import robin_stocks.robinhood.authentication as rh_auth_module
 import robin_stocks.robinhood.helper as rh_helper
 from dotenv import load_dotenv
 
+from tradingbot.autopilot import Autopilot
 from tradingbot.bot import BotRunner
 from tradingbot.broker import RobinhoodBroker
 from tradingbot.credentials import credentials_exist
@@ -36,9 +37,9 @@ from tradingbot.notify import Notifier, channels_from_env
 from tradingbot.paper import PaperPortfolio
 from tradingbot.presets import MarketRegimeDetector
 from tradingbot.rh_auth import RobinhoodLogin
-from tradingbot.rh_session import RobinhoodSession, default_token_path
+from tradingbot.rh_session import RobinhoodSession, default_token_path, limit_request_time
 from tradingbot.secret_store import SecretStore
-from tradingbot.settings import SettingsFile
+from tradingbot.settings import SettingsFile, trading_mode
 from tradingbot.storage import Store
 from tradingbot.web import Services, create_app
 from tradingbot.web import auth as web_auth
@@ -55,6 +56,9 @@ ENV_FILE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), '.env')
 
 # robin_stocks' session file
 RH_TOKEN_PATH = default_token_path()
+
+# A Robinhood request without an answer after this long counts as failed
+REQUEST_SECONDS = 20
 
 # Settings file. Override with SETTINGS_FILE to keep it on a persistent disk in the
 # cloud (e.g. /var/data/bot_settings.json on Render). Secrets and the database sit next to it.
@@ -84,12 +88,19 @@ STORE = Store.next_to(SETTINGS_FILE)  # journal, equity history, prices, paper p
 PAPER = PaperPortfolio(STORE)
 paper_lock = threading.Lock()
 
-# Live order placement is disabled (tradingbot/broker.py), so every trade is simulated
-TRADING_MODE = 'PAPER'
+limit_request_time(rh_helper.SESSION, REQUEST_SECONDS)
 
 # Robinhood: saved-session restore (never triggers 2FA) and the Connect page's background login
 RH_SESSION = RobinhoodSession(rh, rh_helper, SECRETS, RH_TOKEN_PATH)
-RH_LOGIN = RobinhoodLogin(rh.authentication.login, rh_auth_module, on_success=RH_SESSION.on_login)
+RH_LOGIN = RobinhoodLogin(
+    rh.authentication.login, rh_auth_module, on_success=lambda: _on_robinhood_login()
+)  # defined below
+
+
+def _on_robinhood_login():
+    """Connect Robinhood succeeded: save the session and let a waiting bot carry on."""
+    RH_SESSION.on_login()
+    AUTOPILOT.retry_now()
 
 
 def ensure_logged_in():
@@ -109,8 +120,20 @@ def _bot_login_check():
 # Trade / halt / error / daily-summary messages; channels come from NOTIFY_* env vars
 NOTIFIER = Notifier(channels_from_env(), settings_loader=SETTINGS.load)
 
-BROKER = RobinhoodBroker(rh)
-RUNNER = BotRunner(BROKER, SETTINGS, STORE, PAPER, paper_lock, _bot_login_check, mode=TRADING_MODE, notifier=NOTIFIER)
+# Real orders are refused unless the user has switched to the real account
+BROKER = RobinhoodBroker(rh, live_enabled=lambda: trading_mode(SETTINGS.load()) == 'LIVE')
+RUNNER = BotRunner(
+    BROKER,
+    SETTINGS,
+    STORE,
+    PAPER,
+    paper_lock,
+    _bot_login_check,
+    notifier=NOTIFIER,
+    on_connection_lost=RH_SESSION.forget,
+)
+AUTO_START_BOT = os.getenv('AUTO_START_BOT', '').lower() in ('1', 'true', 'yes')
+AUTOPILOT = Autopilot(RUNNER, SETTINGS, enabled_by_default=AUTO_START_BOT)
 MARKET_REGIME = MarketRegimeDetector(BROKER, _bot_login_check)
 
 SERVICES = Services(
@@ -128,7 +151,7 @@ SERVICES = Services(
     login_limiter=LoginRateLimiter(max_failures=5, window_seconds=15 * 60),
     env_file_path=ENV_FILE_PATH,
     notifier=NOTIFIER,
-    trading_mode=TRADING_MODE,
+    autopilot=AUTOPILOT,
 )
 app = create_app(SERVICES, secret_key=_load_secret_key())  # stable key: logins survive redeploys
 
@@ -258,12 +281,8 @@ if __name__ == '__main__':
         browser_thread = threading.Thread(target=open_browser, daemon=True)
         browser_thread.start()
 
-    # Optionally start the bot on boot, so restarts and redeploys don't leave it stopped
-    if os.getenv('AUTO_START_BOT', '').lower() in ('1', 'true', 'yes'):
-        print('▶️  AUTO_START_BOT is on - starting trading bot')
-        started, message = RUNNER.start()
-        if not started:
-            print(f'   Not started: {message}')
+    # Start the bot now if it was left on, and keep it running after errors
+    AUTOPILOT.start_background()
 
     # Run Flask web server
     # Locally, listen on this computer only; set HOST=0.0.0.0 to allow other devices

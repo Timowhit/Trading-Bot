@@ -138,7 +138,7 @@ async function load() {
     const s = data.stats,
         paper = data.paper || {};
     document.getElementById('note').textContent = paper.started_at
-        ? `Paper portfolio since ${new Date(paper.started_at).toLocaleDateString()} with ${money(paper.starting_cash)}`
+        ? `${data.mode === 'LIVE' ? 'Real account' : 'Paper portfolio'} since ${new Date(paper.started_at).toLocaleDateString()} with ${money(paper.starting_cash)}`
         : '';
 
     setTile('equity', paper.initialized ? money(paper.equity) : '–');

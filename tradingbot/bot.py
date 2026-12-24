@@ -1,6 +1,6 @@
 """
 The trading bot: a background thread that checks prices on an interval and
-trades the paper portfolio.
+trades the paper portfolio, or the real account once the user has chosen it.
 
 BotRunner owns the thread, the stop flag and the live state the dashboard
 shows. The web app creates one runner and calls start/stop/halt/snapshot;
@@ -11,14 +11,47 @@ import datetime as dt
 import threading
 import time
 import traceback
+from dataclasses import dataclass
 
+from .day_state import DayState
 from .engine import decide
+from .execution import LIVE_BOOK_KEY, LiveExecutor, OrderNotPlaced, PaperExecutor
 from .market_clock import ET, MarketClock
 from .notify import NullNotifier, daily_summary_message, trade_message
-from .paper import InsufficientFunds
+from .paper import PaperPortfolio
 from .risk import DailyLossGuard, PDTGuard
-from .settings import is_swing, make_market_clock, stocks_from, strategy_params
+from .settings import (
+    is_swing,
+    make_market_clock,
+    stocks_from,
+    strategy_params,
+    trading_mode,
+    trading_settings,
+)
 from .strategy import STRATEGIES, make_strategy
+
+MAX_FAILED_CHECKS = 5  # in a row, before the bot stops and its connection is checked again
+STATE_PDT_LIVE = 'pdt:LIVE'  # paper day trades must not count against the real account, or the reverse
+
+
+class ConnectionLost(RuntimeError):
+    """Checks keep failing: stop, so the supervisor can start over with a verified login."""
+
+
+@dataclass
+class Session:
+    """Everything one run of a strategy needs. A settings change ends it and starts a new one."""
+
+    settings: dict
+    stocks: list  # symbols the user chose
+    watched: list  # those, plus anything the bot still holds
+    strategy: object
+    executor: object
+    day: DayState
+    pdt_guard: PDTGuard
+    loss_guard: DailyLossGuard
+    settings_ok: bool = True  # False while the settings file can't be read
+    iteration: int = 0
 
 
 def initial_state():
@@ -48,11 +81,11 @@ class BotRunner:
         settings: tradingbot.settings.SettingsFile
         store: tradingbot.storage.Store
         paper: tradingbot.paper.PaperPortfolio
-        paper_lock: lock guarding `paper` (the web app shares it)
+        paper_lock: lock guarding `paper` and `live` (the web app shares it)
         login_check: callable returning None when the broker is ready, else an error message
-        mode: 'PAPER' (live trading is disabled)
         clock_factory: settings -> market clock (tests swap in a fake)
         notifier: tradingbot.notify.Notifier (trades, halts, errors, daily summary)
+        on_connection_lost: called when checks keep failing, so the login is verified again
         sleep, log: injectable for tests
     """
 
@@ -64,30 +97,56 @@ class BotRunner:
         paper,
         paper_lock,
         login_check,
-        mode='PAPER',
         clock_factory=make_market_clock,
         sleep=time.sleep,
         log=print,
         notifier=None,
+        on_connection_lost=lambda: None,
     ):
         self.broker = broker
         self.settings = settings
         self.store = store
         self.paper = paper
+        self.live = PaperPortfolio(store, key=LIVE_BOOK_KEY)  # what the bot bought in the real account
         self.paper_lock = paper_lock
         self.login_check = login_check
-        self.mode = mode
+        self.on_connection_lost = on_connection_lost
         self.clock_factory = clock_factory
         self.sleep = sleep
         self.log = log
         self.notifier = notifier or NullNotifier()
 
+        self.reported_login_error = None
         self.state = initial_state()
         self.lock = threading.Lock()  # guards self.state
         self.stop_event = threading.Event()
         self.thread = None
 
     # ---------------- control ----------------
+    @property
+    def mode(self):
+        """'PAPER' or 'LIVE'. If the settings can't be read, paper."""
+        try:
+            return trading_mode(self.settings.load())
+        except Exception:
+            return 'PAPER'
+
+    @property
+    def book(self):
+        """The portfolio of the active mode."""
+        return self.live if self.mode == 'LIVE' else self.paper
+
+    def record_event(self, kind, detail=''):
+        self.store.record_event(MarketClock.now(), kind, detail)
+
+    def live_problem(self, settings):
+        """Why the real account can't be traded yet, or None."""
+        if not self.live.initialized or self.live.starting_cash <= 0:
+            return 'Set how much real money the bot may use before trading your real account.'
+        if not settings.get('max_daily_loss_pct'):
+            return 'Set a daily loss limit in Settings before trading your real account.'
+        return None
+
     @property
     def running(self):
         with self.lock:
@@ -102,15 +161,21 @@ class BotRunner:
         # Clear the stop flag before reading the halt: one pressed from here on sets it again
         self.stop_event.clear()
         try:
-            halted = self.settings.load().get('trading_halted')
+            settings = self.settings.load()
         except ValueError as e:
             # Defaults would drop a halt and the owner's risk limits, so don't trade on them
             self.log(f'Settings file is unreadable: {e}')
             self.set(running=False)
             return False, "The settings file can't be read, so the bot was not started. Fix or restore it first."
+        halted = settings.get('trading_halted')
+        problem = None
         if halted:
+            problem = f'Trading is halted: {halted.get("reason")}. Resume it from the dashboard first.'
+        elif trading_mode(settings) == 'LIVE':
+            problem = self.live_problem(settings)
+        if problem:
             self.set(running=False)
-            return False, f'Trading is halted: {halted.get("reason")}. Resume it from the dashboard first.'
+            return False, problem
         self.thread = threading.Thread(target=self.run, daemon=True)
         self.thread.start()
         return True, 'Bot started'
@@ -124,8 +189,12 @@ class BotRunner:
 
     def halt(self, reason):
         """Kill switch: stop the bot and keep it stopped (even across restarts) until resumed."""
-        self.settings.update(trading_halted={'at': dt.datetime.now().isoformat(timespec='seconds'), 'reason': reason})
-        self.stop_event.set()
+        self.stop_event.set()  # first, so trading stops even if the settings can't be saved
+        self.settings.update(
+            trading_halted={'at': dt.datetime.now().isoformat(timespec='seconds'), 'reason': reason},
+            automation_enabled=False,
+        )
+        self.record_event('halt', reason)
         self.log(f'🛑 TRADING HALTED: {reason}')
         self.notifier.notify(
             'halt',
@@ -135,7 +204,11 @@ class BotRunner:
         )
 
     def resume(self):
+        """Clear a halt. The daily loss limit counts again from here, or it would halt at once."""
+        for mode in ('PAPER', 'LIVE'):
+            DayState(self.store, mode).forget_equity()
         self.settings.update(trading_halted=None)
+        self.record_event('resume')
 
     # ---------------- state ----------------
     def snapshot(self):
@@ -172,8 +245,14 @@ class BotRunner:
             self.state['trade_log'] = []
             self.state.pop('paper', None)
 
-    def _save_pdt_state(self, guard):
-        self.settings.update(pdt_state=guard.to_state())
+    def _pdt_state(self, settings, mode):
+        return self.store.get_json(STATE_PDT_LIVE) if mode == 'LIVE' else settings.get('pdt_state')
+
+    def _save_pdt_state(self, guard, mode):
+        if mode == 'LIVE':
+            self.store.set_json(STATE_PDT_LIVE, guard.to_state())
+        else:
+            self.settings.update(pdt_state=guard.to_state())
 
     def _wait(self, seconds, step=1):
         """Sleep in small steps so a stop request is noticed quickly."""
@@ -184,13 +263,7 @@ class BotRunner:
 
     # ---------------- the loop ----------------
     def run(self):
-        """
-        1. Check the broker login
-        2. Load settings and risk rules, warm up the SMA from saved prices
-        3. Loop until stopped: market open? -> prices -> daily loss check ->
-           signal per stock -> decision (stop-loss, take-profit, PDT, cooldown) ->
-           paper fill + journal -> dashboard state -> wait
-        """
+        """Check the login, then trade until stopped, starting a new session whenever the settings change."""
         log = self.log
         log('=' * 60)
         log('TRADING BOT STARTED')
@@ -199,109 +272,188 @@ class BotRunner:
             error = self.login_check()
             if error:
                 log(f'ERROR: {error}')
-                self.set(running=False, error=error)
-                self.notifier.notify('error', '⚠️ Bot could not start', error, priority='high')
+                self.set(error=error)
+                if error != self.reported_login_error:  # told once, not at every automatic retry
+                    self.notifier.notify('error', '⚠️ Bot could not start', error, priority='high')
+                self.reported_login_error = error
                 return
             log('✓ Login verified!')
+            self.reported_login_error = None
             self.set(error=None)
-
-            settings = self.settings.load()
-            stocks = stocks_from(settings)
-            swing = is_swing(settings)
-            sma_window, trading_buffer = strategy_params(settings)
-            check_interval = int(settings.get('check_interval', 30))
-            lead = dt.timedelta(minutes=int(settings.get('swing_decision_lead_minutes', 15)))
-
-            clock = self.clock_factory(settings)
-            pdt_guard = PDTGuard(clock, settings.get('pdt_state'), enabled=settings.get('pdt_guard', True))
-            loss_guard = DailyLossGuard(settings.get('max_daily_loss_pct', 0.0))
-            stopped_out = {}  # symbol -> date of its last stop-loss (no re-entry that day)
-
-            log(f'Monitoring stocks: {", ".join(stocks)}')
-            strategy = make_strategy(settings, stocks)
-            log(f'Strategy: {STRATEGIES.get(strategy.name, strategy.name)} (needs {strategy.lookback} prices)')
-            if swing:
-                log(f'Style: DAILY SWING | decides {lead.seconds // 60} min before the close')
-                if strategy.name == 'sma':
-                    log(f'  SMA: {sma_window} daily closes | buffer: {trading_buffer}')
-            elif strategy.name == 'sma':
-                log(f'Style: intraday | Trading buffer: {trading_buffer} | SMA window: {sma_window}')
-            else:
-                log('Style: intraday')
-            log(
-                f'Stop-loss: {settings.get("stop_loss_pct")} | Take-profit: {settings.get("take_profit_pct")} | '
-                f'Daily loss limit: {settings.get("max_daily_loss_pct")} | PDT guard: {pdt_guard.enabled}'
-            )
-
-            # Warm up the SMA from prices saved before a restart (only recent ones,
-            # so an old session's prices don't mix into today's average)
-            startup = MarketClock.now()
-            self.store.prune_prices(startup - dt.timedelta(days=7))
-            for stock in [] if swing else stocks:
-                recent = self.store.recent_prices(stock, strategy.history_cap, max_age_minutes=20, now=startup)
-                if recent:
-                    strategy.seed_history(stock, recent)
-                    log(f'  {stock}: warmed up with {len(recent)} saved prices')
-
-            iteration = 0
-            traded_today = None  # date the market was last seen open (for the daily summary)
-            decided_on = None  # swing: date of the last daily decision
-            while not self.stop_event.is_set():
-                market = clock.status()
-                self.set(market=market)
-                if market['open']:
-                    traded_today = MarketClock.now().date()
-                elif traded_today is not None:
-                    self.send_daily_summary(traded_today)  # the market just closed
-                    traded_today = None
-                if not market['open']:
-                    log(f'Market closed ({market["reason"]}). Next open: {market.get("next_open_label")}')
-                    self._wait(60, step=10)  # re-check the clock each minute
-                    continue
-
-                if swing:
-                    now = MarketClock.now()
-                    decides_at = dt.datetime.fromisoformat(market['closes_at']) - lead
-                    self.set(
-                        swing={
-                            'decides_at': decides_at.isoformat(timespec='minutes'),
-                            'decided_today': decided_on == now.date(),
-                        }
-                    )
-                    if decided_on == now.date() or now < decides_at:
-                        self._wait(60, step=10)  # one decision a day, near the close
-                        continue
-                    decided_on = now.date()
-                    self.set(swing={'decides_at': decides_at.isoformat(timespec='minutes'), 'decided_today': True})
-                    log(f'Daily swing decision for {decided_on}')
-
-                iteration += 1
-                try:
-                    if swing:
-                        strategy = self._swing_strategy(settings, stocks, decided_on)
-                    if not self._tick(
-                        iteration, settings, stocks, strategy.lookback, strategy, pdt_guard, loss_guard, stopped_out
-                    ):
-                        break
-                except Exception as e:
-                    log(f'Error in iteration: {e}')
-                    traceback.print_exc()
-                    self.notifier.notify('error', '⚠️ Bot error', f'Error in iteration: {e}', priority='high')
-
-                if swing:
-                    log(f'Next swing decision: next trading day, {lead.seconds // 60} min before the close')
-                    continue
-                log(f'\nWaiting {check_interval} seconds...')
-                self._wait(check_interval)
+            while self._run_session():
+                log('Settings changed: reloading the strategy')
+        except ConnectionLost as e:
+            log(f'Bot stopped: {e}')
+            self.set(error=str(e))
+            self.notifier.notify('error', '⚠️ Bot lost its connection', str(e), priority='high')
+            self.on_connection_lost()
         except Exception as e:
             log(f'Bot error: {e}')
             traceback.print_exc()
+            self.set(error='The bot stopped because of an error. See the server log for details.')
             self.notifier.notify('error', '⚠️ Bot stopped by an error', f'Bot error: {e}', priority='urgent')
         finally:
             log('\n' + '=' * 60)
             log('TRADING BOT STOPPED')
             log('=' * 60)
             self.set(running=False)
+
+    def _make_executor(self, mode):
+        if mode == 'PAPER':
+            return PaperExecutor(self.paper, self.paper_lock)
+
+        def on_problem(message):
+            self.log(f'⚠️ {message}')
+            self.notifier.notify('error', '⚠️ Order problem', message, priority='high')
+
+        return LiveExecutor(
+            self.broker,
+            self.live,
+            self.paper_lock,
+            on_problem=on_problem,
+            on_event=self.record_event,
+            log=self.log,
+        )
+
+    def _new_session(self, settings, clock):
+        mode = trading_mode(settings)
+        stocks = stocks_from(settings)
+        executor = self._make_executor(mode)
+        with self.paper_lock:
+            still_held = set(executor.book.positions) | {o['symbol'] for o in executor.book.orders}
+        watched = stocks + sorted(still_held - set(stocks))
+        day = DayState(self.store, mode)
+        return Session(
+            settings=settings,
+            stocks=stocks,
+            watched=watched,
+            strategy=make_strategy(settings, watched),
+            executor=executor,
+            day=day,
+            pdt_guard=PDTGuard(clock, self._pdt_state(settings, mode), enabled=settings.get('pdt_guard', True)),
+            loss_guard=DailyLossGuard(settings.get('max_daily_loss_pct', 0.0), day.date, day.start_equity),
+        )
+
+    def _describe(self, run):
+        settings, strategy = run.settings, run.strategy
+        style = 'daily swing' if is_swing(settings) else 'intraday'
+        summary = f'{STRATEGIES.get(strategy.name, strategy.name)}, {style}, {run.executor.mode.lower()} account'
+        self.log(f'Monitoring stocks: {", ".join(run.watched)}')
+        self.log(f'Strategy: {summary} (needs {strategy.lookback} prices)')
+        if strategy.name == 'sma':
+            window, buffer = strategy_params(settings)
+            self.log(f'  SMA window: {window} | buffer: {buffer}')
+        self.log(
+            f'Stop-loss: {settings.get("stop_loss_pct")} | Take-profit: {settings.get("take_profit_pct")} | '
+            f'Daily loss limit: {settings.get("max_daily_loss_pct")} | PDT guard: {run.pdt_guard.enabled}'
+        )
+        self.record_event('start', summary)
+
+    def _run_session(self):
+        """Trade with the current settings. Returns True to reload them, False when the bot should stop."""
+        settings = self.settings.load()
+        if settings.get('trading_halted'):
+            return False
+        clock = self.clock_factory(settings)
+        run = self._new_session(settings, clock)
+        self._describe(run)
+
+        # Warm up from prices saved before a restart (only recent ones, so an old
+        # session's prices don't mix into today's average)
+        startup = MarketClock.now()
+        self.store.prune_prices(startup - dt.timedelta(days=7))
+        for stock in [] if is_swing(settings) else run.watched:
+            recent = self.store.recent_prices(stock, run.strategy.history_cap, max_age_minutes=20, now=startup)
+            if recent:
+                run.strategy.seed_history(stock, recent)
+                self.log(f'  {stock}: warmed up with {len(recent)} saved prices')
+        try:
+            return self._loop(run, clock)
+        finally:
+            now = MarketClock.now()
+            self._record_fills(run.executor.close(now), run, now)
+            self.record_event('stop')
+
+    def _settings_changed(self, run):
+        """'halted', 'changed' or None. Remembers when the file can't be read."""
+        try:
+            latest = self.settings.load()
+        except Exception as e:
+            if run.settings_ok:
+                message = f"The settings can't be read, so no new positions are opened: {e}"
+                self.log(f'⚠️ {message}')
+                self.notifier.notify('error', '⚠️ Settings problem', message, priority='high')
+            run.settings_ok = False
+            return None
+        run.settings_ok = True
+        if latest.get('trading_halted'):
+            return 'halted'
+        return 'changed' if trading_settings(latest) != trading_settings(run.settings) else None
+
+    def _loop(self, run, clock):
+        """
+        Repeat until stopped: settings unchanged? -> fills of open orders -> market open? ->
+        prices -> daily loss check -> signal per stock -> decision (stop-loss, take-profit,
+        PDT, cooldown) -> order -> dashboard state -> wait
+        """
+        log = self.log
+        settings = run.settings
+        swing = is_swing(settings)
+        check_interval = int(settings.get('check_interval', 30))
+        lead = dt.timedelta(minutes=int(settings.get('swing_decision_lead_minutes', 15)))
+        failures = 0
+        traded_today = None  # date the market was last seen open (for the daily summary)
+        while not self.stop_event.is_set():
+            change = self._settings_changed(run)
+            if change:
+                return change == 'changed'
+            now = MarketClock.now()
+            self._record_fills(run.executor.settle(now), run, now)
+
+            market = clock.status()
+            self.set(market=market)
+            if market['open']:
+                traded_today = now.date()
+            else:
+                if traded_today is not None:
+                    self.send_daily_summary(traded_today, run.executor.mode)  # the market just closed
+                    traded_today = None
+                log(f'Market closed ({market["reason"]}). Next open: {market.get("next_open_label")}')
+                self._wait(60, step=10)  # re-check the clock each minute
+                continue
+
+            if swing:
+                decides_at = dt.datetime.fromisoformat(market['closes_at']) - lead
+                decided = run.day.swing_decided(now.date())
+                self.set(swing={'decides_at': decides_at.isoformat(timespec='minutes'), 'decided_today': decided})
+                if decided or now < decides_at:
+                    self._wait(60, step=10)  # one decision a day, near the close
+                    continue
+                log(f'Daily swing decision for {now.date()}')
+
+            run.iteration += 1
+            try:
+                if swing:
+                    run.strategy = self._swing_strategy(settings, run.watched, now.date())
+                if not self._tick(run):
+                    return False
+                failures = 0
+                if swing:
+                    run.day.set_swing_decided(now.date())  # only now: a failed try is repeated in a minute
+                    self.set(swing={'decides_at': decides_at.isoformat(timespec='minutes'), 'decided_today': True})
+                    log(f'Next swing decision: next trading day, {lead.seconds // 60} min before the close')
+                    continue
+            except Exception as e:
+                failures += 1
+                log(f'Error in iteration: {e}')
+                traceback.print_exc()
+                self.notifier.notify('error', '⚠️ Bot error', f'Error in iteration: {e}', priority='high')
+                if failures >= MAX_FAILED_CHECKS:
+                    raise ConnectionLost(f'{failures} checks in a row failed; reconnecting to Robinhood') from e
+
+            log(f'\nWaiting {60 if swing else check_interval} seconds...')
+            self._wait(*((60, 10) if swing else (check_interval,)))
+        return False
 
     def _swing_strategy(self, settings, stocks, today):
         """
@@ -310,69 +462,122 @@ class BotRunner:
         a daily bar.
         """
         strategy = make_strategy(settings, stocks)
+        failed = 0
         for stock in stocks:
             try:
                 closes = [close for day, close in self.broker.daily_bars(stock, strategy.history_cap) if day < today]
             except Exception as e:
                 self.log(f"  {stock}: couldn't load daily history ({e})")
+                failed += 1
                 continue
             strategy.seed_history(stock, closes)
             if len(closes) < strategy.lookback - 1:
                 self.log(f'  {stock}: only {len(closes)} daily closes, need {strategy.lookback - 1}: waiting')
+        if failed == len(stocks):
+            raise RuntimeError('No daily history could be loaded')  # tried again in a minute
         return strategy
 
-    def send_daily_summary(self, day):
+    def send_daily_summary(self, day, mode='PAPER'):
         """Trades, realized P/L and paper equity change for `day` (an Eastern-time date)."""
         try:
             start = dt.datetime.combine(day, dt.time(0, 0), tzinfo=ET)
             end = start + dt.timedelta(days=1)
             trades = [
                 t
-                for t in self.store.trades(limit=10_000, mode=self.mode, since=start)
+                for t in self.store.trades(limit=10_000, mode=mode, since=start)
                 if dt.datetime.fromisoformat(t['ts']) < end
             ]
-            curve = self.store.equity_curve(self.mode, since=start)
+            curve = self.store.equity_curve(mode, since=start)
             curve = [row for row in curve if dt.datetime.fromisoformat(row['ts']) < end]
             equity = curve[-1]['equity'] if curve else None
             start_equity = curve[0]['equity'] if curve else None
-            title, text = daily_summary_message(day, trades, equity, start_equity, mode=self.mode)
+            title, text = daily_summary_message(day, trades, equity, start_equity, mode=mode)
             self.notifier.notify('daily_summary', title, text, priority='low')
         except Exception as e:
             self.log(f'Daily summary failed: {e}')
 
-    def _tick(self, iteration, settings, stocks, sma_window, strategy, pdt_guard, loss_guard, stopped_out):
+    def _record_fills(self, fills, run, now):
+        """Journal, dashboard log, notification and day-trade count for shares that really changed hands."""
+        mode, today = run.executor.mode, now.date()
+        for fill in fills:
+            icon = '🟢' if fill.side == 'BUY' else '🔴'
+            result = '' if fill.pnl is None else f' P/L ${fill.pnl:+,.2f}'
+            self.log(f'{icon} {fill.side}: {fill.symbol} - {fill.shares:g} @ ${fill.price} ({fill.reason}){result}')
+            self.add_trade_log(fill.symbol, fill.side, fill.shares, fill.price)
+            self.store.record_trade(
+                now,
+                fill.symbol,
+                fill.side,
+                fill.shares,
+                fill.price,
+                fill.reason,
+                mode,
+                pnl=fill.pnl,
+                avg_cost=fill.avg_cost,
+            )
+            self.notifier.notify(
+                'trade',
+                *trade_message(fill.side, fill.symbol, fill.shares, fill.price, fill.reason, pnl=fill.pnl, mode=mode),
+            )
+            if fill.side == 'BUY':
+                run.pdt_guard.record_buy(fill.symbol, today)
+            else:
+                run.pdt_guard.record_sell(fill.symbol, today)
+                if fill.reason.startswith('Stop-loss'):
+                    run.day.add_stopped_out(fill.symbol, today)
+            self._save_pdt_state(run.pdt_guard, mode)
+
+    def _value_prices(self, book, prices):
+        """
+        (prices to value the book at, held symbols without a current quote). The last saved price
+        stands in for a missing one: the average cost would hide a loss from the daily limit.
+        """
+        with self.paper_lock:
+            missing = [symbol for symbol in book.positions if not prices.get(symbol)]
+        return {**prices, **self.store.last_prices(missing)}, missing
+
+    def _tick(self, run):
         """One pass over every stock. Returns False if trading was halted."""
         log = self.log
+        settings, strategy, executor, book = run.settings, run.strategy, run.executor, run.executor.book
         now_et = MarketClock.now()
         today = now_et.date()
-        log(f'\n--- Iteration {iteration} at {now_et.strftime("%H:%M:%S")} ET ---')
+        log(f'\n--- Iteration {run.iteration} at {now_et.strftime("%H:%M:%S")} ET ---')
 
         account = self.broker.account()
         cash, equity = account['cash'], account['equity']
-        price_dict = self.broker.latest_prices(stocks)
-        holdings = self.broker.holdings(stocks)
+        price_dict = self.broker.latest_prices(run.watched)
+        holdings = self.broker.holdings(run.watched)
         log(f'Account cash: ${cash:,.2f} | Account equity: ${equity:,.2f}')
 
-        # Paper portfolio: a paper BUY really "owns" the shares afterwards
         with self.paper_lock:
-            if not self.paper.initialized:
+            if not book.initialized:  # only paper: a live bot doesn't start without its limit
                 starting = float(settings.get('paper_starting_cash') or cash or 10_000)
-                self.paper.start(starting, now_et)
+                book.start(starting, now_et)
                 log(f'🧪 Paper portfolio started with ${starting:,.2f}')
-            paper_equity = self.paper.equity(price_dict)
-            paper_cash = self.paper.cash
-        log(f'Paper cash: ${paper_cash:,.2f} | Paper equity: ${paper_equity:,.2f}')
+        executor.begin(cash)
+        value_prices, unpriced = self._value_prices(book, price_dict)
+        with self.paper_lock:
+            book_equity, book_cash = book.equity(value_prices), book.cash
+        log(f'{executor.mode.title()} cash: ${book_cash:,.2f} | {executor.mode.title()} equity: ${book_equity:,.2f}')
 
         # Daily loss limit on the portfolio the bot is trading: halt until resumed
-        tripped, loss_message = loss_guard.check(paper_equity, today)
+        tripped, loss_message = run.loss_guard.check(book_equity, today)
+        run.day.save_equity(run.loss_guard.day, run.loss_guard.start_equity)
         if tripped:
             self.halt(loss_message)
             return False
 
+        no_new_positions = None
+        if not run.settings_ok:
+            no_new_positions = "No new positions: the settings can't be read"
+        elif unpriced:
+            no_new_positions = f'No new positions: no current price for {", ".join(unpriced)}'
+
         signals, smas, ratios, triggers, decisions = {}, {}, {}, {}, {}
-        for stock in stocks:
-            if self.stop_event.is_set():  # halted or stopped during this pass: no more orders
-                break
+        for stock in run.watched:
+            if self.stop_event.is_set():
+                break  # the kill switch takes effect between orders
             try:
                 price = price_dict[stock]
                 log(f'\n{stock}: ${price:.2f}')
@@ -389,7 +594,7 @@ class BotRunner:
                     'buy_below': status['buy_below'],
                     'sell_above': status['sell_above'],
                     'prices_collected': status['prices_collected'],
-                    'needed': sma_window,
+                    'needed': strategy.lookback,
                     'indicator': status.get('indicator', ''),
                     'hint_buy': status.get('hint_buy', ''),
                     'hint_sell': status.get('hint_sell', ''),
@@ -397,77 +602,48 @@ class BotRunner:
                 log(f'  Signal: {signal}')
 
                 with self.paper_lock:
-                    held = self.paper.shares(stock)
-                    avg_cost = self.paper.avg_cost(stock)
-                    paper_cash = self.paper.cash
+                    held = book.shares(stock)
+                    avg_cost = book.avg_cost(stock)
+                if held <= 0 and stock not in run.stocks:
+                    decisions[stock] = 'No longer on your list'
+                    continue
+                waiting = executor.blocked(stock, now_et)
+                if waiting:
+                    log(f'  {waiting}')
+                    decisions[stock] = waiting
+                    continue
                 decision = decide(
-                    signal, price, held, avg_cost, paper_cash, settings, allow_buy=stopped_out.get(stock) != today
+                    signal,
+                    price,
+                    held,
+                    avg_cost,
+                    executor.available_cash(),
+                    settings,
+                    allow_buy=not run.day.was_stopped_out(stock, today),
                 )
+                if decision.action == 'BUY' and no_new_positions:
+                    decision.action, decision.reason = None, no_new_positions
 
                 # PDT guard: don't let a same-day sell flag the account
                 # (judged on the real account's equity, as Robinhood would)
                 if decision.action == 'SELL':
-                    allowed, pdt_message = pdt_guard.sell_allowed(stock, equity, today)
+                    allowed, pdt_message = run.pdt_guard.sell_allowed(stock, equity, today)
                     if not allowed:
                         log(f'  ⚠️ {pdt_message}')
                         decision.action, decision.reason = None, pdt_message
 
                 decisions[stock] = decision.reason
-
-                if decision.action == 'BUY':
+                if decision.action:
+                    place = executor.buy if decision.action == 'BUY' else executor.sell
                     try:
-                        with self.paper_lock:
-                            self.paper.buy(stock, decision.shares, decision.limit)
-                    except InsufficientFunds as e:
-                        log(f'  Skipped buy: {e}')
-                        decisions[stock] = 'Not enough paper cash'
+                        fills = place(stock, decision.shares, decision.limit, decision.reason, now_et)
+                    except OrderNotPlaced as e:
+                        log(f'  {decision.action} skipped: {e}')
+                        decisions[stock] = str(e)
                         continue
-                    log(f'🟢 BUY: {stock} - {decision.shares} shares @ ${decision.limit} ({decision.reason})')
-                    self.add_trade_log(stock, 'BUY', decision.shares, decision.limit)
-                    self.store.record_trade(
-                        now_et, stock, 'BUY', decision.shares, decision.limit, decision.reason, self.mode
-                    )
-                    self.notifier.notify(
-                        'trade',
-                        *trade_message('BUY', stock, decision.shares, decision.limit, decision.reason, mode=self.mode),
-                    )
-                    pdt_guard.record_buy(stock, today)
-                    self._save_pdt_state(pdt_guard)
-                    # LIVE TRADING IS DISABLED (paper mode): see broker.buy_limit
-
-                elif decision.action == 'SELL':
-                    with self.paper_lock:
-                        pnl, sold_avg = self.paper.sell(stock, decision.shares, decision.limit)
-                    log(
-                        f'🔴 SELL: {stock} - {decision.shares} shares @ ${decision.limit} '
-                        f'({decision.reason}) P/L ${pnl:+,.2f}'
-                    )
-                    self.add_trade_log(stock, 'SELL', decision.shares, decision.limit)
-                    self.store.record_trade(
-                        now_et,
-                        stock,
-                        'SELL',
-                        decision.shares,
-                        decision.limit,
-                        decision.reason,
-                        self.mode,
-                        pnl=pnl,
-                        avg_cost=sold_avg,
-                    )
-                    self.notifier.notify(
-                        'trade',
-                        *trade_message(
-                            'SELL', stock, decision.shares, decision.limit, decision.reason, pnl=pnl, mode=self.mode
-                        ),
-                    )
-                    pdt_guard.record_sell(stock, today)
-                    self._save_pdt_state(pdt_guard)
-                    if decision.reason.startswith('Stop-loss'):
-                        stopped_out[stock] = today
-                    # LIVE TRADING IS DISABLED (paper mode): see broker.sell_limit
-
+                    self._record_fills(fills, run, now_et)
                 elif held > 0:
-                    log(f'  Holding {held} paper shares')
+                    log(f'  Holding {held:g} shares')
 
                 if status.get('indicator'):
                     log(f'  {status["indicator"]}')
@@ -476,8 +652,8 @@ class BotRunner:
 
         # Equity snapshot (the store keeps at most one a minute) and dashboard state
         with self.paper_lock:
-            paper_summary = self.paper.summary(price_dict)
-        self.store.record_equity(now_et, paper_summary['equity'], paper_summary['cash'], self.mode)
+            summary = book.summary(value_prices)
+        self.store.record_equity(now_et, summary['equity'], summary['cash'], executor.mode)
 
         self.update(
             holdings=holdings,
@@ -491,11 +667,10 @@ class BotRunner:
         self.set(
             triggers=triggers,
             decisions=decisions,
-            paper=paper_summary,
             pdt={
-                'day_trades_in_window': pdt_guard.day_trades_in_window(today),
+                'day_trades_in_window': run.pdt_guard.day_trades_in_window(today),
                 'limit': 3,
-                'applies': pdt_guard.enabled and equity < 25_000,
+                'applies': run.pdt_guard.enabled and equity < 25_000,
             },
             last_tick=now_et.isoformat(timespec='seconds'),
         )

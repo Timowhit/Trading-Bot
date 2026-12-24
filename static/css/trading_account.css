@@ -1,0 +1,36 @@
+.trading-account__now {
+    margin-bottom: 14px;
+    color: var(--text-strong);
+    font-weight: 600;
+}
+.trading-account__warning {
+    margin-bottom: 18px;
+    padding: 12px 14px;
+    border: 1px solid var(--badge-live-border);
+    border-radius: var(--radius-sm);
+    background: var(--badge-live-bg);
+    color: var(--badge-live-text);
+}
+.trading-account__warning a {
+    color: inherit;
+    text-decoration: underline;
+}
+.trading-account__message:not(:empty) {
+    margin-top: 14px;
+}
+.trading-account h3 {
+    margin: 22px 0 8px;
+    font-size: 1rem;
+}
+.trading-account__activity {
+    padding-left: 0;
+    list-style: none;
+    color: var(--muted);
+    font-size: 0.9rem;
+}
+.trading-account__activity li + li {
+    margin-top: 6px;
+}
+.trading-account .btn-danger:hover {
+    color: var(--on-accent); /* the default text color is too dark on red */
+}

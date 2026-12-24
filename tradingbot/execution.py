@@ -1,0 +1,270 @@
+"""
+Order execution: turns the engine's decisions into fills.
+
+PaperExecutor fills at once in the simulated portfolio. LiveExecutor places real
+orders and only counts shares once Robinhood reports them filled. The bot loop uses
+either one the same way:
+
+    begin(account_cash)      start of a pass over the stocks
+    settle(now) -> [Fill]    what filled since the last call
+    blocked(symbol, now)     why this symbol can't be traded right now, or None
+    buy(...), sell(...)      -> [Fill]; raise OrderNotPlaced
+    close(now) -> [Fill]     the bot is stopping: leave no open orders behind
+"""
+
+import datetime as dt
+from dataclasses import dataclass
+
+from .broker import OrderUnknown
+from .paper import InsufficientFunds
+
+LIVE_BOOK_KEY = 'live_portfolio'
+
+CANCEL_AFTER_SECONDS = 60  # a limit order that hasn't filled by then is priced off an old quote
+LOST_ORDER_SECONDS = 180  # how long an unanswered order may take to appear in Robinhood's list
+RETRY_AFTER_SECONDS = 15 * 60  # wait before trying a symbol again after a rejection
+MAX_QUOTE_AGE_SECONDS = 5 * 60  # don't buy on an older quote than this
+MAX_LIVE_BUYS_PER_DAY = 20  # stops a faulty strategy from churning real money; sells are never capped
+
+DONE_STATES = ('filled', 'cancelled', 'canceled', 'rejected', 'failed', 'voided')
+REFUSED_STATES = ('rejected', 'failed', 'voided')
+
+
+class OrderNotPlaced(Exception):
+    """The order wasn't placed; the message says why."""
+
+
+@dataclass
+class Fill:
+    side: str  # 'BUY' or 'SELL'
+    symbol: str
+    shares: float
+    price: float
+    reason: str
+    pnl: float = None
+    avg_cost: float = None
+
+
+class PaperExecutor:
+    mode = 'PAPER'
+
+    def __init__(self, book, lock):
+        self.book = book
+        self.lock = lock
+
+    def begin(self, account_cash):
+        pass
+
+    def available_cash(self):
+        with self.lock:
+            return self.book.cash
+
+    def blocked(self, symbol, now):
+        return None
+
+    def settle(self, now):
+        return []
+
+    def close(self, now):
+        return []
+
+    def buy(self, symbol, shares, limit, reason, now):
+        try:
+            with self.lock:
+                self.book.buy(symbol, shares, limit)
+        except InsufficientFunds as e:
+            raise OrderNotPlaced(f'Not enough paper cash: {e}') from e
+        return [Fill('BUY', symbol, shares, limit, reason)]
+
+    def sell(self, symbol, shares, limit, reason, now):
+        with self.lock:
+            pnl, avg_cost = self.book.sell(symbol, shares, limit)
+        return [Fill('SELL', symbol, shares, limit, reason, pnl, avg_cost)]
+
+
+class LiveExecutor:
+    """
+    Args:
+        broker: places, reads and cancels real orders
+        book: PaperPortfolio(store, key=LIVE_BOOK_KEY), the bot's share of the account
+        lock: guards `book` (the web app reads it)
+        on_problem: called with a message the user should see
+        on_event: called with (kind, detail) for the activity record
+
+    An order is saved in the book before it is sent, so after a crash or a lost reply the
+    bot looks it up instead of sending it twice.
+    """
+
+    mode = 'LIVE'
+
+    def __init__(
+        self, broker, book, lock, on_problem=lambda message: None, on_event=lambda kind, detail: None, log=print
+    ):
+        self.broker = broker
+        self.book = book
+        self.lock = lock
+        self.on_problem = on_problem
+        self.on_event = on_event
+        self.log = log
+        self.account_cash = 0.0
+        self.unchecked = set()  # symbols whose open order couldn't be read last time
+        self.retry_at = {}  # symbol -> when it may be traded again after a rejection
+
+    def begin(self, account_cash):
+        self.account_cash = account_cash
+
+    def available_cash(self):
+        """What the bot may still spend: within the user's limit, the real cash and open buys."""
+        with self.lock:
+            open_buys = sum((o['shares'] - o['filled']) * o['limit'] for o in self.book.orders if o['side'] == 'BUY')
+            return min(self.book.cash, self.account_cash) - open_buys
+
+    def blocked(self, symbol, now):
+        with self.lock:
+            if any(o['symbol'] == symbol for o in self.book.orders):
+                return 'Waiting for an open order'
+        retry_at = self.retry_at.get(symbol)
+        if retry_at and now < retry_at:
+            return f'Last order was rejected; trying again after {retry_at:%H:%M} ET'
+        return None
+
+    # ---------------- placing ----------------
+    def _check_certain(self, symbol, now):
+        """New positions need a clear picture: every order accounted for and a fresh quote."""
+        with self.lock:
+            unknown = self.unchecked | {o['symbol'] for o in self.book.orders if o['id'] is None}
+        if unknown:
+            raise OrderNotPlaced(f'Waiting to learn what happened to the order for {", ".join(sorted(unknown))}')
+        quote = self.broker.quote(symbol)
+        if quote.get('trading_halted'):
+            raise OrderNotPlaced(f'Trading in {symbol} is halted')
+        updated = quote.get('updated_at')
+        if not updated:
+            raise OrderNotPlaced(f'No current quote for {symbol}')
+        age = (now - dt.datetime.fromisoformat(updated.replace('Z', '+00:00'))).total_seconds()
+        if age > MAX_QUOTE_AGE_SECONDS:
+            raise OrderNotPlaced(f'The latest {symbol} quote is {age / 60:.0f} minutes old')
+
+    def buy(self, symbol, shares, limit, reason, now):
+        self._check_certain(symbol, now)
+        with self.lock:
+            if self.book.buys_on(now.date()) >= MAX_LIVE_BUYS_PER_DAY:
+                raise OrderNotPlaced(f'Already placed {MAX_LIVE_BUYS_PER_DAY} buy orders today')
+            self.book.count_buy(now.date())
+        return self._place('BUY', self.broker.buy_limit, symbol, shares, limit, reason, now)
+
+    def sell(self, symbol, shares, limit, reason, now):
+        return self._place('SELL', self.broker.sell_limit, symbol, shares, limit, reason, now)
+
+    def _place(self, side, send, symbol, shares, limit, reason, now):
+        order = {
+            'id': None,
+            'side': side,
+            'symbol': symbol,
+            'shares': shares,
+            'limit': limit,
+            'reason': reason,
+            'placed_at': now.isoformat(),
+            'filled': 0.0,
+            'cost': 0.0,
+        }
+        with self.lock:
+            self.book.orders.append(order)
+            self.book.save()
+        self.on_event('order', f'{side} {shares:g} {symbol} at ${limit} or better ({reason})')
+        try:
+            order_id = send(symbol, shares, limit)
+        except OrderUnknown as e:
+            self.log(f'⚠️ {e}. Looking it up instead of sending it again.')
+            return []
+        except Exception as e:
+            self._remove(order)
+            self._refused(order, e, now)
+            raise OrderNotPlaced(f'Order not placed: {e}') from e
+        with self.lock:
+            order['id'] = order_id
+            self.book.save()
+        self.log(f'📨 {side} order sent: {shares:g} {symbol} at ${limit} or better')
+        return []
+
+    def _remove(self, order):
+        with self.lock:
+            self.book.orders.remove(order)
+            self.book.save()
+
+    def _refused(self, order, why, now):
+        self.retry_at[order['symbol']] = now + dt.timedelta(seconds=RETRY_AFTER_SECONDS)
+        self.on_event('refused', f'{order["side"]} {order["symbol"]}: {why}')
+        self.on_problem(f'Robinhood did not accept the order to {order["side"]} {order["symbol"]}: {why}')
+
+    # ---------------- following up ----------------
+    def settle(self, now, cancel_after=CANCEL_AFTER_SECONDS):
+        fills = []
+        self.unchecked = set()
+        for order in list(self.book.orders):
+            try:
+                fill = self._settle_one(order, now, cancel_after)
+            except Exception as e:
+                self.log(f'⚠️ Could not check the {order["symbol"]} order, trying again soon: {e}')
+                self.unchecked.add(order['symbol'])
+                continue
+            if fill:
+                fills.append(fill)
+        return fills
+
+    def close(self, now):
+        """Cancel whatever is still open. Orders that can't be checked stay in the book for next time."""
+        fills = self.settle(now, cancel_after=0)
+        return fills + self.settle(now, cancel_after=0)
+
+    def _settle_one(self, order, now, cancel_after):
+        age = (now - dt.datetime.fromisoformat(order['placed_at'])).total_seconds()
+        if order['id'] is None and not self._find(order, age):
+            return None
+        status = self.broker.order_status(order['id'])
+        if status is None:
+            raise RuntimeError('no answer from Robinhood')
+        fill = self._apply(order, status)
+        complete = status['state'] != 'filled' or order['filled'] >= order['shares']
+        caught_up = order['filled'] >= status['filled']
+        if status['state'] in DONE_STATES and complete and caught_up:
+            self._remove(order)
+            if status['state'] in REFUSED_STATES:
+                self._refused(order, status['state'], now)
+        elif status['state'] not in DONE_STATES and age >= cancel_after:
+            self.on_event('cancel', f'{order["side"]} {order["symbol"]}: not filled in time')
+            self.broker.cancel(order['id'])
+        return fill
+
+    def _find(self, order, age):
+        """An order whose reply was lost: adopt it if Robinhood has it, forget it if it never arrived."""
+        placed_at = dt.datetime.fromisoformat(order['placed_at'])
+        known = {o['id'] for o in self.book.orders}
+        order_id = self.broker.find_order(
+            order['side'], order['symbol'], order['shares'], order['limit'], placed_at, exclude=known
+        )
+        if order_id:
+            with self.lock:
+                order['id'] = order_id
+                self.book.save()
+            return True
+        if age >= LOST_ORDER_SECONDS:
+            self.log(f'The {order["side"]} order for {order["symbol"]} never reached Robinhood')
+            self._remove(order)
+        return False
+
+    def _apply(self, order, status):
+        """Book the shares filled since the last look, at the price they really cost."""
+        new = status['filled'] - order['filled']
+        if new <= 0 or status['average_price'] is None:
+            return None
+        cost = status['filled'] * status['average_price']
+        price = (cost - order['cost']) / new
+        with self.lock:
+            # The progress and the position are saved by one write, so a crash can't count a fill twice
+            order['filled'], order['cost'] = status['filled'], cost
+            if order['side'] == 'BUY':
+                self.book.buy(order['symbol'], new, price, already_paid=True)
+                return Fill('BUY', order['symbol'], new, price, order['reason'])
+            pnl, avg_cost = self.book.sell(order['symbol'], new, price)
+            return Fill('SELL', order['symbol'], new, price, order['reason'], pnl, avg_cost)
