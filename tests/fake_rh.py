@@ -47,6 +47,9 @@ class FakeRobinhood:
         }
 
     # order connection (tradingbot.execution.OrderConnection)
+    def problem(self):
+        return None
+
     def balances(self):
         return {'cash': self.cash, 'equity': self.equity}
 

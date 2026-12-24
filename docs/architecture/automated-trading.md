@@ -32,13 +32,30 @@ Resume clears the day's starting equity, so the loss limit counts again from tha
 - The real account has its own book. It records only what the bot bought, starts from the spending limit, and is what the loss limit watches. The bot never sells more of a stock than this book holds.
 - Backtesting may change the strategy by itself on paper, and asks first on a real account (owner's decision, 2026-12-24).
 
-## No order connection yet
+## The connection for real orders
 
-The app passes no `order_connection` to `BotRunner`, so the switch and Start both refuse live mode. The owner chose Robinhood Agentic Trading (SHR-003, 2026-12-24), to be built only if Robinhood confirms that a program without AI may use it. `RobinhoodBroker` (robin_stocks) only reads: Robinhood [doesn't allow](https://robinhood.com/us/en/support/articles/third-party-connections/) trading APIs without written authorization.
+Real orders go through Robinhood Agentic Trading (owner's decision, SHR-003, 2026-12-24). `RobinhoodBroker` (robin_stocks) only reads: Robinhood [doesn't allow](https://robinhood.com/us/en/support/articles/third-party-connections/) trading APIs without written authorization.
 
-A new connection implements `OrderConnection` in `tradingbot/execution.py`. The bot gives every order its own key, which the brokerage must not act on twice.
+**It is switched off.** [Robinhood's help page](https://robinhood.com/us/en/support/articles/trading-with-your-agent/) lets external agents trade without confirming each order, but speaks only of AI agents. While `ROBINHOOD_ALLOWS_THIS_PROGRAM` in `tradingbot/rh_agent.py` is `False`, the bot can't sign in, call Robinhood's agent service or go live. Change it only when Robinhood has confirmed that a program without AI may connect and the owner approves the change.
 
-## Real orders, once a connection exists
+- `rh_agent_login.py`: the owner signs in once in a browser (OAuth with PKCE). Tokens live in the secret store under `rh_agent`. A refresh token works once, so only one refresh runs at a time and the new token is saved at once.
+- `rh_agent.py`: `RobinhoodAgent` implements `OrderConnection` from `execution.py`. It trades only the one account Robinhood marks as tradable by agents.
+- `web/agent.py`: the Real orders card in Settings. A dashboard on the owner's computer finishes the sign-in by itself. A hosted one can't receive Robinhood's answer, so the owner pastes the address from the browser. Connecting never changes the trading mode.
+
+| When this happens | The connection does this |
+|---|---|
+| No clear answer to an order (timeout, server error, 401, unreadable reply) | Reports it as unknown; never resends |
+| Looking for a lost order | Robinhood lists orders under its own number, so it matches symbol, side, shares, limit and time. Two matches, an unreadable row or a list too long to read is an error, never "not found" |
+| Trade approvals are on, or the setting can't be read | Sends nothing; tells the user |
+| An order comes back waiting for approval | Withdraws it. If that can't be confirmed, the order stays open in the book and stops new positions |
+| Access token expired | Renews it; reads are repeated once |
+| Robinhood ends the login | No order; the user is asked to connect again |
+| No tradable account, or more than one | Sends nothing |
+| Cash differs from buying power | Uses the lower one, so it never borrows |
+| An amount is missing | Error, never a guess |
+| Order state the bot doesn't know | Treated as unread; no new positions |
+
+## Real orders
 
 `LiveExecutor` in `tradingbot/execution.py`:
 
@@ -60,10 +77,11 @@ A new connection implements `OrderConnection` in `tradingbot/execution.py`. The 
 
 ## Limits to know about
 
-- Real orders are tested only against a simulated brokerage (`tests/fake_rh.py`).
+- Real orders are tested only against simulations (`tests/fake_rh.py`, `tests/fake_agent_server.py`). Robinhood publishes no reference for its answers, so the second follows what independent clients recorded. Check the first real answers before relying on it.
+- A sale that can't be checked with Robinhood first counts as refused, so a stop-loss waits 15 minutes.
 - After a halt the bot holds its positions and no longer checks their stop-loss.
 - In swing mode, stop-loss and take-profit are checked once a day.
 - If the user sells shares the bot bought, the book doesn't notice.
 - One copy of the bot per account: two would not know about each other's orders.
 
-Tests: `tests/test_execution.py`, `tests/test_automation.py`, `tests/test_failure_modes.py`.
+Tests: `tests/test_execution.py`, `tests/test_automation.py`, `tests/test_failure_modes.py`, `tests/test_rh_agent.py`.

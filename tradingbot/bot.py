@@ -143,10 +143,15 @@ class BotRunner:
     def record_event(self, kind, detail=''):
         self.store.record_event(MarketClock.now(), kind, detail)
 
+    def order_problem(self):
+        """Why no real order can be sent now, or None."""
+        return NO_ORDER_CONNECTION if self.order_connection is None else self.order_connection.problem()
+
     def live_problem(self, settings):
         """Why the real account can't be traded yet, or None."""
-        if self.order_connection is None:
-            return NO_ORDER_CONNECTION
+        problem = self.order_problem()
+        if problem:
+            return problem
         if not self.live.initialized or self.live.starting_cash <= 0:
             return 'Set how much real money the bot may use before trading your real account.'
         if not settings.get('max_daily_loss_pct'):

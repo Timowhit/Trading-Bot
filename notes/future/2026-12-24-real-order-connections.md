@@ -1,7 +1,7 @@
 # Ways to place real orders
 
 - **Decision (owner, 2026-12-24, SHR-003):** Robinhood Agentic Trading, built only if Robinhood confirms that a program without AI may use it. Until then real orders stay off. The recommendation below was Alpaca and is kept as the record of the advice given.
-- **Status:** Waiting for the owner to ask Robinhood support. The question to send is under "If the owner prefers Robinhood".
+- **Status:** Built and tested against a simulated Robinhood, and switched off. The owner pointed to [Robinhood's help page](https://robinhood.com/us/en/support/articles/trading-with-your-agent/), which lets external agents trade without confirming each order when approvals are off. It speaks only of AI agents, so whether a program without AI may connect is still open. The question for Robinhood support is under "If the owner prefers Robinhood". How the connection works: `docs/architecture/automated-trading.md`.
 - **Task:** CLD-001. **Date:** 2026-12-24. Services change, so check the linked pages again before opening an account.
 - **How it was checked:** public web pages, plus the source code of `robin-stocks` 3.4.0. No account was opened, no login was used and no order was placed.
 

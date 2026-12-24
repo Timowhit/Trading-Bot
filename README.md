@@ -138,6 +138,8 @@ Trading-Bot/
 │   ├── performance.py         #   return, win rate, drawdown, daily P/L
 │   ├── backtest.py            #   replay history: python -m tradingbot.backtest
 │   ├── rh_auth.py             #   background Robinhood login (app approval / SMS code)
+│   ├── rh_agent.py            #   real orders through Robinhood Agentic Trading (switched off)
+│   ├── rh_agent_login.py      #   its sign-in and tokens
 │   ├── rh_session.py          #   saved Robinhood session: restore/verify without 2FA
 │   ├── secret_store.py        #   tokens/password hash in .bot_secrets.json
 │   └── web_security.py        #   login rate limit, cross-site request check
@@ -393,14 +395,16 @@ switch** turn that off until you press Start again.
 
 ### Real account (planned)
 
-Paper trading is the only mode that works today. Settings → **Trading account** will switch to your real
-account once a connection for real orders exists: Robinhood Agentic Trading, if Robinhood confirms that a
-program without AI may use it. The current Robinhood login only reads prices and your account, because
-Robinhood [doesn't allow](https://robinhood.com/us/en/support/articles/third-party-connections/) trading APIs
-without its written authorization.
+Paper trading is the only mode that works today. The connection for real orders, Robinhood Agentic Trading, is
+built and tested against a simulated Robinhood, but switched off: Robinhood's help pages describe it for AI
+agents and don't say whether a program without AI may use it. The regular Robinhood login only reads prices and
+your account, because Robinhood
+[doesn't allow](https://robinhood.com/us/en/support/articles/third-party-connections/) trading APIs without its
+written authorization.
 
-The switch will need a dashboard password, a daily loss limit, the most money the bot may use, and typing
-`REAL MONEY`.
+Once it is switched on, you connect it in Settings → **Real orders** and move money to the separate account
+Robinhood opens for the bot. Trading stays on paper until you use the switch under **Trading account**, which
+needs a dashboard password, a daily loss limit, the most money the bot may use, and typing `REAL MONEY`.
 
 How it works and fails: [docs/architecture/automated-trading.md](docs/architecture/automated-trading.md).
 
@@ -414,7 +418,7 @@ after Thanksgiving, Christmas Eve). For an unscheduled closure, add the date to
 ### Security
 
 - Credentials are stored locally in `.env` (owner-only permissions); never commit it
-- The Robinhood session token, dashboard password hash and session key live in `.bot_secrets.json`
+- The Robinhood session token, the tokens for real orders, dashboard password hash and session key live in `.bot_secrets.json`
   (owner-only, gitignored), never in `bot_settings.json`
 - Dashboard passwords are stored as salted scrypt hashes; 5 failed logins lock that address out for 15 minutes
 - Requests from other websites are rejected (CSRF protection)
@@ -510,6 +514,8 @@ so a slow or broken channel never delays trading. The daily summary is sent only
 | `/api/apply-strategy` | POST | Apply a strategy preset |
 | `/api/presets` | GET | Get all available presets |
 | `/api/trading-mode` | POST | Switch between paper and the real account |
+| `/api/robinhood-agent` | GET | Connection for real orders and the account behind it |
+| `/api/robinhood-agent/connect`, `/finish`, `/disconnect` | POST | Connect or disconnect real orders |
 | `/api/activity` | GET | Recent starts, stops, halts, account switches and orders |
 | `/api/bot/start` | POST | Start the trading bot and keep it running |
 | `/api/bot/stop` | POST | Stop the trading bot and keep it stopped |
