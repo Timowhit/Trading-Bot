@@ -596,8 +596,17 @@ def test_problems_are_shown_in_plain_words(web, server):
     m, c, _ = web
     r = c.post('/api/robinhood-agent/connect', json={}).get_json()
     c.post('/api/robinhood-agent/finish', json={'address': returned(r['url'])})
+    server.fail_tools['get_portfolio'] = 'API error 500: internal detail'
+    message = c.get('/api/robinhood-agent').get_json()['message']
+    assert 'could not be read' in message and 'internal detail' not in message
     server.accounts = []
     assert 'separate account' in c.get('/api/robinhood-agent').get_json()['message']
+    server.tokens.clear()
+    server.refresh_token = 'ended'
+    status = c.get('/api/robinhood-agent').get_json()
+    assert status['connected'] is False and 'Connect it again' in status['message']
+    expired = c.post('/api/robinhood-agent/finish', json={'address': 'http://x/?code=1'})
+    assert expired.status_code == 400 and 'expired' in expired.get_json()['message']
 
 
 @pytest.mark.parametrize('body', [[], None, {}, {'address': 5}, {'address': 'x' * 9000}])

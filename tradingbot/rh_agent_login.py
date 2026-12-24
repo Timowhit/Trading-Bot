@@ -38,6 +38,13 @@ SIGN_IN_AGAIN = 'Robinhood ended the connection for real orders. Connect it agai
 NOT_CONNECTED = 'Robinhood is not connected for real orders. Connect it in Settings first.'
 
 
+# Why a sign-in failed; tradingbot/web/agent.py has the words for the owner
+REFUSED = 'refused'  # Robinhood did not accept the bot's request
+EXPIRED = 'expired'
+WRONG_ADDRESS = 'wrong address'  # not the answer to this sign-in
+NOT_APPROVED = 'not approved'
+
+
 class NotConnected(RuntimeError):
     """The owner has to sign in (again). The message is fit to show."""
 
@@ -47,7 +54,7 @@ class LoginUnavailable(RuntimeError):
 
 
 class SignInFailed(RuntimeError):
-    """This sign-in can't be completed. The message is fit to show."""
+    """This sign-in can't be completed. The message is one of the reasons above."""
 
 
 class AgentLogin:
@@ -116,7 +123,7 @@ class AgentLogin:
         )
         client_id = answer.get('client_id')
         if status not in (200, 201) or not isinstance(client_id, str) or not client_id:
-            raise SignInFailed('Robinhood did not accept the connection request. Try again later.')
+            raise SignInFailed(REFUSED)
         verifier = random_secrets.token_urlsafe(64)
         challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b'=').decode()
         state = random_secrets.token_urlsafe(32)
@@ -153,16 +160,14 @@ class AgentLogin:
         with self.lock:
             pending = self.pending
             if not pending or self.now() > pending['expires_at']:
-                raise SignInFailed('This sign-in has expired. Start it again.')
+                raise SignInFailed(EXPIRED)
             if not hmac.compare_digest(given.get('state', '').encode(), pending['state'].encode()):
-                raise SignInFailed(
-                    'That address does not belong to this sign-in. Copy the whole address and try again.'
-                )
+                raise SignInFailed(WRONG_ADDRESS)
             self.pending = None  # the code works once
         if given.get('iss', ISSUER) != ISSUER:
-            raise SignInFailed('The answer did not come from Robinhood. Start again.')
+            raise SignInFailed(NOT_APPROVED)
         if given.get('error') or not given.get('code'):
-            raise SignInFailed('Robinhood did not approve the connection.')
+            raise SignInFailed(NOT_APPROVED)
         status, answer = self._post(
             TOKEN_URL,
             data={
@@ -176,7 +181,7 @@ class AgentLogin:
         )
         tokens = self._tokens_from(status, answer, pending['client_id'])
         if tokens is None:
-            raise SignInFailed('Robinhood did not complete the connection. Start again.')
+            raise SignInFailed(REFUSED)
         with self.refresh_lock, self.lock:
             self._keep(tokens)
 

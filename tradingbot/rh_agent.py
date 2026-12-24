@@ -79,6 +79,10 @@ class ToolRefused(AgentError):
     """Robinhood answered the call with an error."""
 
 
+class NoAccount(AgentError):
+    """Robinhood lists no account the bot may trade."""
+
+
 class SessionForgotten(AgentError):
     """Robinhood no longer knows the session, so the call was not carried out."""
 
@@ -281,7 +285,7 @@ class RobinhoodAgent:
         if len(numbers) != 1 or not isinstance(numbers[0], str) or not numbers[0]:
             self.account = None
             if not numbers:
-                raise AgentError('Robinhood has not opened a separate account for the bot yet')
+                raise NoAccount('Robinhood has not opened a separate account for the bot yet')
             raise AgentError('Robinhood lists more than one account the bot could trade, so it uses none')
         self.account = (connection_id, numbers[0])
         return numbers[0]

@@ -4,8 +4,8 @@ from urllib.parse import urlsplit
 
 from flask import Blueprint, jsonify, redirect, request
 
-from ..rh_agent import NOT_PERMITTED, AgentError
-from ..rh_agent_login import LoginUnavailable, NotConnected, SignInFailed
+from ..rh_agent import NOT_PERMITTED, AgentError, NoAccount
+from ..rh_agent_login import EXPIRED, REFUSED, WRONG_ADDRESS, LoginUnavailable, NotConnected, SignInFailed
 from .auth import require_auth
 from .context import S
 
@@ -17,6 +17,20 @@ CALLBACK_PATH = '/robinhood-agent/callback'
 ELSEWHERE_CALLBACK = f'http://127.0.0.1:47811{CALLBACK_PATH}'
 TRY_LATER = 'Robinhood could not be reached. Try again in a few minutes.'
 MAX_ADDRESS_LENGTH = 8000
+
+NO_ACCOUNT = 'Connected, but Robinhood has not opened a separate account for the bot yet.'
+UNREADABLE = "Connected, but the bot's account could not be read, so no orders can be placed."
+NOT_APPROVED_TEXT = 'Robinhood did not approve the connection. Start again.'
+SIGN_IN_PROBLEMS = {
+    REFUSED: 'Robinhood did not accept the connection. Try again later.',
+    EXPIRED: 'This sign-in has expired. Start it again.',
+    WRONG_ADDRESS: 'That address does not belong to this sign-in. Copy the whole address and try again.',
+}
+
+
+def _sign_in_problem(error):
+    """What to tell the owner. Never the exception's own text."""
+    return SIGN_IN_PROBLEMS.get(error.args[0], NOT_APPROVED_TEXT)
 
 
 def _refuse(message, status):
@@ -32,12 +46,15 @@ def agent_status():
         return jsonify({'connected': False, 'permitted': S.rh_agent.permitted, 'message': problem})
     try:
         return jsonify({'connected': True, **S.rh_agent.overview()})
-    except NotConnected as e:
-        return jsonify({'connected': False, 'permitted': True, 'message': str(e)})
+    except NotConnected:
+        return jsonify({'connected': False, 'permitted': True, 'message': S.rh_agent.problem()})
     except LoginUnavailable:
         return jsonify({'connected': True, 'message': TRY_LATER})
-    except AgentError as e:  # written by the bot or by Robinhood for its users, with the account number hidden
-        return jsonify({'connected': True, 'message': f'{e}.'})
+    except NoAccount:
+        return jsonify({'connected': True, 'message': NO_ACCOUNT})
+    except AgentError as e:
+        print(f'⚠️ Could not read the account for real orders: {e}')
+        return jsonify({'connected': True, 'message': UNREADABLE})
 
 
 @bp.route('/api/robinhood-agent/connect', methods=['POST'])
@@ -54,7 +71,7 @@ def agent_connect():
     except LoginUnavailable:
         return _refuse(TRY_LATER, 502)
     except SignInFailed as e:
-        return _refuse(str(e), 502)
+        return _refuse(_sign_in_problem(e), 502)
     return jsonify({'success': True, 'url': url, 'paste': not on_this_computer})
 
 
@@ -67,7 +84,7 @@ def _finish(address):
     except LoginUnavailable:
         return TRY_LATER, 502
     except SignInFailed as e:
-        return str(e), 400
+        return _sign_in_problem(e), 400
     S.runner.record_event('connect', 'Robinhood connected for real orders')
     if S.autopilot:
         S.autopilot.retry_now()
