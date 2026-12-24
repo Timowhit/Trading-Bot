@@ -3,132 +3,137 @@
    page's own stylesheet. Change a color or radius here and every page follows.
    Page stylesheets in this folder hold only what is specific to that page.
 
-   Look: a calm control room. Warm neutral paper, flat panels separated by
-   hairlines (no gradients, glows or drop shadows), one verdigris accent,
-   serif page titles over a plain sans, tabular figures for money.
+   Look: an instrument panel. Cool slate ground, flat panels, one family
+   (Archivo) whose width does the work: expanded for titles and money, normal
+   for reading. The accent says which money the bot trades: blue for paper,
+   amber for the real account (<html data-mode>), so the two can't be confused.
    ========================================================================== */
+
+@font-face {
+    font-family: 'Archivo';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 100 900;
+    font-stretch: 62% 125%;
+    src: url('../fonts/archivo-latin.woff2') format('woff2');
+}
 
 /* Dark theme (the default when the OS has no preference) */
 :root {
     /* Surfaces */
-    --bg-1: #1c1b19;
-    --bg-2: #1c1b19;
-    --bg-deep: #161513;
-    --surface: #25241f;
-    --surface-hover: #2b2a25;
-    --surface-raised: #2e2c27;
-    --field: #1f1e1b;
-    --inset: #201f1c;
-    --border: #38362f;
-    --border-strong: #4d4a42;
+    --bg-1: #17222c;
+    --bg-2: #17222c;
+    --bg-deep: #111a22;
+    --surface: #202d39;
+    --surface-hover: #263542;
+    --surface-raised: #2b3b49;
+    --field: #1a2630;
+    --inset: #1b2731;
+    --border: #344553;
+    --border-strong: #587083;
 
     /* Text */
-    --text: #e4e0d7;
-    --text-strong: #f2efe8;
-    --muted: #a6a196;
-    --faint: #928d82;
+    --text: #d5dfe7;
+    --text-strong: #f1f6f9;
+    --muted: #a3b4c1;
+    --faint: #9badba;
 
-    /* One accent; status colors are muted so numbers, not chrome, carry the color */
-    --accent: #78b8ad;
-    --accent-2: #78b8ad;
-    --brand-gradient: var(--accent); /* kept for older rules: now a flat color */
-    --on-accent: #12221f;
-    --green: #86c49a;
-    --red: #e8907e;
-    --orange: #e0a458;
-    --blue: #92b2d8;
-    --purple: #b8a3d4;
-    --cyan: #85c3cb;
-    --warning: #e0a458; /* backgrounds with dark text */
-    --warning-text: #e8b66f;
-    --solid-red: #a3392c; /* backgrounds with white text (4.5:1) */
-    --solid-blue: #335d8a;
+    /* Accent: which money is in play */
+    --paper: #86b9f5;
+    --real: #f3b157;
+    --accent: var(--paper);
+    --accent-2: var(--accent);
+    --on-accent: #0f1e29;
+
+    /* Status */
+    --green: #74cf9a;
+    --red: #ff9c8f;
+    --orange: #f3b157;
+    --blue: #86b9f5;
+    --purple: #c1aaf0;
+    --cyan: #77cdd9;
+    --warning: #f3b157; /* backgrounds with dark text */
+    --warning-text: #f5bd70;
+    --solid-red: #b5302a; /* backgrounds with white text (4.5:1) */
+    --solid-blue: #1d5fae;
 
     /* Shape and type */
-    --radius: 12px;
-    --radius-sm: 8px;
+    --radius: 10px;
+    --radius-sm: 6px;
     --shadow: none;
-    --focus: #8fc7be;
+    --focus: var(--accent);
     --target: 44px; /* minimum touch target on coarse pointers */
     --content-width: 1280px;
-    --badge-paper-bg: transparent;
-    --badge-paper-text: var(--muted);
-    --badge-paper-border: var(--border-strong);
-    --badge-live-bg: #3a201c;
-    --badge-live-text: #f2b4a7;
-    --badge-live-border: #7a3a30;
-    --font: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-    --font-display: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, ui-serif, serif;
+    --font: 'Archivo', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    --font-display: var(--font); /* older name: titles now use the same family, expanded */
+    --stretch-display: 118%; /* titles and headline figures */
 }
 
 /* Light theme: follows the operating system unless the header toggle chose one (static/js/site.js) */
 @media (prefers-color-scheme: light) {
     :root:not([data-theme='dark']) {
-        --bg-1: #f5f4ef;
-        --bg-2: #f5f4ef;
-        --bg-deep: #ebe9e2;
-        --surface: #fcfbf8;
-        --surface-hover: #f7f6f1;
-        --surface-raised: #eeece6;
+        --bg-1: #e8edf1;
+        --bg-2: #e8edf1;
+        --bg-deep: #dbe3e9;
+        --surface: #ffffff;
+        --surface-hover: #f4f7f9;
+        --surface-raised: #edf1f4;
         --field: #ffffff;
-        --inset: #f3f1ec;
-        --border: #e2dfd7;
-        --border-strong: #cbc7bd;
-        --text: #2a2925;
-        --text-strong: #1f1e1b;
-        --muted: #67635b;
-        --faint: #6b675e;
-        --accent: #2b6a62;
-        --accent-2: #2b6a62;
+        --inset: #f1f4f7;
+        --border: #d5dee5;
+        --border-strong: #a9b7c2;
+        --text: #1f2f3b;
+        --text-strong: #0f1e29;
+        --muted: #506270;
+        --faint: #546673;
+        --paper: #1d5fae;
+        --real: #8c4a00;
         --on-accent: #ffffff;
-        --green: #2e7246;
-        --red: #b03a2c;
-        --orange: #8f560e;
-        --blue: #2f5d8f;
-        --purple: #6b4f8f;
-        --cyan: #1f6a73;
-        --warning: #d9a441;
-        --warning-text: #7a4b08;
-        --solid-red: #b03a2c;
-        --solid-blue: #2f5d8f;
-        --focus: #2b6a62;
-        --badge-live-bg: #f8e6e2;
-        --badge-live-text: #8e2b20;
-        --badge-live-border: #e2aca2;
+        --green: #14713f;
+        --red: #b5302a;
+        --orange: #8f520a;
+        --blue: #1d5fae;
+        --purple: #6748a0;
+        --cyan: #0f6875;
+        --warning: #d9973a;
+        --warning-text: #7d4a06;
+        --solid-red: #b5302a;
+        --solid-blue: #1d5fae;
     }
 }
 :root[data-theme='light'] {
-    --bg-1: #f5f4ef;
-    --bg-2: #f5f4ef;
-    --bg-deep: #ebe9e2;
-    --surface: #fcfbf8;
-    --surface-hover: #f7f6f1;
-    --surface-raised: #eeece6;
+    --bg-1: #e8edf1;
+    --bg-2: #e8edf1;
+    --bg-deep: #dbe3e9;
+    --surface: #ffffff;
+    --surface-hover: #f4f7f9;
+    --surface-raised: #edf1f4;
     --field: #ffffff;
-    --inset: #f3f1ec;
-    --border: #e2dfd7;
-    --border-strong: #cbc7bd;
-    --text: #2a2925;
-    --text-strong: #1f1e1b;
-    --muted: #67635b;
-    --faint: #6b675e;
-    --accent: #2b6a62;
-    --accent-2: #2b6a62;
+    --inset: #f1f4f7;
+    --border: #d5dee5;
+    --border-strong: #a9b7c2;
+    --text: #1f2f3b;
+    --text-strong: #0f1e29;
+    --muted: #506270;
+    --faint: #546673;
+    --paper: #1d5fae;
+    --real: #8c4a00;
     --on-accent: #ffffff;
-    --green: #2e7246;
-    --red: #b03a2c;
-    --orange: #8f560e;
-    --blue: #2f5d8f;
-    --purple: #6b4f8f;
-    --cyan: #1f6a73;
-    --warning: #d9a441;
-    --warning-text: #7a4b08;
-    --solid-red: #b03a2c;
-    --solid-blue: #2f5d8f;
-    --focus: #2b6a62;
-    --badge-live-bg: #f8e6e2;
-    --badge-live-text: #8e2b20;
-    --badge-live-border: #e2aca2;
+    --green: #14713f;
+    --red: #b5302a;
+    --orange: #8f520a;
+    --blue: #1d5fae;
+    --purple: #6748a0;
+    --cyan: #0f6875;
+    --warning: #d9973a;
+    --warning-text: #7d4a06;
+    --solid-red: #b5302a;
+    --solid-blue: #1d5fae;
+}
+
+/* The bot is trading the real account */
+:root[data-mode='LIVE'] {
+    --accent: var(--real);
 }
 
 * {
@@ -151,11 +156,10 @@ body {
     -webkit-font-smoothing: antialiased;
 }
 
-/* Page titles: the one expressive element. Serif, solid ink, no effects. */
 h1 {
-    font-family: var(--font-display);
-    font-weight: 500;
-    letter-spacing: -0.01em;
+    font-stretch: var(--stretch-display);
+    font-weight: 650;
+    letter-spacing: -0.015em;
     color: var(--text-strong);
 }
 h2,
@@ -163,8 +167,12 @@ h3 {
     color: var(--text-strong);
     font-weight: 600;
 }
-.h1-icon {
-    display: none; /* emoji no longer used in titles */
+/* Form controls don't inherit the page font on their own */
+button,
+input,
+select,
+textarea {
+    font-family: inherit;
 }
 
 /* Money and counts line up in columns */
@@ -178,8 +186,13 @@ td,
 
 .card {
     background: var(--surface);
-    border: 1px solid var(--border);
+    border: 1px solid transparent; /* the ground is dark enough to separate panels */
     border-radius: var(--radius);
+}
+
+/* Plain text links; button-like links set their own color in a class */
+a {
+    color: var(--accent);
 }
 
 .subtitle {
@@ -295,7 +308,7 @@ body.app-page main {
     position: sticky;
     top: 0;
     z-index: 50;
-    background: var(--bg-1);
+    background: var(--surface);
     border-bottom: 1px solid var(--border);
 }
 .site-header__bar {
@@ -312,9 +325,9 @@ body.app-page main {
     display: inline-flex;
     align-items: center;
     gap: 10px;
-    font-family: var(--font-display);
-    font-weight: 600;
-    font-size: 1.15rem;
+    font-stretch: var(--stretch-display);
+    font-weight: 700;
+    font-size: 1.02rem;
     color: var(--text-strong);
     text-decoration: none;
     white-space: nowrap;
@@ -340,7 +353,7 @@ body.app-page main {
     text-decoration: none;
     font-weight: 500;
     font-size: 0.93rem;
-    border-bottom: 2px solid transparent;
+    border-bottom: 3px solid transparent;
     margin-bottom: -1px; /* sit on the header's hairline */
 }
 .site-nav a:hover {
@@ -402,10 +415,9 @@ body.app-page main {
     border-radius: 999px;
     font-weight: 600;
     font-size: 0.78rem;
-    letter-spacing: 0.02em;
-    background: var(--badge-paper-bg);
-    color: var(--badge-paper-text);
-    border: 1px solid var(--badge-paper-border);
+    background: transparent;
+    color: var(--accent);
+    border: 1px solid currentColor;
 }
 .mode-badge::before {
     content: '';
@@ -415,9 +427,9 @@ body.app-page main {
     background: currentColor;
 }
 .mode-live {
-    background: var(--badge-live-bg);
-    color: var(--badge-live-text);
-    border-color: var(--badge-live-border);
+    background: var(--accent);
+    color: var(--on-accent);
+    border-color: var(--accent);
 }
 
 /* Page title row: heading (and subtitle) on the left, page actions on the right */
@@ -435,7 +447,7 @@ body.app-page main {
     text-align: center;
 }
 .page-header h1 {
-    font-size: 2.1rem;
+    font-size: 1.9rem;
     line-height: 1.15;
 }
 .page-header .subtitle {
@@ -451,6 +463,33 @@ body.app-page main {
     max-width: var(--content-width);
     width: 100%;
     margin: 0 auto;
+}
+
+/* ---------- Charts (static/js/charts.js) ---------- */
+.chart {
+    width: 100%;
+    height: 260px;
+    display: block;
+}
+.chart text {
+    fill: var(--muted);
+    font-size: 11px;
+}
+.chart .grid {
+    stroke: var(--border);
+    stroke-width: 1;
+}
+.chart .line {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 2;
+}
+.chart .area {
+    fill: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.chart .baseline {
+    stroke: var(--muted);
+    stroke-dasharray: 4 4;
 }
 
 /* ---------- Accessibility ---------- */
@@ -492,6 +531,9 @@ body :is(input, select, textarea):focus-visible {
     }
     .site-header__bar {
         padding: 8px 16px 0;
+    }
+    .site-header__tools {
+        margin-left: auto;
     }
     .site-nav {
         order: 3;
