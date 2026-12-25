@@ -13,9 +13,13 @@ prices the choice had not seen.
 ## Invariants
 
 - **Same engine.** Every setup is replayed by `run_backtest`, so it uses `make_strategy()` and `decide()`.
+- **Same rules.** `run_backtest` takes its default limits from `default_settings()`, applies `PDTGuard`, checks the
+  daily loss limit once per check with every price, and never trades again after it trips (the bot waits for Resume).
+  Unusable prices are skipped. With `spread_pct` at 0 it must make exactly the trades `BotRunner` makes.
 - **No look-ahead.** A quarter is traded with the setup that scored best on the 504 days before it.
   Changing later prices must not change an earlier pick or result.
-- **Costs are included**: `limit_offset_pct` on every order, plus a sell and rebuy when the pick changes.
+- **Costs are included**: `limit_offset_pct` and half of `DEFAULT_SPREAD_PCT` (0.05%, an assumption) on every order,
+  plus a sell and rebuy when the pick changes.
 - **Always next to a baseline**: buy and hold and the current strategy are measured over the same days.
 - **Too little data gives no verdict**: at least 756 days are needed.
 - **Repeatable.** A run saves its settings, preferences, date range, prices hash and `method_version`. Raise
@@ -29,13 +33,17 @@ prices the choice had not seen.
 
 ## Known limits
 
+- The day-trade guard judges the simulated account's equity; the bot judges the real account's.
+- A replay starts with no earlier day trades, trades whatever hours the prices cover, and sees one price per bar.
+  Partial fills and orders that never fill are not modelled.
 - Daily closes only: intraday strategies are reported as not testable, not guessed.
 - Survivorship bias: today's list of stocks was chosen knowing how they did.
-- On 100 sets of random prices (3 symbols, 5 years) 12 still produced a recommendation. The checks reduce
-  luck; they don't remove it.
+- On 100 sets of random prices (3 symbols, 5 years) 12 still produced a recommendation. A second
+  100 sets gave 20, and 22 once the spread was charged (2026-12-25). The checks reduce luck; they don't remove it.
 - The daily loss limit is left out, as it can't trip with one decision a day.
 
 ## Tests
 
 `tests/test_optimizer.py` (look-ahead, noise, costs of being wrong) and `tests/test_autotest.py` (schedule,
-failures, applying, permissions).
+failures, applying, permissions). `tests/test_backtest.py` runs the real bot loop and the backtest over the same
+prices and compares every trade.

@@ -19,6 +19,11 @@ Usage:
     python -m tradingbot.backtest --symbols QQQ SPY --swing
     python -m tradingbot.backtest --symbols QQQ SPY --swing --set swing_sma_days=50 --set swing_buffer=0.05
 
+It starts from the bot's own default limits and obeys the same guards: a daily loss
+limit ends trading for good (the bot waits for Resume, which a replay can't press), and
+the day-trade guard holds back a sale. On top of the bot's limit price, every order pays
+half of `spread_pct`, the assumed gap between buying and selling prices.
+
 Robinhood's historicals give one price per bar, so a 5-minute bar stands in
 for the bot's 30-second checks. Treat results as a rough guide, not a promise.
 """
@@ -26,36 +31,46 @@ for the bot's 30-second checks. Treat results as a rough guide, not a promise.
 import argparse
 import csv
 import datetime as dt
+import itertools
 import json
+import math
 from collections import defaultdict
 
 from .engine import decide
 from .market_clock import ET
 from .performance import max_drawdown
-from .risk import DailyLossGuard
+from .risk import DailyLossGuard, PDTGuard
+from .settings import default_settings, make_market_clock
 from .strategy import STRATEGIES, make_strategy
 
-DEFAULTS = {
-    'trading_buffer': 0.02,
-    'sma_window': 12,
-    'max_cash_per_stock': 0.25,
-    'min_shares_to_buy': 1,
-    'limit_offset_pct': 0.001,
-    'stop_loss_pct': 0.0,
-    'take_profit_pct': 0.0,
-    'max_daily_loss_pct': 0.0,
-    'strategy': 'sma',
-    'rsi_period': 14,
-    'rsi_buy_below': 30.0,
-    'rsi_sell_above': 70.0,
-    'bb_period': 20,
-    'bb_std': 2.0,
-    'cross_fast': 10,
-    'cross_slow': 30,
-    'macd_fast': 12,
-    'macd_slow': 26,
-    'macd_signal': 9,
-}
+# Settings a replay uses. Values come from default_settings(), so a backtest starts from the bot's limits.
+BOT_KEYS = (
+    'trading_buffer',
+    'sma_window',
+    'max_cash_per_stock',
+    'min_shares_to_buy',
+    'limit_offset_pct',
+    'stop_loss_pct',
+    'take_profit_pct',
+    'max_daily_loss_pct',
+    'pdt_guard',
+    'extra_market_holidays',  # the day-trade guard counts trading days
+    'strategy',
+    'rsi_period',
+    'rsi_buy_below',
+    'rsi_sell_above',
+    'bb_period',
+    'bb_std',
+    'cross_fast',
+    'cross_slow',
+    'macd_fast',
+    'macd_slow',
+    'macd_signal',
+)
+# Assumed gap between buying and selling prices (0.0005 = 0.05%). An estimate for large, busy
+# stocks and funds, not a measurement: raise it for thinly traded ones.
+DEFAULT_SPREAD_PCT = 0.0005
+DEFAULTS = {**{key: default_settings()[key] for key in BOT_KEYS}, 'spread_pct': DEFAULT_SPREAD_PCT}
 
 # Swing mode settings: map onto sma_window / trading_buffer for the replay
 SWING_DEFAULTS = {
@@ -72,18 +87,33 @@ def swing_to_strategy(settings):
     return out
 
 
+def _usable(price):
+    """The bot treats a missing, impossible or non-finite quote as no quote."""
+    return math.isfinite(price) and price > 0
+
+
 def run_backtest(bars, settings=None, starting_cash=10_000.0):
     """
+    Replay prices as the bot's loop would see them: bars with the same timestamp are one check.
+
     Args:
-        bars: iterable of (timestamp, symbol, price), any order
+        bars: iterable of (timestamp, symbol, price), any order; unusable prices are skipped
         settings: strategy/risk settings (see DEFAULTS)
         starting_cash: simulated cash at the start
 
     Returns:
-        dict of metrics, the trade list and the equity curve
+        dict of metrics, the trade list and the equity curve (one point per check). `halted` is
+        None, or when and why the daily loss limit ended trading; positions are kept from then on.
+
+    Raises:
+        ValueError: no usable prices, an unknown strategy or an impossible spread
     """
     cfg = {**DEFAULTS, **(settings or {})}
-    bars = sorted(bars, key=lambda b: b[0])
+    half_spread = float(cfg['spread_pct']) / 2
+    if not 0 <= half_spread < 0.5:
+        raise ValueError('spread_pct must be at least 0 and below 1 (0.0005 = 0.05%)')
+    given = [(ts, symbol, float(price)) for ts, symbol, price in bars]
+    bars = sorted((b for b in given if _usable(b[2])), key=lambda b: b[0])
     symbols = sorted({b[1] for b in bars})
     if not bars:
         raise ValueError('No price data to backtest')
@@ -92,6 +122,7 @@ def run_backtest(bars, settings=None, starting_cash=10_000.0):
         raise ValueError(f"unknown strategy '{cfg['strategy']}'. Choose from: {', '.join(STRATEGIES)}")
     strategy = make_strategy(cfg, symbols)
     loss_guard = DailyLossGuard(cfg['max_daily_loss_pct'])
+    pdt_guard = PDTGuard(make_market_clock(cfg), enabled=cfg['pdt_guard'])
 
     cash = float(starting_cash)
     shares = defaultdict(float)
@@ -100,61 +131,68 @@ def run_backtest(bars, settings=None, starting_cash=10_000.0):
     first_price = {}
     trades = []
     equity_curve = []
-    halted_day = None
-    open_buys = {}
+    halted = None
+    day_trades_blocked = set()  # (symbol, day), as the bot asks again at every check
     stopped_out = {}  # symbol -> day of its last stop-loss
 
     def equity():
         return cash + sum(shares[s] * last_price.get(s, 0) for s in symbols)
 
-    for ts, symbol, price in bars:
-        price = float(price)
-        last_price[symbol] = price
-        first_price.setdefault(symbol, price)
-        signal = strategy.get_trade_signal(symbol, price)
+    for ts, check in itertools.groupby(bars, key=lambda b: b[0]):
+        prices = {symbol: price for _, symbol, price in check}
+        last_price.update(prices)
+        for symbol, price in prices.items():
+            first_price.setdefault(symbol, price)
         day = ts.astimezone(ET).date() if ts.tzinfo else ts.date()
+        equity_now = equity()
 
-        tripped, _ = loss_guard.check(equity(), day)
-        if tripped:
-            halted_day = day
-        if halted_day == day:
-            equity_curve.append((ts, equity()))
+        if not halted:
+            tripped, message = loss_guard.check(equity_now, day)
+            if tripped:
+                halted = {'at': ts.isoformat(), 'reason': message}
+        if halted:
+            equity_curve.append((ts, equity_now))
             continue
 
-        d = decide(signal, price, shares[symbol], avg_cost[symbol], cash, cfg, allow_buy=stopped_out.get(symbol) != day)
-        if d.action == 'BUY' and d.shares * d.limit <= cash:
-            cash -= d.shares * d.limit
-            avg_cost[symbol] = d.limit
-            shares[symbol] = d.shares
-            open_buys[symbol] = d.limit
-            trades.append(
-                {
-                    'time': ts.isoformat(),
-                    'symbol': symbol,
-                    'side': 'BUY',
-                    'shares': d.shares,
-                    'price': d.limit,
-                    'reason': d.reason,
-                }
+        for symbol, price in prices.items():
+            signal = strategy.get_trade_signal(symbol, price)
+            d = decide(
+                signal, price, shares[symbol], avg_cost[symbol], cash, cfg, allow_buy=stopped_out.get(symbol) != day
             )
-        elif d.action == 'SELL':
-            cash += d.shares * d.limit
-            entry = open_buys.pop(symbol, avg_cost[symbol])
-            trades.append(
-                {
-                    'time': ts.isoformat(),
-                    'symbol': symbol,
-                    'side': 'SELL',
-                    'shares': d.shares,
-                    'price': d.limit,
-                    'reason': d.reason,
-                    'pnl': round((d.limit - entry) * d.shares, 2),
-                }
-            )
-            shares[symbol] = 0
-            avg_cost[symbol] = 0
-            if d.reason.startswith('Stop-loss'):
-                stopped_out[symbol] = day
+            if d.action == 'BUY':
+                fill = d.limit * (1 + half_spread)
+                if d.shares * fill > cash:
+                    continue
+                cash -= d.shares * fill
+                avg_cost[symbol] = fill
+                shares[symbol] = d.shares
+                pdt_guard.record_buy(symbol, day)
+            elif d.action == 'SELL':
+                allowed, _ = pdt_guard.sell_allowed(symbol, equity_now, day)
+                if not allowed:
+                    day_trades_blocked.add((symbol, day))
+                    continue
+                fill = d.limit * (1 - half_spread)
+                cash += d.shares * fill
+                pnl = round((fill - avg_cost[symbol]) * d.shares, 2)
+                shares[symbol] = 0
+                avg_cost[symbol] = 0
+                pdt_guard.record_sell(symbol, day)
+                if d.reason.startswith('Stop-loss'):
+                    stopped_out[symbol] = day
+            else:
+                continue
+            trade = {
+                'time': ts.isoformat(),
+                'symbol': symbol,
+                'side': d.action,
+                'shares': d.shares,
+                'price': fill,
+                'reason': d.reason,
+            }
+            if d.action == 'SELL':
+                trade['pnl'] = pnl
+            trades.append(trade)
         equity_curve.append((ts, equity()))
 
     final = equity()
@@ -176,6 +214,10 @@ def run_backtest(bars, settings=None, starting_cash=10_000.0):
         'trades': len(trades),
         'round_trips': len(closed),
         'win_rate': len(wins) / len(closed) if closed else None,
+        'halted': halted,
+        'day_trades_blocked': len(day_trades_blocked),
+        'skipped_prices': len(given) - len(bars),
+        'settings': {key: cfg[key] for key in DEFAULTS},
         'open_positions': {s: q for s, q in shares.items() if q},
         'trade_list': trades,
         'equity_curve': [(t.isoformat(), round(v, 2)) for t, v in equity_curve],
@@ -213,6 +255,7 @@ def format_report(result):
     def pct_plain(x):
         return 'n/a' if x is None else f'{x:.0%}'
 
+    used = result['settings']
     lines = [
         f'Backtest {", ".join(result["symbols"])}  ({result["start"][:10]} → {result["end"][:10]})',
         f'  Final equity:     ${result["final_equity"]:,.2f}  (from ${result["starting_cash"]:,.2f})',
@@ -221,8 +264,33 @@ def format_report(result):
         f'  Max drawdown:     {result["max_drawdown"]:.2%}',
         f'  Trades:           {result["trades"]}  ({result["round_trips"]} round trips)',
         f'  Win rate:         {pct_plain(result["win_rate"])}',
+        f'  Limits:           stop-loss {used["stop_loss_pct"]:.1%}, daily loss {used["max_daily_loss_pct"]:.1%}, '
+        f'day-trade guard {"on" if used["pdt_guard"] else "off"} (0% = off)',
+        f'  Costs per order:  limit {used["limit_offset_pct"]:.3%} past the price, plus half of an assumed '
+        f'{used["spread_pct"]:.3%} spread',
     ]
+    if result['day_trades_blocked']:
+        lines.append(f'  Day trades blocked: {result["day_trades_blocked"]} (held until a later day)')
+    if result['skipped_prices']:
+        lines.append(f'  Unusable prices skipped: {result["skipped_prices"]}')
+    if result['halted']:
+        lines.append(f'  Halted {result["halted"]["at"][:16]}: {result["halted"]["reason"]}')
+        lines.append('    No trades after that: the bot stays stopped until you press Resume.')
     return '\n'.join(lines)
+
+
+def _parse_setting(default, text):
+    """`text` from --set as the type of `default`. Raises ValueError when it isn't one."""
+    if isinstance(default, bool):
+        if text.lower() not in ('true', 'false'):
+            raise ValueError(f"'{text}' is not true or false")
+        return text.lower() == 'true'
+    if isinstance(default, list):
+        return [item for item in text.split(',') if item]
+    if isinstance(default, (int, float)):
+        number = float(text)
+        return int(number) if isinstance(default, int) and number.is_integer() else number
+    return text
 
 
 def main(argv=None):
@@ -258,7 +326,10 @@ def main(argv=None):
         key, _, value = item.partition('=')
         if key not in known:
             parser.error(f"unknown setting '{key}'. Choose from: {', '.join(known)}")
-        settings[key] = type(known[key])(float(value)) if isinstance(known[key], (int, float)) else value
+        try:
+            settings[key] = _parse_setting(known[key], value)
+        except ValueError as e:
+            parser.error(f'{key}: {e}')
     if settings.get('strategy', 'sma') not in STRATEGIES:
         parser.error(f'unknown strategy. Choose from: {", ".join(STRATEGIES)}')
     if args.swing:
