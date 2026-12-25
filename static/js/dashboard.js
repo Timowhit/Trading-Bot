@@ -1,7 +1,7 @@
 /* exported killSwitch, refreshData, resumeTrading, startBot, stopBot */
 // Functions above are called from data-click/data-submit/data-change in the page (static/js/actions.js).
-/* global drawEquity, el */
-// Those come from static/js/charts.js.
+/* global drawEquity, el, symbolLink */
+// Those come from static/js/charts.js and site.js.
 
 /* ============================================================
    JAVASCRIPT - Dashboard functionality
@@ -302,7 +302,7 @@ function updateHoldingsTable(data) {
         const pctClass = info.percent_change >= 0 ? 'positive' : 'negative';
 
         return `<tr>
-            <td class="symbol">${escapeHtml(stock)}</td>
+            <td class="symbol">${symbolLink(stock)}</td>
             <td class="num" data-label="Price">${price ? formatMoney(price) : '–'}</td>
             <td class="cell-wide" data-label="Buy and sell triggers">${
                 hasBand(price, trigger) ? `<svg class="band" data-stock="${escapeHtml(stock)}"></svg>` : '–'

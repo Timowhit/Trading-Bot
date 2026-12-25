@@ -141,7 +141,7 @@ Trading-Bot/
 │   ├── execution.py           #   paper fills and real orders behind one interface
 │   ├── day_state.py           #   what must survive a restart during the day (loss limit, stop-losses)
 │   ├── activity.py            #   the activity record in words
-│   ├── benchmark.py           #   SPY's daily closes for the Performance page
+│   ├── price_history.py       #   daily closes for the charts, saved in the database
 │   ├── rh_auth.py             #   background Robinhood login (app approval / SMS code)
 │   ├── rh_agent.py            #   real orders through Robinhood Agentic Trading (switched off)
 │   ├── rh_agent_login.py      #   its sign-in and tokens
@@ -238,6 +238,7 @@ The dashboard listens on this computer only. To open it from your phone on the s
 | ---- | --- | ----------- |
 | Dashboard | `/` | Main portfolio view with controls |
 | Backtests | `/backtests` | Automatic strategy tests, your preferences and recommendations |
+| Stock | `/symbol/QQQ` | One stock: price chart with the bot's trades, and what would trigger the next one. Click a stock anywhere |
 | Journal | `/journal` | Every bot trade with the reason, P/L and CSV export |
 | Performance | `/performance` | Equity curve, comparison with SPY, profit calendar, win rate, drawdown, closed trades |
 | Activity | `/activity` | Settings changes, starts, stops, halts and account switches |
@@ -583,6 +584,8 @@ so a slow or broken channel never delays trading. The daily summary is sent only
 | `/api/backtests/run`, `/apply` | POST | Test now, or use a recommended strategy |
 | `/api/journal` | GET | Trades (filters: `symbol`, `side`, `limit`) |
 | `/api/journal.csv` | GET | Trades as CSV |
+| `/api/symbol/<symbol>` | GET | One stock: position, next trigger prices, trades |
+| `/api/symbol/<symbol>/prices` | GET | Its daily closes and the bot's trades per day |
 | `/api/performance` | GET | Stats and equity curve (`days` filter) |
 | `/api/performance/benchmark` | GET | The bot next to the same money in SPY, day by day (`days` filter) |
 | `/api/paper/reset` | POST | Reset the paper portfolio (bot must be stopped) |

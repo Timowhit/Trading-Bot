@@ -84,6 +84,25 @@ def round_trips(trades):
     return closed, {symbol: position['opened'] for symbol, position in positions.items()}
 
 
+def trades_by_day(trades):
+    """
+    One stock's journal rows as chart marks: [{day, side, shares, price, trades}] per Eastern-time day
+    and side, oldest first, with the average price of the shares.
+    """
+    marks = {}
+    for trade in trades:
+        day = dt.datetime.fromisoformat(trade['ts']).astimezone(ET).date().isoformat()
+        mark = marks.setdefault((day, trade['side']), {'shares': 0.0, 'paid': 0.0, 'trades': 0})
+        mark['shares'] += trade['shares']
+        mark['paid'] += trade['shares'] * trade['price']
+        mark['trades'] += 1
+    return [
+        {'day': day, 'side': side, 'shares': m['shares'], 'price': m['paid'] / m['shares'], 'trades': m['trades']}
+        for (day, side), m in sorted(marks.items())
+        if m['shares'] > 0
+    ]
+
+
 def compare_with_benchmark(equity_rows, closes, starting_value=None, since=None):
     """
     The portfolio next to the same money put into one fund and left there.

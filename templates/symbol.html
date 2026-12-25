@@ -1,0 +1,67 @@
+{% extends 'base.html' %}
+{% block title %}{{ symbol }} · Trading Bot{% endblock %}
+{% block nav %}dashboard{% endblock %}
+{% block head %}
+    <link rel="stylesheet" href="{{ asset('css/app.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/symbol.css') }}">
+{% endblock %}
+{% block body %}
+<div class="container" id="symbolPage" data-symbol="{{ symbol }}">
+    <header class="page-header">
+        <div>
+            <h1>{{ symbol }}</h1>
+            <p class="subtitle" id="intro">{{ 'Real account' if mode == 'LIVE' else 'Paper portfolio' }}</p>
+        </div>
+    </header>
+    <p id="problem" role="alert" hidden></p>
+
+    <div id="details">
+        <div class="tiles">
+            <div class="tile"><div class="label">Last price seen</div><div class="value" id="price">–</div><div class="sub" id="priceSub"></div></div>
+            <div class="tile"><div class="label">The bot holds</div><div class="value" id="held">–</div><div class="sub" id="heldSub"></div></div>
+            <div class="tile"><div class="label">Open P/L</div><div class="value" id="openPnl">–</div><div class="sub" id="openSub"></div></div>
+            <div class="tile"><div class="label">Realized P/L</div><div class="value" id="realized">–</div><div class="sub" id="realizedSub"></div></div>
+        </div>
+
+        <div class="card">
+            <h2>What would trigger the next trade</h2>
+            <p id="nextText" role="status">Loading…</p>
+            <ul class="levels" id="levels"></ul>
+            <p class="muted" id="nextNote"></p>
+        </div>
+
+        <div class="card">
+            <h2>Price and trades</h2>
+            <div class="filters">
+                <select id="days" aria-label="Chart period" data-change="drawPrices">
+                    <option value="63">3 months</option>
+                    <option value="252" selected>1 year</option>
+                    <option value="0">Everything loaded</option>
+                </select>
+            </div>
+            <p class="muted" id="chartNote" role="status">Loading prices…</p>
+            <div id="chartArea" hidden>
+                <div class="legends">
+                    <ul class="legend" id="priceLegend"></ul>
+                    <ul class="legend"><li class="legend-buy">The bot bought</li><li class="legend-sell">The bot sold</li></ul>
+                </div>
+                <svg id="priceChart" class="chart" role="img" tabindex="0" aria-label="Daily closing price of {{ symbol }} with the bot's trades. Use the left and right arrow keys to read values."></svg>
+                <p class="chart-readout muted" id="priceReadout" aria-live="polite"></p>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>Trades</h2>
+            <p class="muted" id="tradesNote"></p>
+            <div class="table-wrap" role="region" aria-label="Trades in {{ symbol }}" tabindex="0">
+                <table>
+                    <thead><tr><th>Time (ET)</th><th>Side</th><th>Shares</th><th>Price</th><th>P/L</th><th>Reason</th></tr></thead>
+                    <tbody id="trades"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ asset('js/charts.js') }}"></script>
+<script src="{{ asset('js/symbol.js') }}"></script>{% endblock %}

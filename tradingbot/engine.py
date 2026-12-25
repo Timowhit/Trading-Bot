@@ -7,7 +7,7 @@ exercises exactly the rules the bot trades with.
 
 from dataclasses import dataclass
 
-from .risk import exit_reason, limit_price
+from .risk import exit_levels, exit_reason, limit_price
 from .strategy import STRATEGIES
 
 
@@ -72,3 +72,38 @@ def decide(signal, price, held_shares, avg_cost, cash, settings, allow_buy=True,
         return Decision('BUY', shares, limit_price(price, 'BUY', offset), f'{_strategy_label(settings)}: buy signal')
 
     return Decision(None, reason='No signal')
+
+
+def next_levels(price, avg_cost, trigger, settings):
+    """
+    The prices that would make the bot act on one stock, nearest first.
+
+    Args:
+        price: latest price
+        avg_cost: average cost of the shares the bot holds (0 or None if it holds none)
+        trigger: the strategy's numbers at the last check (buy_below, sell_above, prices_collected,
+            needed), or None
+        settings: dict with stop_loss_pct and take_profit_pct
+
+    Returns:
+        [{rule, side, price, change}]: `change` is how far the price has to move, 0.02 = up 2%.
+        It is 0 when the level has been reached. Strategies without a price level add nothing.
+    """
+    trigger = trigger or {}
+    ready = trigger.get('prices_collected', 0) >= trigger.get('needed', 1)
+    levels = []
+    if avg_cost:
+        exits = exit_levels(avg_cost, settings.get('stop_loss_pct', 0.0), settings.get('take_profit_pct', 0.0))
+        labels = {'STOP_LOSS': 'Stop-loss', 'TAKE_PROFIT': 'Take-profit'}
+        levels = [(labels[rule], 'SELL', level, rule == 'TAKE_PROFIT') for rule, level in exits.items()]
+        if ready and trigger.get('sell_above'):
+            levels.append((_strategy_label(settings), 'SELL', trigger['sell_above'], True))
+    elif ready and trigger.get('buy_below'):
+        levels.append((_strategy_label(settings), 'BUY', trigger['buy_below'], False))
+    if not price or price <= 0:
+        return []
+    out = []
+    for rule, side, level, above in levels:
+        change = level / price - 1
+        out.append({'rule': rule, 'side': side, 'price': level, 'change': max(change, 0) if above else min(change, 0)})
+    return sorted(out, key=lambda row: abs(row['change']))

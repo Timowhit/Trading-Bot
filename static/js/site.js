@@ -1,5 +1,14 @@
-/* exported toggleTheme, logout */
+/* exported toggleTheme, logout, symbolLink */
 // Site header actions, on every page that shows the header (templates/_site_header.html).
+
+/** HTML for a stock's name that opens its page. */
+function symbolLink(symbol) {
+    const link = document.createElement('a');
+    link.className = 'symbol-link';
+    link.href = `/symbol/${encodeURIComponent(symbol)}`;
+    link.textContent = symbol;
+    return link.outerHTML;
+}
 
 function currentTheme() {
     const chosen = document.documentElement.dataset.theme;

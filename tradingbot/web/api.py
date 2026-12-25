@@ -8,12 +8,13 @@ import time
 from flask import Blueprint, Response, jsonify, request
 
 from ..activity import GROUPS, KINDS, describe_settings_change, present
-from ..benchmark import SYMBOL as BENCHMARK
 from ..day_state import DayState
-from ..market_clock import MarketClock
+from ..engine import next_levels
+from ..market_clock import ET, MarketClock
 from ..notify import DEFAULT_TOGGLES as NOTIFY_SETTINGS
-from ..performance import compare_with_benchmark, round_trips, summarize
+from ..performance import compare_with_benchmark, round_trips, summarize, trades_by_day
 from ..presets import MARKET_PRESETS, PRESET_KEYS, preset_changes, preview_notes
+from ..price_history import BENCHMARK
 from ..secret_store import SECRET_KEYS
 from ..settings import PROTECTED_SETTINGS, make_market_clock, stocks_from, validate_risk_settings
 from .auth import is_auth_enabled, require_auth
@@ -414,7 +415,7 @@ def api_performance_benchmark():
     The bot next to the same money in SPY, day by day. Apart from /api/performance, because it may
     have to wait for Robinhood. `comparison` is null when there is nothing to compare; `message` says why.
     """
-    closes = S.benchmark.closes(S.settings.load().get('extra_market_holidays') or [])
+    closes = S.price_history.closes(BENCHMARK, S.settings.load().get('extra_market_holidays') or [])
     comparison = compare_with_benchmark(
         S.store.equity_curve(S.trading_mode), closes, _starting_cash(), since=_performance_since()
     )
@@ -424,6 +425,91 @@ def api_performance_benchmark():
     elif not comparison:
         message = 'Nothing to compare yet. The first comparison appears after a finished trading day.'
     return jsonify({'symbol': BENCHMARK, 'comparison': comparison, 'message': message})
+
+
+SYMBOL_TRADES_SHOWN = 200
+
+
+def _symbol_trades(symbol, limit=SYMBOL_TRADES_SHOWN):
+    return S.store.trades(limit=limit, symbol=symbol, mode=S.trading_mode)
+
+
+def _is_known(symbol, settings):
+    """On the list, held, or traded before: other symbols are not looked up, so a link can't fill the database."""
+    with S.paper_lock:
+        held = symbol in S.runner.book.positions
+    return held or symbol in stocks_from(settings) or bool(_symbol_trades(symbol, 1))
+
+
+def _unknown_symbol(symbol):
+    return jsonify({'message': f"The bot doesn't watch {symbol} and has never traded it."}), 404
+
+
+@bp.route('/api/symbol/<symbol>')
+@require_auth
+def api_symbol(symbol):
+    """One stock: the bot's position, the prices it would act at, its last decision and its trades."""
+    symbol = symbol.upper()
+    settings = S.settings.load()
+    if not _is_known(symbol, settings):
+        return _unknown_symbol(symbol)
+    state = S.runner.snapshot()
+    newest = S.store.newest_price(symbol)
+    price = newest['price'] if newest else None
+    with S.paper_lock:
+        shares, avg_cost = S.runner.book.shares(symbol), S.runner.book.avg_cost(symbol)
+    trigger = (state.get('triggers') or {}).get(symbol)
+    trades = _symbol_trades(symbol, 100_000)
+    closed, opened = round_trips(trades[::-1])
+    position = None
+    if shares > 0:
+        position = {
+            'shares': shares,
+            'avg_cost': avg_cost,
+            'value': shares * price if price else None,
+            'pnl': shares * (price - avg_cost) if price else None,
+            'opened': opened.get(symbol),
+        }
+    return jsonify(
+        {
+            'symbol': symbol,
+            'watched': symbol in stocks_from(settings),
+            'running': S.runner.running,
+            'price': newest,
+            'last_check': state.get('last_tick'),
+            'trigger': trigger,
+            'decision': (state.get('decisions') or {}).get(symbol),
+            'levels': next_levels(price, avg_cost if shares > 0 else None, trigger, settings),
+            'position': position,
+            'realized_pnl': round(sum(t['pnl'] or 0 for t in trades), 2),
+            'closed_total': len(closed),
+            'wins': sum(1 for t in closed if t['pnl'] > 0),
+            'trades': trades[:SYMBOL_TRADES_SHOWN],
+            'trades_total': len(trades),
+        }
+    )
+
+
+@bp.route('/api/symbol/<symbol>/prices')
+@require_auth
+def api_symbol_prices(symbol):
+    """
+    The stock's daily closes, plus the newest price the bot saw if that is from a later day, and the
+    bot's trades per day. Apart from /api/symbol, because it may have to wait for Robinhood.
+    """
+    symbol = symbol.upper()
+    settings = S.settings.load()
+    if not _is_known(symbol, settings):
+        return _unknown_symbol(symbol)
+    closes = S.price_history.closes(symbol, settings.get('extra_market_holidays') or [])
+    points = [{'day': day.isoformat(), 'price': close} for day, close in closes]
+    newest = S.store.newest_price(symbol)
+    if points and newest:
+        day = dt.datetime.fromisoformat(newest['ts']).astimezone(ET).date().isoformat()
+        if day > points[-1]['day']:
+            points.append({'day': day, 'price': newest['price']})
+    message = None if points else 'Daily prices could not be loaded. They need a working Robinhood connection.'
+    return jsonify({'points': points, 'marks': trades_by_day(_symbol_trades(symbol, 100_000)), 'message': message})
 
 
 @bp.route('/api/paper/reset', methods=['POST'])

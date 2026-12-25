@@ -28,7 +28,7 @@ class Services:
     rh_login: Any  # tradingbot.rh_auth.RobinhoodLogin
     login_limiter: Any  # tradingbot.web_security.LoginRateLimiter
     env_file_path: str  # local .env holding Robinhood credentials
-    benchmark: Any  # tradingbot.benchmark.Benchmark
+    price_history: Any  # tradingbot.price_history.PriceHistory
     tester: Any  # tradingbot.autotest.StrategyTester
     notifier: Any = None  # tradingbot.notify.Notifier
     autopilot: Any = None  # tradingbot.autopilot.Autopilot

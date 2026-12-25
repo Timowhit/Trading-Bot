@@ -5,9 +5,9 @@ import datetime as dt
 import pytest
 from test_app_security import load_app  # noqa: F401  (fixture)
 
-from tradingbot.benchmark import HISTORY_DAYS, RETRY, Benchmark
 from tradingbot.market_clock import ET
 from tradingbot.performance import compare_with_benchmark, round_trips
+from tradingbot.price_history import HISTORY_DAYS, RETRY, PriceHistory
 from tradingbot.storage import Store
 
 MON, TUE, WED, THU = (dt.date(2026, 12, day) for day in (7, 8, 9, 10))
@@ -101,13 +101,13 @@ def test_a_sale_without_its_buy_is_listed_as_unknown():
 
 # ---------------- where SPY prices come from ----------------
 class Source:
-    """A benchmark on a fake broker and clock."""
+    """A price history on a fake broker and clock."""
 
     def __init__(self, tmp_path):
         self.store = Store(str(tmp_path / 'bot.sqlite3'))
         self.bars, self.asked, self.problem, self.error = list(CLOSES), [], None, None
         self.time = at(WED, 12)
-        self.benchmark = Benchmark(self, self.store, lambda: self.problem, now=lambda: self.time, log=lambda *a: None)
+        self.history = PriceHistory(self, self.store, lambda: self.problem, now=lambda: self.time, log=lambda *a: None)
 
     def daily_bars(self, symbol, days):
         self.asked.append((symbol, days))
@@ -119,25 +119,25 @@ class Source:
 def test_prices_are_fetched_once_a_day_and_survive_a_restart(tmp_path):
     s = Source(tmp_path)
     s.bars.append((WED, 999.0))  # today's unfinished bar
-    assert s.benchmark.closes() == CLOSES and s.benchmark.closes() == CLOSES
+    assert s.history.closes('SPY') == CLOSES and s.history.closes('SPY') == CLOSES
     assert s.asked == [('SPY', HISTORY_DAYS)]
-    s.benchmark = Benchmark(s, s.store, lambda: None, now=lambda: s.time)
-    assert s.benchmark.closes() == CLOSES and len(s.asked) == 1
+    s.history = PriceHistory(s, s.store, lambda: None, now=lambda: s.time)
+    assert s.history.closes('SPY') == CLOSES and len(s.asked) == 1
     s.time = at(WED, 17)
-    assert s.benchmark.closes()[-1] == (WED, 999.0) and len(s.asked) == 2
+    assert s.history.closes('SPY')[-1] == (WED, 999.0) and len(s.asked) == 2
 
 
 def test_saved_prices_are_used_while_robinhood_is_unreachable(tmp_path):
     s = Source(tmp_path)
-    s.benchmark.closes()
+    s.history.closes('SPY')
     s.time, s.error = at(THU, 12), ConnectionError('down')
-    assert s.benchmark.closes() == CLOSES and s.benchmark.closes() == CLOSES
+    assert s.history.closes('SPY') == CLOSES and s.history.closes('SPY') == CLOSES
     assert len(s.asked) == 2  # not again at every page view
     s.time, s.error, s.problem = s.time + RETRY, None, 'Not authenticated'
-    assert s.benchmark.closes() == CLOSES and len(s.asked) == 2
+    assert s.history.closes('SPY') == CLOSES and len(s.asked) == 2
     s.time, s.problem = s.time + RETRY, None
     s.bars.append((WED, 507.0))
-    assert s.benchmark.closes()[-1] == (WED, 507.0)
+    assert s.history.closes('SPY')[-1] == (WED, 507.0)
 
 
 # ---------------- the endpoints ----------------
@@ -159,7 +159,7 @@ def test_page_data(load_app, monkeypatch):
     assert unavailable['comparison'] is None and 'Robinhood' in unavailable['message']
     day = now.date()
     closes = [(day - dt.timedelta(days=i), 500.0 + (6 - i)) for i in (6, 5, 4)]
-    monkeypatch.setattr(m.SERVICES.benchmark, 'closes', lambda holidays: closes)
+    monkeypatch.setattr(m.SERVICES.price_history, 'closes', lambda symbol, holidays: closes)
     comparison = c.get('/api/performance/benchmark').get_json()['comparison']
     assert comparison['bot_return'] == pytest.approx(0.02)
     assert comparison['benchmark_return'] == pytest.approx(2 / 500)

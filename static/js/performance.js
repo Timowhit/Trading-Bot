@@ -1,7 +1,7 @@
 /* exported load, resetPaper, earlierMonth, laterMonth */
 // Functions above are called from data-click/data-submit/data-change in the page (static/js/actions.js).
-/* global chartBox, drawEquity, drawSeries, el, emptyChart */
-// Those come from static/js/charts.js.
+/* global chartBox, drawEquity, drawSeries, el, emptyChart, symbolLink */
+// Those come from static/js/charts.js and site.js.
 
 const money = (v) =>
     v == null
@@ -200,7 +200,7 @@ function showClosedTrades(data) {
     document.getElementById('closedTrades').innerHTML = trades.length
         ? trades
               .map(
-                  (t) => `<tr><td><strong>${esc(t.symbol)}</strong></td><td>${esc(duration(t.held_seconds))}</td>
+                  (t) => `<tr><td>${symbolLink(t.symbol)}</td><td>${esc(duration(t.held_seconds))}</td>
             <td class="${signed(t.pnl)}">${money(t.pnl)}</td><td>${esc(easternTime(t.opened))}</td>
             <td>${esc(easternTime(t.closed))}</td><td>${esc(t.shares)}</td></tr>`
               )
@@ -265,7 +265,7 @@ async function load() {
               .map((sym) => {
                   const r = s.by_symbol[sym] || { trades: 0, round_trips: 0, realized_pnl: 0, wins: 0 };
                   const pos = positions[sym];
-                  return `<tr><td><strong>${esc(sym)}</strong></td><td>${r.trades}</td><td>${r.round_trips}</td>
+                  return `<tr><td>${symbolLink(sym)}</td><td>${r.trades}</td><td>${r.round_trips}</td>
             <td>${r.round_trips ? pct(r.wins / r.round_trips, 0) : '–'}</td>
             <td class="${signed(r.realized_pnl)}">${money(r.realized_pnl)}</td>
             <td>${pos ? `${esc(pos.shares)} @ ${money(pos.avg_cost)}${data.opened[sym] ? `, held ${duration((Date.now() - new Date(data.opened[sym])) / 1000)}` : ''}` : '–'}</td></tr>`;
