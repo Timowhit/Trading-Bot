@@ -52,7 +52,7 @@ def test_tracked_settings_hold_no_secrets_or_halt():
 
 def test_file_names_do_not_differ_only_by_case():
     """Windows cannot check out Claude.md and CLAUDE.md side by side."""
-    names = [name.lower() for name in tracked()]
+    names = [name.lower() for name in set(tracked())]  # git lists a conflicted file three times
     assert len(names) == len(set(names))
 
 

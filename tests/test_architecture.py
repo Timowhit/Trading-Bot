@@ -11,7 +11,9 @@ PURE = ('strategy', 'engine', 'risk', 'performance')
 IMPURE_IMPORTS = {'flask', 'sqlite3', 'socket', 'urllib', 'requests', 'robin_stocks', 'os', 'random', 'time'}
 # robin_stocks is handed in by the entry point; only the backtester's history download imports it
 ROBIN_STOCKS_ALLOWED = {'backtest.py'}
-ORDER_CALLS = ('order_buy', 'order_sell', '.orders.')
+# robin_stocks' order functions and Robinhood Agentic Trading's order tools; not the bot's own order list
+ORDER_CALLS = ('order_buy', 'order_sell', 'rh.orders.', 'cancel_stock_order', '_equity_order')
+BROKER_FILES = {'broker.py', 'rh_agent.py'}
 
 
 def imported_modules(path):
@@ -48,11 +50,11 @@ def test_robin_stocks_is_not_imported_outside_the_allowed_files():
     assert users <= ROBIN_STOCKS_ALLOWED
 
 
-def test_orders_are_sent_only_from_the_broker():
+def test_orders_are_sent_only_from_the_broker_files():
     offenders = [
         p.name
         for p in [*SOURCES, ROOT / 'Trading_Bot_Dashboard.py']
-        if p.name != 'broker.py' and any(call in p.read_text(encoding='utf-8') for call in ORDER_CALLS)
+        if p.name not in BROKER_FILES and any(call in p.read_text(encoding='utf-8') for call in ORDER_CALLS)
     ]
     assert not offenders
 
