@@ -72,6 +72,7 @@ These rules outrank features, speed and tidiness.
 | `tradingbot/rh_agent.py` | The only place that may send a real order (switched off). |
 | `tradingbot/storage.py` | All SQL. Parameterized; one lock around the connection. |
 | `tradingbot/settings.py`, `secret_store.py` | Defaults, validation and atomic saves; secrets in a separate owner-only file. |
+| `tradingbot/logs.py` | Where log messages go and what is hidden from them. Use `logging.getLogger(__name__)`, never `print`. |
 | `tradingbot/web/` | Blueprints: validate, call the services through `S`, answer. The only package that imports Flask. |
 | `templates/`, `static/` | Pages and one script per page. No trading rules in JavaScript. |
 

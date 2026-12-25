@@ -7,12 +7,15 @@ on demand, so a saved change applies the next time the bot starts.
 
 import datetime as dt
 import json
+import logging
 import os
 import re
 import threading
 
 from .market_clock import MarketClock
 from .preferences import default_preferences, validate_preferences
+
+log = logging.getLogger(__name__)
 
 # Symbols watched when none are configured
 DEFAULT_STOCKS = ['QQQ', 'SPY', 'VOO', 'V', 'HOOD']
@@ -107,16 +110,14 @@ class SettingsFile:
     whole load-change-save. load() raises ValueError when the file isn't valid JSON.
     """
 
-    def __init__(self, path, on_change=None, log=print):
+    def __init__(self, path, on_change=None):
         """
         Args:
             path: the settings file
             on_change: called with (before, after, changed_by) once an update is saved
-            log: injectable for tests
         """
         self.path = path
         self.on_change = on_change
-        self.log = log
         self._lock = threading.RLock()
 
     def load(self):
@@ -157,7 +158,7 @@ class SettingsFile:
             try:
                 self.on_change(before, {**default_settings(), **settings}, changed_by)
             except Exception as e:
-                self.log(f'⚠️ The settings were saved, but the change could not be recorded: {e}')
+                log.warning(f'The settings were saved, but the change could not be recorded: {e}')
         return settings
 
 

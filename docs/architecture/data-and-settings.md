@@ -7,9 +7,10 @@
 | `bot_settings.json` | Stocks, strategy, risk limits, halt state | Sent to the browser, so no secrets. Replaced in one step |
 | `.bot_secrets.json` | Robinhood session, password hash, session key | Owner-only permissions. Never sent, logged or committed |
 | `bot_data.sqlite3` | Trades, equity, recent prices, paper portfolio | One connection behind one lock (`Store`) |
+| `bot.log`, `bot.log.1` to `.4` | What the bot did | Owner-only permissions, at most about 10 MB. Never sent or committed |
 | `.env` | Robinhood credentials in local mode | Written by the setup page with owner-only permissions |
 
-`SETTINGS_FILE` moves the settings, and the other two data files follow it (`SECRETS_FILE` and `DB_FILE` override). On Render they sit on the disk at `/var/data`.
+`SETTINGS_FILE` moves the settings, and the other data files follow it (`SECRETS_FILE`, `DB_FILE` and `LOG_FILE` override). On Render they sit on the disk at `/var/data`.
 
 ## Settings
 
@@ -21,6 +22,13 @@
 - `MARKET_PRESETS` is the only copy of the presets; pages read it from the server.
 - `/api/settings` asks Robinhood about symbols that are new on the list, before anything is saved. Only a clear answer refuses one; no answer saves the list and says which were not checked. Symbols already on the list are not asked about again.
 - The running bot re-reads its settings on every pass and starts a new session when one that affects trading changed (`trading_settings()`). A halt takes effect at once.
+
+## Log
+
+- `tradingbot/logs.py` sets it up; modules only call `logging.getLogger(__name__)`. The console (Render's log) gets everything. The file leaves out `debug`: the lines of every price check, which would push out older events within days.
+- Every line passes `hide_secrets()`, tracebacks included: it hides the values of `SECRET_VARIABLES` and anything matching `SECRET_PATTERNS`, such as the account number in a Robinhood address. It is a safety net, not permission to log a secret. Add a new secret variable to the list.
+- What `robin_stocks` prints goes through the log too, because it prints failed addresses.
+- The file is opened only after the port, so a second copy never writes to it. When it can't be written or renamed, the bot carries on.
 
 ## Activity record
 
@@ -58,4 +66,4 @@
 
 ## Tests
 
-`tests/test_activity.py`, `tests/test_performance_page.py`, `tests/test_symbol_page.py`, `tests/test_storage_paper.py`, `tests/test_bot_runner.py` (settings), `tests/test_market_clock.py`, `tests/test_failure_modes.py`.
+`tests/test_activity.py`, `tests/test_logs.py`, `tests/test_performance_page.py`, `tests/test_symbol_page.py`, `tests/test_storage_paper.py`, `tests/test_bot_runner.py` (settings), `tests/test_market_clock.py`, `tests/test_failure_modes.py`.

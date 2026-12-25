@@ -65,7 +65,6 @@ class Bot:
             threading.Lock(),
             lambda: None,
             clock_factory=lambda settings: OpenClock(),
-            log=lambda *a: None,
             order_connection=self.rh,
         )
         self.runner.notifier.notify = lambda event, title, text, priority='default': self.sent.append((event, text))
@@ -352,7 +351,7 @@ def pilot(tmp_path):
         sf = SettingsFile(str(tmp_path / 's.json'))
         sf.save(settings)
         time = {'now': 0.0}
-        p = Autopilot(FakeRunner(sf), sf, enabled_by_default=default, clock=lambda: time['now'], log=lambda *a: None)
+        p = Autopilot(FakeRunner(sf), sf, enabled_by_default=default, clock=lambda: time['now'])
         p.time = time
         return p
 

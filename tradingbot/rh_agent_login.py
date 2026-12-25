@@ -13,12 +13,15 @@ live in the secret store and are never logged or sent to the browser.
 import base64
 import hashlib
 import hmac
+import logging
 import secrets as random_secrets
 import threading
 import time
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import requests
+
+log = logging.getLogger(__name__)
 
 MCP_URL = 'https://agent.robinhood.com/mcp/trading'
 ISSUER = MCP_URL
@@ -65,11 +68,10 @@ class AgentLogin:
         now: returns the time in epoch seconds
     """
 
-    def __init__(self, secrets, post=requests.post, now=time.time, log=print):
+    def __init__(self, secrets, post=requests.post, now=time.time):
         self.secrets = secrets
         self.post = post
         self.now = now
-        self.log = log
         self.lock = threading.Lock()  # guards the fields below
         # Refresh tokens work once, so two refreshes at the same time would end the login. This lock is
         # held during that one request and is used for nothing else.
@@ -257,7 +259,7 @@ class AgentLogin:
             self.unsaved = False
         except OSError as e:
             self.unsaved = True
-            self.log(f'⚠️ Could not save the Robinhood connection, trying again soon: {type(e).__name__}')
+            log.warning(f'Could not save the Robinhood connection, trying again soon: {type(e).__name__}')
 
     def _post(self, url, **body):
         """(status, answer as a dict). Error texts leave out details, which could hold a token."""

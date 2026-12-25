@@ -1,5 +1,6 @@
 """Robinhood credentials (.env setup page) and the Connect Robinhood login flow."""
 
+import logging
 import os
 
 from flask import Blueprint, jsonify, redirect, render_template, request
@@ -8,6 +9,8 @@ from ..credentials import credentials_exist, save_credentials
 from ..rh_auth import RobinhoodLogin
 from .auth import cloud_locked_response, is_auth_enabled, is_authenticated, require_auth
 from .context import S
+
+log = logging.getLogger(__name__)
 
 bp = Blueprint('connect', __name__)
 
@@ -81,7 +84,7 @@ def save_credentials_api():
         return jsonify({'success': True, 'message': 'Credentials saved successfully'})
 
     except Exception as e:
-        print(f'❌ Failed to save credentials: {e}')
+        log.exception(f'Failed to save credentials: {e}')
         return jsonify({'success': False, 'message': 'Could not save credentials. See the server log.'}), 500
 
 
@@ -114,11 +117,7 @@ def _start_robinhood_login():
     if S.rh_session.is_logged_in():
         return jsonify({'success': True, 'message': 'Already logged in to Robinhood'})
 
-    print('=' * 60)
-    print('🔐 ROBINHOOD LOGIN STARTED')
-    print('   Approve the notification in the Robinhood app,')
-    print('   or enter the code Robinhood sends on the Connect page.')
-    print('=' * 60)
+    log.info('Robinhood login started: waiting for approval in the Robinhood app or a code on the Connect page')
     # Optional authenticator-app (TOTP) code; SMS/email codes are entered on the page instead
     S.rh_login.start(username, password, mfa_code=os.getenv('ROBINHOOD_MFA_CODE', '').strip() or None)
     return jsonify({'success': False, 'pending': True, 'login': S.rh_login.status()})
@@ -158,7 +157,7 @@ def api_auth_robinhood_sms_verify():
         return jsonify(
             {'success': False, 'error': 'Robinhood is not waiting for a code right now. Click Connect to start again.'}
         ), 409
-    print('🔐 Verification code submitted')
+    log.info('Verification code submitted')
     return jsonify({'success': True, 'pending': True, 'login': S.rh_login.status()})
 
 

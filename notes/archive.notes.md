@@ -150,6 +150,12 @@ Permanent record. Open work lives in [actions.md](actions.md). Add new records a
 - **Evidence:** `tests/test_performance_page.py`; the page checked in a browser with made-up results, at desktop and phone width. Not run with real SPY prices, which need the Robinhood connection (ENG-007).
 - **Outcome:** a chart and a figure compare the bot with the same money in SPY, a calendar shows each day's profit, and a table lists closed trades with how long each was held.
 
+### CLD-011: Proper logging instead of `print`
+
+- **Source:** the owner's list. **Owner:** Claude. **Final status:** Built, 2026-12-25, in force once its pull request merges.
+- **Evidence:** `tests/test_logs.py`, `tests/test_server.py` (the real program writes the file; a second copy does not). Started by hand in cloud and local mode. Not run on Windows.
+- **Outcome:** every message has an Eastern time, a level and its source, on the console and in `bot.log`, which stays under about 10 MB. Logins, tokens and account numbers are hidden, also in what `robin_stocks` prints. Market-closed messages appear once instead of every minute.
+
 ## 2. Work finished before this list (moved from `Action.md`, 2026-12-24)
 
 "Owner" items were ticked by the owner and not re-checked. `Action.md` itself is in git history at commit `f415a59`.

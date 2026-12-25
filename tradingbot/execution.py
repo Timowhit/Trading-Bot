@@ -14,12 +14,15 @@ either one the same way:
 """
 
 import datetime as dt
+import logging
 import uuid
 from dataclasses import dataclass
 from typing import Protocol
 
 from .broker import LiveTradingDisabled, OrderUnknown
 from .paper import InsufficientFunds
+
+log = logging.getLogger(__name__)
 
 LIVE_BOOK_KEY = 'live_portfolio'
 
@@ -159,7 +162,6 @@ class LiveExecutor:
         on_problem=lambda message: None,
         on_event=lambda kind, detail: None,
         on_fill=lambda fill, now: None,
-        log=print,
     ):
         self.broker = broker
         self.connection = connection
@@ -169,7 +171,6 @@ class LiveExecutor:
         self.on_problem = on_problem
         self.on_event = on_event
         self.on_fill = on_fill
-        self.log = log
         self.account_cash = 0.0
         self.unchecked = set()  # symbols whose open order couldn't be read last time
         self.retry_at = {}  # symbol -> when it may be traded again after a rejection
@@ -242,7 +243,7 @@ class LiveExecutor:
         try:
             order_id = self.connection.place(order['key'], side, symbol, shares, limit)
         except OrderUnknown as e:
-            self.log(f'⚠️ {e}. Looking it up instead of sending it again.')
+            log.warning(f'{e}. Looking it up instead of sending it again.')
             return []
         except Exception as e:
             self._remove(order)
@@ -251,7 +252,7 @@ class LiveExecutor:
         with self.lock:
             order['id'] = order_id
             self.book.save()
-        self.log(f'📨 {side} order sent: {shares:g} {symbol} at ${limit} or better')
+        log.info(f'{side} order sent: {shares:g} {symbol} at ${limit} or better')
         return []
 
     def _remove(self, order):
@@ -272,7 +273,7 @@ class LiveExecutor:
             try:
                 fill = self._settle_one(order, now, cancel_after)
             except Exception as e:
-                self.log(f'⚠️ Could not check the {order["symbol"]} order, trying again soon: {e}')
+                log.warning(f'Could not check the {order["symbol"]} order, trying again soon: {e}')
                 self.unchecked.add(order['symbol'])
                 continue
             if fill:
@@ -304,7 +305,7 @@ class LiveExecutor:
                 self.connection.cancel(order['id'])
             except Exception as e:
                 # The fill above is already in the book, so it must still be returned and reported
-                self.log(f'⚠️ Could not cancel the {order["symbol"]} order, trying again soon: {e}')
+                log.warning(f'Could not cancel the {order["symbol"]} order, trying again soon: {e}')
                 self.unchecked.add(order['symbol'])
         return fill
 
@@ -317,7 +318,7 @@ class LiveExecutor:
                 self.book.save()
             return True
         if age >= LOST_ORDER_SECONDS:
-            self.log(f'The {order["side"]} order for {order["symbol"]} never reached the brokerage')
+            log.warning(f'The {order["side"]} order for {order["symbol"]} never reached the brokerage')
             self._remove(order)
         return False
 

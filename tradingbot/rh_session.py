@@ -10,10 +10,13 @@ starts a fresh login: that only happens from the Connect page (rh_auth.py).
 
 import base64
 import datetime as dt
+import logging
 import os
 import pickle
 import threading
 import time
+
+log = logging.getLogger(__name__)
 
 
 def default_token_path():
@@ -40,12 +43,11 @@ class RobinhoodSession:
         token_path: robin_stocks' session file
     """
 
-    def __init__(self, rh, rh_helper, secrets, token_path=None, log=print, sleep=time.sleep):
+    def __init__(self, rh, rh_helper, secrets, token_path=None, sleep=time.sleep):
         self.rh = rh
         self.rh_helper = rh_helper
         self.secrets = secrets
         self.token_path = token_path or default_token_path()
-        self.log = log
         self.sleep = sleep
         self.logged_in = False  # cached: True once a check or login succeeded
         self.lock = threading.Lock()
@@ -59,10 +61,10 @@ class RobinhoodSession:
                     token_b64 = base64.b64encode(f.read()).decode('utf-8')
                 self.secrets.set('rh_token', token_b64)
                 self.secrets.set('rh_token_saved_at', dt.datetime.now().isoformat())
-                self.log('✅ Robinhood session token saved')
+                log.info('Robinhood session token saved')
                 return True
         except Exception as e:
-            self.log(f'⚠️ Failed to save RH token: {e}')
+            log.warning(f'Failed to save RH token: {e}')
         return False
 
     def _saved_tokens(self):
@@ -83,19 +85,15 @@ class RobinhoodSession:
             with os.fdopen(fd, 'wb') as f:
                 f.write(token_data)
             os.chmod(self.token_path, 0o600)  # tighten a file that already existed
-            self.log(f'✅ Robinhood session token restored from {source}')
+            log.info(f'Robinhood session token restored from {source}')
             return True
         except Exception as e:
-            self.log(f'⚠️ Failed to restore RH token: {e}')
+            log.warning(f'Failed to restore RH token: {e}')
         return False
 
     def restore_token(self):
         """Write the first saved token (secret store, then ROBINHOOD_TOKEN) to the session file, without checking it."""
-        for source, token in self._saved_tokens():
-            if self._write_session_file(source, token):
-                return True
-        self.log('ℹ️ No saved Robinhood token found')
-        return False
+        return any(self._write_session_file(source, token) for source, token in self._saved_tokens())
 
     def has_saved_token(self):
         return self.secrets.get('rh_token') is not None
@@ -126,7 +124,7 @@ class RobinhoodSession:
         self.logged_in = True
         self.sleep(0.5)  # let robin_stocks finish writing its session file
         self.save_token()
-        self.log('✅ Robinhood login successful! Session saved.')
+        log.info('Robinhood login successful! Session saved.')
 
     def activate_saved(self):
         """
@@ -145,9 +143,9 @@ class RobinhoodSession:
             self.rh_helper.set_login_state(True)
             if self._profile_ok():
                 return True
-            self.log('ℹ️ Saved Robinhood session was rejected (probably expired)')
+            log.warning('Saved Robinhood session was rejected (probably expired)')
         except Exception as e:
-            self.log(f"ℹ️ Saved Robinhood session couldn't be used: {e}")
+            log.warning(f"Saved Robinhood session couldn't be used: {e}")
         self.rh_helper.set_login_state(False)
         self.rh_helper.update_session('Authorization', None)
         return False
@@ -160,15 +158,15 @@ class RobinhoodSession:
         if self.logged_in:
             return True
         if self.activate_saved():
-            self.log('✅ Restored Robinhood session is valid')
+            log.info('Restored Robinhood session is valid')
             self.logged_in = True
             return True
         for source, token in self._saved_tokens():
             if self._write_session_file(source, token) and self.activate_saved():
-                self.log('✅ Robinhood session from saved token is valid')
+                log.info('Robinhood session from saved token is valid')
                 self.logged_in = True
                 return True
-        self.log('ℹ️ No valid Robinhood session. Click Connect Robinhood to log in.')
+        log.warning('No valid Robinhood session. Click Connect Robinhood to log in.')
         return False
 
     def ensure_logged_in(self):
