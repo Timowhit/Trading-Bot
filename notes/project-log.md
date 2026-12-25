@@ -453,7 +453,7 @@ own risk" disclaimers.
 
 ## 5. Requests
 
-Open questions for the owner. The full checklist is in [Action.md](../Action.md).
+Open questions for the owner. The full checklist is in [actions.md](actions.md).
 
 1. Backtest on real Robinhood history (Action.md A10), and let the paper portfolio run for a week.
    Those two numbers decide whether the strategy is worth keeping, tuning, or replacing (T8/T9).

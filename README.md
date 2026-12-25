@@ -44,7 +44,7 @@ pip install -r requirements.txt
 Or install packages individually:
 
 ```bash
-pip install flask robin-stocks python-dotenv pandas
+pip install flask waitress robin-stocks python-dotenv pandas
 ```
 
 ### Step 3: Run the Dashboard
@@ -160,7 +160,7 @@ Trading-Bot/
 ├── .env.example               # Every environment variable, documented
 ├── bot_settings.json          # Your settings (stocks, strategy, risk). No secrets.
 ├── Claude.md                  # Project status, roadmap and ideas backlog
-├── Action.md                  # Open decisions / actions for the owner
+├── notes/                     # actions.md (every open task), notes.md (goals, decisions), findings, archive, ideas
 └── README.md                  # This file
 ```
 
@@ -464,11 +464,8 @@ pip install -r requirements.txt
 
 ### Port Already in Use
 
-If port 5000 is busy, modify the last line in `Trading_Bot_Dashboard.py`:
-
-```python
-app.run(host='0.0.0.0', port=5001, debug=False)  # Change 5000 to 5001
-```
+The bot may already be running in another window. Use that one, or close it first: only one copy
+should run at a time. If another program uses port 5000, close that program.
 
 ### Dashboard Won't Load
 

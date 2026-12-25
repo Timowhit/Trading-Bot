@@ -2,7 +2,7 @@
 {# App pages name themselves in this block to get the site header and footer; never rendered directly #}
 {% if false %}{% block nav %}{% endblock %}{% endif %}
 {% set active_nav = self.nav() | trim %}
-<html lang="en">
+<html lang="en" data-mode="{{ trading_mode }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="{% block viewport %}width=device-width, initial-scale=1.0{% endblock %}">
@@ -23,7 +23,7 @@
 </main>
 {% if active_nav %}
     <footer class="site-footer">
-        <p>{{ trading_mode }} mode: {{ 'orders are simulated, no real trades are placed' if trading_mode == 'PAPER' else 'real orders are placed' }}. Not financial advice.</p>
+        <p>Not financial advice.</p>
     </footer>
 {% endif %}
 <script src="{{ asset('js/actions.js') }}"></script>

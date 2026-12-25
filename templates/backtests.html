@@ -21,7 +21,7 @@
         <h2 id="verdictTitle">Loading…</h2>
         <p id="verdictText"></p>
         <p class="muted" id="verdictNote"></p>
-        <div class="table-wrap" id="changes" hidden>
+        <div class="table-wrap" role="region" aria-label="Settings that would change" tabindex="0" id="changes" hidden>
             <table>
                 <caption class="muted">What would change in your settings</caption>
                 <thead><tr><th>Setting</th><th>Now</th><th>Recommended</th></tr></thead>
@@ -35,7 +35,7 @@
         <section class="card">
             <h2>Results on days the test had not seen</h2>
             <p class="muted" id="period"></p>
-            <div class="table-wrap">
+            <div class="table-wrap" role="region" aria-label="Results of each approach" tabindex="0">
                 <table>
                     <thead><tr><th>Approach</th><th>Per year</th><th>Total</th><th>Largest fall</th><th>Typical year</th><th>Bad year / good year</th><th>Chance of a losing year</th></tr></thead>
                     <tbody id="outcomes"></tbody>
@@ -58,7 +58,7 @@
 
         <details class="card">
             <summary>Quarter by quarter</summary>
-            <div class="table-wrap">
+            <div class="table-wrap" role="region" aria-label="Results by quarter" tabindex="0">
                 <table>
                     <thead><tr><th>Quarter</th><th>Picked from the two years before</th><th>Result</th><th>Your strategy</th><th>Buy and hold</th></tr></thead>
                     <tbody id="folds"></tbody>
@@ -108,7 +108,7 @@
 
     <section class="card">
         <h2>Earlier tests</h2>
-        <div class="table-wrap">
+        <div class="table-wrap" role="region" aria-label="Earlier tests" tabindex="0">
             <table>
                 <thead><tr><th>Prices through</th><th>Result</th><th>Per year</th><th>Largest fall</th><th>Applied</th></tr></thead>
                 <tbody id="history"></tbody>
@@ -120,4 +120,5 @@
         Past results don't predict future ones.</p>
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ asset('js/backtests.js') }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ asset('js/charts.js') }}"></script>
+<script src="{{ asset('js/backtests.js') }}"></script>{% endblock %}

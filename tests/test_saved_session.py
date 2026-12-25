@@ -4,6 +4,7 @@ import base64
 import os
 import pickle
 
+import pytest
 import robin_stocks.robinhood.helper as rh_helper
 from test_app_security import load_app  # noqa: F401  (fixture)
 
@@ -99,3 +100,24 @@ def test_restored_session_file_is_owner_only(load_app, monkeypatch):
     os.chmod(m.RH_TOKEN_PATH, 0o644)
     assert m.RH_SESSION.restore_token()
     assert os.stat(m.RH_TOKEN_PATH).st_mode & 0o777 == 0o600
+
+
+def encoded_session(m, token):
+    path = m.RH_TOKEN_PATH + '.src'
+    write_session(path, token=token)
+    with open(path, 'rb') as f:
+        return base64.b64encode(f.read()).decode()
+
+
+@pytest.mark.parametrize('saved, env', [('good-token', 'expired'), ('expired', 'good-token')])
+def test_redeploy_tries_every_saved_session(load_app, monkeypatch, saved, env):
+    """QA-016: an expired ROBINHOOD_TOKEN must not hide the session saved by Connect Robinhood, or the reverse."""
+    m, c, _ = load_app()
+    fake_profile_api(m, monkeypatch)
+    m.SECRETS.set('rh_token', encoded_session(m, saved))
+    monkeypatch.setenv('ROBINHOOD_TOKEN', encoded_session(m, env))
+    assert not os.path.exists(m.RH_TOKEN_PATH)  # a redeploy starts with an empty home folder
+    m.RH_SESSION.restore_token()  # what the app does as it starts
+    m.RH_SESSION.logged_in = False
+    assert m.RH_SESSION.try_restore()
+    assert rh_helper.SESSION.headers['Authorization'] == 'Bearer good-token'

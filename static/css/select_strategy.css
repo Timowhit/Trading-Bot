@@ -62,9 +62,9 @@ h1 {
     font-size: 0.9rem;
 }
 .countdown-timer {
-    font-family: var(--font-display);
+    font-stretch: var(--stretch-display);
     font-size: 2rem;
-    font-weight: 500;
+    font-weight: 650;
     color: var(--text-strong);
     font-variant-numeric: tabular-nums;
     margin: 2px 0;
@@ -83,9 +83,9 @@ h1 {
     border: 1px solid var(--border);
 }
 .market-condition {
-    font-family: var(--font-display);
+    font-stretch: var(--stretch-display);
     font-size: 1.6rem;
-    font-weight: 500;
+    font-weight: 650;
     color: var(--text-strong);
     margin-bottom: 8px;
 }
@@ -224,9 +224,6 @@ h1 {
     padding: 14px 35px;
     border-radius: 10px;
     font-size: 1rem;
-}
-
-.btn-primary:hover {
 }
 
 /* Loading state */

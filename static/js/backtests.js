@@ -1,8 +1,9 @@
+/* global el, chartBox */
 /* exported runNow, applyRun, savePreferences */
+// Chart helpers come from static/js/charts.js.
 // Functions above are called from data-click/data-submit in the page (static/js/actions.js).
 
 const POLL_MS = 2000;
-const SVG_NS = 'http://www.w3.org/2000/svg';
 const SERIES = [
     ['tested', 'Tested approach'],
     ['current', 'Your strategy'],
@@ -74,23 +75,17 @@ function outcomeRow(name, part) {
     ]);
 }
 
-function svgNode(name, attrs, parent, text) {
-    const node = document.createElementNS(SVG_NS, name);
-    for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
-    if (text != null) node.textContent = text;
-    parent.appendChild(node);
-    return node;
-}
-
 let chart = null; // what the crosshair needs: points, x(), svg, line
 
 function drawGrowth(points) {
     const svg = $('growthChart');
-    svg.replaceChildren();
-    const width = svg.clientWidth || 800;
-    const height = svg.clientHeight || 260;
-    svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
-    const box = { left: 52, right: width - 12, top: 12, bottom: height - 28 };
+    const { width, height, ...margin } = chartBox(svg);
+    const box = {
+        left: margin.left,
+        right: width - margin.right,
+        top: margin.top,
+        bottom: height - margin.bottom
+    };
     const shown = SERIES.filter(([key]) => points[0][key] != null);
     const values = points.flatMap((p) => shown.map(([key]) => p[key]));
     const pad = (Math.max(...values) - Math.min(...values)) * 0.06 || 0.01;
@@ -100,16 +95,16 @@ function drawGrowth(points) {
     const y = (v) => box.top + ((high - v) / (high - low)) * (box.bottom - box.top);
     for (let i = 0; i <= 4; i++) {
         const value = low + ((high - low) * i) / 4;
-        svgNode('line', { x1: box.left, x2: box.right, y1: y(value), y2: y(value), class: 'grid' }, svg);
-        svgNode('text', { x: box.left - 8, y: y(value) + 4, 'text-anchor': 'end' }, svg, `$${value.toFixed(2)}`);
+        el('line', { x1: box.left, x2: box.right, y1: y(value), y2: y(value), class: 'grid' }, svg);
+        el('text', { x: box.left - 8, y: y(value) + 4, 'text-anchor': 'end' }, svg, `$${value.toFixed(2)}`);
     }
     for (const [key] of shown) {
         const d = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p[key]).toFixed(1)}`).join('');
-        svgNode('path', { d, class: `series series-${key}` }, svg);
+        el('path', { d, class: `series series-${key}` }, svg);
     }
-    svgNode('text', { x: box.left, y: height - 8 }, svg, points[0].day);
-    svgNode('text', { x: box.right, y: height - 8, 'text-anchor': 'end' }, svg, points.at(-1).day);
-    const line = svgNode('line', { x1: 0, x2: 0, y1: box.top, y2: box.bottom, class: 'crosshair' }, svg);
+    el('text', { x: box.left, y: height - 8 }, svg, points[0].day);
+    el('text', { x: box.right, y: height - 8, 'text-anchor': 'end' }, svg, points.at(-1).day);
+    const line = el('line', { x1: 0, x2: 0, y1: box.top, y2: box.bottom, class: 'crosshair' }, svg);
     $('legend').replaceChildren(
         ...shown.map(([key, label]) => {
             const li = document.createElement('li');
