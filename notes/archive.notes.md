@@ -28,6 +28,12 @@ Permanent record. Open work lives in [actions.md](actions.md). Add new records a
 - QA-012: A halt did not always stop trading at once
 - QA-013: Impossible settings and prices were accepted
 
+### REQ-001: Bring the Wedding repository's standards here
+
+- **Source:** the owner's request, 2026-12-24. **Owner:** Claude. **Final status:** Done, in pull requests #16 (merged 2026-12-24) and #23 (this record is filed with it).
+- **Evidence:** `scripts/check.sh` and the pull request checks pass; new tests `tests/test_failure_modes.py`, `tests/test_architecture.py`, `tests/test_route_access.py`, `tests/test_repo_hygiene.py` and `tests/test_claude_hooks.py`. Not run: real Robinhood, Windows, a Render deploy.
+- **Outcome:** `CLAUDE.md`, `docs/architecture/`, ten skills, edit hooks, dependency and secret scans. Known gaps are in `docs/architecture/failure-modes.md`.
+
 ### Fixed by pull request #22: CLD-002, CLD-003, CLD-004 and the findings behind them
 
 - **Source:** the code review of 2026-12-24. **Owner:** Claude. **Final status:** Fixed, 2026-12-24, in force once pull request #22 merges. **Evidence:** regression tests in `tests/test_automation.py`, run by `scripts/check.sh`. Tested only against a simulated Robinhood.
@@ -43,6 +49,41 @@ Permanent record. Open work lives in [actions.md](actions.md). Add new records a
 - **Source:** QA-009. **Owner:** Claude. **Final status:** Fixed in pull request #21, 2026-12-25.
 - **Evidence:** `test_reason_names_the_strategy_that_signalled` in `tests/test_risk_engine.py`.
 - **Outcome:** the journal names the strategy behind each signal. Trades already in the journal keep their old text.
+
+### REQ-004: Redesign the look of the pages
+
+- **Source:** the owner's request, 2026-12-24. **Owner:** Claude. **Final status:** Merged in pull request #20, 2026-12-25.
+- **Evidence:** page tests in `tests/test_pages.py`. The owner's own look at every page is still open as ENG-003.
+- **Outcome:** `docs/architecture/design.md` describes the look.
+
+### CLD-020: Keep the Robinhood login after a restart (QA-016)
+
+- **Source:** an old `ROBINHOOD_TOKEN` setting hid the login saved by **Connect Robinhood**, so each deploy lost it. **Owner:** Claude. **Final status:** Fixed in pull request #24, merged 2026-12-25.
+- **Evidence:** `test_redeploy_tries_every_saved_session` in `tests/test_saved_session.py` failed before the fix. Not yet seen working with a real login: the owner has to reconnect first (ENG-007).
+
+### CLD-021: The hosted bot's messages were missing from Render's log (QA-017)
+
+- **Source:** a defect found in Render's log on 2026-12-25. After #19 no message from the bot appeared, only Render's own lines, so a login or trading problem could not be seen there. **Owner:** Claude. **Final status:** Fixed 2026-12-25, in the pull request that files this record.
+- **Cause:** Python holds back printed text when it goes to a host's log. Flask's development server happened to push it out; the new server does not.
+- **Evidence:** `test_program_serves_with_the_production_server` in `tests/test_server.py` failed before the fix, once it stopped inheriting `PYTHONUNBUFFERED`, which had hidden the problem. Check Render's log after the deploy.
+
+### CLD-001: Compare the ways to place real orders
+
+- **Owner:** Claude. **Final status:** Completed, merged with pull request #22 on 2026-12-25 (written in #18).
+- **Outcome:** `notes/future/2026-12-24-real-order-connections.md`. It led to the decision in SHR-003.
+
+### CLD-018: Refuse to start on a damaged secrets file (QA-015)
+
+- **Source:** QA-015. **Owner:** Claude. **Final status:** Fixed in pull request #25, merged 2026-12-25.
+- **Evidence:** the "secrets file" tests in `tests/test_failure_modes.py`, reported there as failing before the fix. Not run on Windows.
+- **Outcome:** the dashboard refuses to start when the secrets file is damaged, and the file is saved in one step.
+
+### Findings fixed after pull request #16
+
+- QA-016: An old `ROBINHOOD_TOKEN` hides the login saved by Connect Robinhood (see CLD-020)
+- QA-015: A damaged secrets file removes the dashboard password (see CLD-018)
+- QA-017: The hosted bot's messages are missing from Render's log (see CLD-021)
+- QA-014: A crash can lose the record of a trade (see CLD-017)
 
 ### CLD-017: Save a trade and the portfolio change together (QA-014)
 

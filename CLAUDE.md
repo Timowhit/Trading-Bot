@@ -22,7 +22,8 @@ Each kind of information has one home. Link to it instead of copying it.
 | What must happen when something breaks | `docs/architecture/failure-modes.md` |
 | What the automated checks enforce | `docs/architecture/quality-gates.md` |
 | All open work, including owner-only actions | `notes/actions.md` (only task tracker) |
-| Requests, plans, ideas, decisions, open questions | `notes/notes.md` |
+| Requests, plans, decisions, open questions | `notes/notes.md` |
+| Unapproved ideas and proposals | `notes/future/` |
 | Bugs and QA findings (`QA-` IDs) | `notes/tester_findings.md` |
 | Finished and retired work (append-only) | `notes/archive.notes.md` |
 | Reusable workflows | `.claude/skills/` |
@@ -36,14 +37,14 @@ If instructions conflict: safety and the owner's current instruction first, then
 
 These rules outrank features, speed and tidiness.
 
-- **Paper is the default.** A new install, an unset or invalid mode, a restart or an upgrade must never put the bot into live trading. A real account is an option the owner turns on deliberately, never a side effect.
+- **Paper is the default.** A new install, an unset or invalid mode, a restart or an upgrade must never put the bot into live trading. A real account is always available as an option, and only the owner turns it on. Claude never switches it on, places a real order or enters broker credentials.
 - **Real orders need the live mode.** They may be placed only while the trading mode is live, and only the dedicated mode switch can set it: not a settings save, a preset, a default or a restart. Every order goes through the risk rules, the kill switch and order tracking.
-- **One mode switch:** `trading_mode` is live only after `POST /api/trading-mode`, and is checked again before every order. The connection for real orders (`tradingbot/rh_agent.py`) is switched off in code, so live refuses to start; only the owner may approve switching it on. Never place orders through `robin_stocks`. Claude never turns live on. See `docs/architecture/automated-trading.md`.
-- **When unsure, do not trade.** A missing or impossible price, unreadable settings, a lost login or an exception means no order. Never invent a price, a balance or a fill.
+- **One mode switch:** `trading_mode` is live only after `POST /api/trading-mode`, and is checked again before every order. The connection for real orders (`tradingbot/rh_agent.py`) is switched off in code, so live refuses to start; only the owner may approve switching it on. Never place orders through `robin_stocks`. See `docs/architecture/automated-trading.md`.
+- **When unsure, do not trade.** A missing or impossible price, unreadable settings, a lost login or an exception means no new position. Never invent a price, a balance or a fill. If it is unclear whether an order went through, check with the broker; never blindly send it again.
 - **Stops hold.** A halt (kill switch or daily loss limit) survives restarts, settings saves and preset changes, and only the owner's Resume clears it. No code path may place an order while halted.
 - **Risk rules live in one place.** Every order decision goes through `decide()` in `tradingbot/engine.py` and `tradingbot/risk.py`. Do not copy a rule elsewhere or loosen a default limit without owner approval.
 - **A backtest runs what the bot trades.** Live, swing and backtest build strategies only through `make_strategy()` and decide through `decide()`. A difference between them is a defect unless listed in `docs/architecture/trading-engine.md`.
-- **Report results honestly.** Show buy-and-hold beside any strategy return, state the period, symbols and settings, and never present synthetic data or tuned-on-the-same-data results as evidence that a strategy makes money.
+- **Report results honestly.** A backtest uses only what was known at that moment, includes trading costs and is judged on data that was not used to tune it. Report return beside buy-and-hold, drawdown, number of trades, period, symbols and settings, so anyone can reproduce it. Synthetic prices prove the code works, never that a strategy makes money.
 
 ## Commands and quality gates
 
@@ -68,6 +69,7 @@ These rules outrank features, speed and tidiness.
 | `tradingbot/bot.py` | The loop: reads the broker, asks the engine, journals, notifies. |
 | `tradingbot/execution.py`, `autopilot.py` | Paper fills and real orders behind one interface; keeping the bot running. |
 | `tradingbot/broker.py` | The only place that reads market data from a brokerage. Never sends orders. |
+| `tradingbot/rh_agent.py` | The only place that may send a real order (switched off). |
 | `tradingbot/storage.py` | All SQL. Parameterized; one lock around the connection. |
 | `tradingbot/settings.py`, `secret_store.py` | Defaults, validation and atomic saves; secrets in a separate owner-only file. |
 | `tradingbot/web/` | Blueprints: validate, call the services through `S`, answer. The only package that imports Flask. |
@@ -83,7 +85,7 @@ These rules outrank features, speed and tidiness.
 - **Storage:** the owner's database outlives every release. Schema changes are additive and safe to run twice; never drop or rewrite the journal.
 - **Threads:** the bot thread and web requests share state. Hold the owning lock for check-then-act, and never hold one during a network call.
 - **Integrations** (Robinhood, notifications) fail without stopping the loop or losing a halt. Tests never reach a real service.
-- **Secrets:** Robinhood credentials, session tokens, webhook URLs and password hashes never go in git, logs, `bot_settings.json`, error messages or the browser.
+- **Secrets:** Robinhood credentials, session tokens, webhook URLs and password hashes never go in git, logs, `bot_settings.json`, error messages or the browser. The same goes for full account numbers.
 - Justify each new dependency. Keep changes focused: no unrelated refactors, renames or reformatting.
 
 ## Web, views and accessibility
@@ -103,7 +105,7 @@ Details: `docs/architecture/web-and-security.md`.
 - Test how it breaks, not only that it works. A change to the loop, broker, risk, settings, storage or an integration covers its rows in `docs/architecture/failure-modes.md`, and adds a row for a new way to fail.
 - Assert the safe outcome: no order, halt kept, money reconciled, owner told. "It did not crash" is not enough.
 - A new or changed strategy needs signal tests, a live-equals-backtest parity test and a comparison with buy-and-hold.
-- Tests are deterministic: fixed prices, seeds, clocks and temporary folders. `tests/conftest.py` blocks outside network access.
+- Tests are deterministic: fixed prices, seeds, clocks and temporary folders. `tests/conftest.py` blocks outside network access. Never point a test at the owner's real settings or database.
 - Never skip, weaken or delete a test to get green. Report exactly what ran, passed, failed and was not run, with the reason.
 
 ## Task records

@@ -11,14 +11,14 @@ From the owner, 2026-12-24 (part spoken): improve the trading strategies; backte
 | Wedding's standards, skills and failure testing | REQ-001 |
 | Better strategies through continuous, preference-driven backtesting | REQ-002 |
 | Automated trading, paper by default with a real-account option | REQ-003 |
-| New look for the pages | REQ-004 |
+| New look for the pages | REQ-004 (done, archived) |
 | A list of ideas and plans, run through together, the owner approving decisions as they come | this list |
 
 ## 2. Plan
 
 The order Claude proposes. Each step depends on the one before.
 
-1. **Finish the four goals in progress:** REQ-001 to REQ-004. CLD-001 and CLD-008 run alongside.
+1. **Finish the goals in progress:** check REQ-002 and REQ-003 on the hosted bot (REQ-001 and REQ-004 are done). CLD-008 runs alongside.
 2. **Close the P0 fixes:** CLD-002, CLD-003, CLD-004 and CLD-017 are fixed (archived).
 3. **Collect evidence:** reconnect Robinhood (ENG-007), test on real prices (ENG-002), then run the paper trial (ENG-005) while the rest of the list is built.
 4. **Consider real money:** agree the bar (SHR-002), get Robinhood's answer (ENG-008) and turn on the connection (CLD-019); the owner then makes the switch (ENG-006).

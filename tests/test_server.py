@@ -17,6 +17,8 @@ from tradingbot.web.server import MAX_REQUEST_BYTES, open_server
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 START_TIMEOUT_SECONDS = 30
+# The owner's settings, and PYTHONUNBUFFERED, which Render does not set and which would hide QA-017
+HIDDEN_VARIABLES = ('ROBINHOOD_', 'NOTIFY_', 'DB_', 'SECRETS_', 'PYTHONUNBUFFERED')
 
 
 def make_app(is_cloud):
@@ -115,7 +117,7 @@ def test_second_server_on_the_same_port_fails(serve):
 
 
 def start_program(tmp_path, port):
-    env = {k: v for k, v in os.environ.items() if not k.startswith(('ROBINHOOD_', 'NOTIFY_', 'DB_', 'SECRETS_'))}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(HIDDEN_VARIABLES)}
     env.update(
         PORT=str(port),
         HOST='127.0.0.1',
@@ -128,7 +130,6 @@ def start_program(tmp_path, port):
         ROBINHOOD_TOKEN='',
         AUTO_START_BOT='true',
         PYTHONIOENCODING='utf-8',
-        PYTHONUNBUFFERED='1',
     )
     return subprocess.Popen(
         [sys.executable, os.path.join(ROOT, 'Trading_Bot_Dashboard.py')],
@@ -158,6 +159,7 @@ def test_program_serves_with_the_production_server(tmp_path):
     finally:
         process.kill()
         output = process.communicate()[0].decode('utf-8')
+    # Killed, so only what was written as it happened is here: a hosted bot's log must not wait in a buffer (QA-017)
     assert 'Automatic start:' in output
 
 
