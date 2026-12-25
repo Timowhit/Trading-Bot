@@ -17,7 +17,9 @@
 - `SettingsFile.update(**changes)` locks load, change and save together. A value of `None` removes the key. Use it for every change.
 - `validate_risk_settings()` checks ranges and normalizes in place. `/api/settings` runs it on the merged result and then writes only what changed.
 - `PROTECTED_SETTINGS` (halt, day trades, trading mode, automation on or off) and `SECRET_KEYS` are ignored when they come from the browser.
-- Applying a preset changes only `PRESET_KEYS`.
+- Applying a preset changes only `PRESET_KEYS`. Nothing applies one without the owner pressing a button, and the page first lists what would change (`/api/settings/preview`, same words as the activity record).
+- `MARKET_PRESETS` is the only copy of the presets; pages read it from the server.
+- `/api/settings` asks Robinhood about symbols that are new on the list, before anything is saved. Only a clear answer refuses one; no answer saves the list and says which were not checked. Symbols already on the list are not asked about again.
 - The running bot re-reads its settings on every pass and starts a new session when one that affects trading changed (`trading_settings()`). A halt takes effect at once.
 
 ## Activity record

@@ -60,6 +60,24 @@ class RobinhoodBroker:
         """Robinhood quote dict (last_trade_price, previous_close, ...)."""
         return self.rh.stocks.get_stock_quote_by_symbol(symbol) or {}
 
+    def symbol_problem(self, symbol):
+        """
+        Why `symbol` can't be traded, as a sentence, or None if it can.
+
+        Raises RuntimeError when Robinhood gives no usable answer, so an outage is never mistaken
+        for a symbol that doesn't exist.
+        """
+        reply = self.rh.helper.request_get(self.rh.urls.instruments_url(), 'regular', {'symbol': symbol})
+        if not isinstance(reply, dict) or not isinstance(reply.get('results'), list):
+            raise RuntimeError(f'Robinhood gave no answer about {symbol}')
+        found = next((item for item in reply['results'] if item and item.get('symbol') == symbol), None)
+        if found is None:
+            return f"Robinhood has no stock or fund called '{symbol}'. Check the spelling."
+        active = found.get('state', 'active') == 'active' and found.get('tradability', 'tradable') == 'tradable'
+        if not active or found.get('tradeable') is False:
+            return f"'{symbol}' can't be bought on Robinhood at the moment."
+        return None
+
     def daily_closes(self, symbol, span='week'):
         """Daily closing prices over `span`, oldest first (0.0 where a close is missing)."""
         bars = self.rh.stocks.get_stock_historicals(symbol, interval='day', span=span) or []

@@ -59,6 +59,9 @@
             </div>
         </div>
 
+        <!-- What saving would change, once a preset is loaded -->
+        <section class="change-preview" id="changePreview" aria-live="polite" hidden></section>
+
         <!-- Create New Preset -->
         <div class="new-preset-form">
             <input type="text" id="newPresetName" aria-label="Name for the new preset" placeholder="Enter preset name..." maxlength="30">
@@ -665,6 +668,7 @@
     </div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ asset('js/settings.js') }}"></script>
+{% block scripts %}<script src="{{ asset('js/change_preview.js') }}"></script>
+<script src="{{ asset('js/settings.js') }}"></script>
 <script src="{{ asset('js/trading_account.js') }}"></script>
 <script src="{{ asset('js/real_orders.js') }}"></script>{% endblock %}

@@ -19,6 +19,8 @@ Tests are in `tests/test_failure_modes.py` unless named.
 | Kill switch pressed while the bot is starting | The halt wins | `test_halt_while_starting_wins` |
 | Kill switch pressed while settings are being saved | Both are kept | `test_settings_save_that_overlaps_the_kill_switch_keeps_the_halt` |
 | A preset is applied while halted | Still halted | `test_applying_a_strategy_keeps_the_halt` |
+| The strategy page is left open, or the market can't be read | No preset is applied or suggested | `test_strategy_page_never_applies_a_preset_by_itself` in `tests/test_presets.py` |
+| Robinhood can't be asked about a new symbol | Settings are saved with a warning; a symbol without a price is never traded | `test_symbols_are_saved_with_a_warning_when_robinhood_cannot_be_asked` in `tests/test_symbol_check.py` |
 | Two threads change settings at once | Neither change is lost | `test_simultaneous_settings_updates_lose_nothing` |
 | Saving settings fails half way | The old file is intact | `test_failed_save_leaves_the_old_settings` |
 | The settings file is unreadable | The bot refuses to start; it does not fall back to defaults | `test_unreadable_settings_refuse_to_start` |

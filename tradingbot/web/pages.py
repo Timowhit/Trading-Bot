@@ -4,6 +4,7 @@ from flask import Blueprint, redirect, render_template, request
 
 from ..activity import GROUPS
 from ..credentials import credentials_exist
+from ..presets import MARKET_PRESETS
 from .auth import cloud_locked_response, is_auth_enabled, is_authenticated, require_auth
 from .context import S
 
@@ -58,7 +59,7 @@ def strategy_select_page():
     if not credentials_exist(S.env_file_path):
         return redirect('/setup')
 
-    return render_template('select_strategy.html')
+    return render_template('select_strategy.html', presets=MARKET_PRESETS)
 
 
 @bp.route('/settings')

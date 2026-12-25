@@ -9,6 +9,8 @@ tested and backtested on its own.
 
 import datetime as dt
 
+from .settings import is_swing, stocks_from
+
 MARKET_PRESETS = {
     'bullish': {
         'name': 'Bullish Growth',
@@ -106,6 +108,25 @@ def preset_changes(name, now=None):
     changes['preset_applied'] = name
     changes['preset_applied_at'] = (now or dt.datetime.now()).strftime('%Y-%m-%d %H:%M:%S')
     return changes
+
+
+def preview_notes(before, after, held):
+    """
+    What the owner should know before the settings `before` become `after`, one sentence each.
+
+    Args:
+        held: symbols the bot holds in the account it trades
+    """
+    notes = []
+    leaving = sorted(symbol for symbol in held if symbol not in stocks_from(after))
+    if leaving:
+        notes.append(
+            f"The bot still holds {', '.join(leaving)}. It keeps watching and sells by your rules, but won't buy more."
+        )
+    unused = after.get('strategy', 'sma') != 'sma' or is_swing(after)
+    if unused and any(before.get(key) != after.get(key) for key in ('trading_buffer', 'sma_window')):
+        notes.append('The trading buffer and SMA window are used only by the SMA strategy in the intraday style.')
+    return notes
 
 
 def classify(spy_change_pct, weekly_change, vix_level):
