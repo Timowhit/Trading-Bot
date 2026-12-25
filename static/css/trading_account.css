@@ -19,8 +19,10 @@
 .trading-account__activity li + li {
     margin-top: 6px;
 }
+.trading-account .btn-danger,
 .trading-account .btn-danger:hover {
-    color: var(--on-accent); /* the default text color is too dark on red */
+    background: var(--red);
+    color: var(--on-accent); /* readable on red in both themes */
 }
 .trading-account a {
     color: var(--text-strong); /* readable in both themes */

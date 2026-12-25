@@ -65,17 +65,17 @@ class RobinhoodSession:
             self.log(f'⚠️ Failed to save RH token: {e}')
         return False
 
-    def restore_token(self):
-        """Write the saved token (ROBINHOOD_TOKEN env var first, then the secret store) to the session file."""
+    def _saved_tokens(self):
+        """[(source, token)] to try in order. Connect Robinhood's is first: ROBINHOOD_TOKEN is pasted once and ages."""
+        candidates = [
+            ('secret store', self.secrets.get('rh_token')),
+            ('environment variable', os.getenv('ROBINHOOD_TOKEN')),
+        ]
+        return [(source, token) for source, token in candidates if token]
+
+    def _write_session_file(self, source, token_b64):
+        """Write one saved token to robin_stocks' session file. Returns False (and logs) if it can't."""
         try:
-            token_b64 = os.getenv('ROBINHOOD_TOKEN')
-            source = 'environment variable'
-            if not token_b64:
-                token_b64 = self.secrets.get('rh_token')
-                source = 'secret store'
-            if not token_b64:
-                self.log('ℹ️ No saved Robinhood token found')
-                return False
             token_data = base64.b64decode(token_b64)
             os.makedirs(os.path.dirname(self.token_path), exist_ok=True)
             # robin_stocks' session file, readable by this user only
@@ -87,6 +87,14 @@ class RobinhoodSession:
             return True
         except Exception as e:
             self.log(f'⚠️ Failed to restore RH token: {e}')
+        return False
+
+    def restore_token(self):
+        """Write the first saved token (secret store, then ROBINHOOD_TOKEN) to the session file, without checking it."""
+        for source, token in self._saved_tokens():
+            if self._write_session_file(source, token):
+                return True
+        self.log('ℹ️ No saved Robinhood token found')
         return False
 
     def has_saved_token(self):
@@ -147,7 +155,7 @@ class RobinhoodSession:
     def try_restore(self):
         """
         Restore a session WITHOUT triggering 2FA. Order: the session file already on disk
-        (e.g. from Connect Robinhood), then the token from ROBINHOOD_TOKEN / the secret store.
+        (e.g. from Connect Robinhood), then each saved token, so an expired one can't hide a good one.
         """
         if self.logged_in:
             return True
@@ -155,10 +163,11 @@ class RobinhoodSession:
             self.log('✅ Restored Robinhood session is valid')
             self.logged_in = True
             return True
-        if self.restore_token() and self.activate_saved():
-            self.log('✅ Robinhood session from saved token is valid')
-            self.logged_in = True
-            return True
+        for source, token in self._saved_tokens():
+            if self._write_session_file(source, token) and self.activate_saved():
+                self.log('✅ Robinhood session from saved token is valid')
+                self.logged_in = True
+                return True
         self.log('ℹ️ No valid Robinhood session. Click Connect Robinhood to log in.')
         return False
 

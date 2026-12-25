@@ -64,9 +64,11 @@ async function switchAccount(body) {
         showAccountMessage(data.message || 'Could not switch accounts.');
         if (data.success) {
             document.getElementById('realConfirm').value = '';
+            const live = body.mode === 'live';
+            document.documentElement.dataset.mode = live ? 'LIVE' : 'PAPER';
             const badge = document.getElementById('modeBadge');
-            badge.textContent = body.mode === 'live' ? 'LIVE' : 'PAPER';
-            badge.className = `mode-badge ${body.mode === 'live' ? 'mode-live' : 'mode-paper'}`;
+            badge.textContent = live ? 'Real account' : 'Paper';
+            badge.className = `mode-badge ${live ? 'mode-live' : 'mode-paper'}`;
             loadTradingAccount();
         }
     } catch (e) {

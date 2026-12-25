@@ -201,3 +201,51 @@ def test_every_form_control_has_a_label(load_app, monkeypatch):
                 continue
             control_id = re.search(r'\bid="([^"]+)"', tag)
             assert 'aria-label=' in tag or (control_id and control_id.group(1) in labelled), (path, tag)
+
+
+def signed_in_dashboard(load_app, monkeypatch, mode='PAPER'):
+    m, c, _ = load_app()
+    monkeypatch.setenv('ROBINHOOD_USERNAME', 'me')
+    monkeypatch.setenv('ROBINHOOD_PASSWORD', 'pw')
+    m.SETTINGS.update(trading_mode=mode.lower())
+    return c.get('/?skip_strategy=1').get_data(as_text=True)
+
+
+@pytest.mark.parametrize(
+    'mode,badge,sentence',
+    [
+        ('PAPER', 'Paper', 'The bot trades paper money. No orders reach Robinhood.'),
+        ('LIVE', 'Real account', 'The bot trades your real Robinhood account.'),
+    ],
+)
+def test_dashboard_says_which_money_is_traded_without_javascript(load_app, monkeypatch, mode, badge, sentence):
+    """data-mode also picks the page accent in theme.css, so paper and real never look the same."""
+    html = signed_in_dashboard(load_app, monkeypatch, mode)
+    assert f'<html lang="en" data-mode="{mode}">' in html
+    assert re.search(rf'id="modeBadge"[^>]*>{badge}</span>', html)
+    assert sentence in html
+
+
+def test_every_element_the_dashboard_script_uses_exists(load_app, monkeypatch):
+    """A renamed or removed id would stop every update after it, leaving old numbers on screen."""
+    html = signed_in_dashboard(load_app, monkeypatch)
+    with open(os.path.join(os.path.dirname(TEMPLATES), 'static', 'js', 'dashboard.js')) as f:
+        ids = set(re.findall(r"getElementById\('(\w+)'\)", f.read()))
+    assert len(ids) > 15
+    assert not [i for i in ids if f'id="{i}"' not in html]
+
+
+def test_starting_the_real_account_asks_first():
+    """The page's data-mode decides, not the badge's wording, which a redesign can change."""
+    with open(os.path.join(os.path.dirname(TEMPLATES), 'static', 'js', 'dashboard.js')) as f:
+        start = f.read().split('async function startBot()')[1].split('fetch(')[0]
+    assert "documentElement.dataset.mode === 'LIVE'" in start and 'confirm(' in start
+
+
+def test_chart_helpers_load_before_the_scripts_that_use_them(load_app, monkeypatch):
+    m, c, _ = load_app()
+    for html, script in (
+        (signed_in_dashboard(load_app, monkeypatch), 'js/dashboard.js'),
+        (c.get('/performance').get_data(as_text=True), 'js/performance.js'),
+    ):
+        assert 0 < html.index('js/charts.js') < html.index(script)

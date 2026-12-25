@@ -43,7 +43,7 @@
 
     <div class="card">
         <h2>By stock</h2>
-        <div class="table-wrap">
+        <div class="table-wrap" role="region" aria-label="Results by stock" tabindex="0">
             <table>
                 <thead><tr><th>Symbol</th><th>Trades</th><th>Round trips</th><th>Win rate</th><th>Realized P/L</th><th>Open position</th></tr></thead>
                 <tbody id="bySymbol"></tbody>
@@ -64,4 +64,5 @@
     {% endif %}
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ asset('js/performance.js') }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ asset('js/charts.js') }}"></script>
+<script src="{{ asset('js/performance.js') }}"></script>{% endblock %}
