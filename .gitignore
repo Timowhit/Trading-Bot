@@ -55,3 +55,6 @@ build/
 dist/
 *.egg-info/
 node_modules/
+
+# Personal Claude Code settings
+.claude/settings.local.json

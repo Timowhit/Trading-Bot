@@ -34,7 +34,6 @@ Each has a recommendation. Claude continues with other work until it is answered
 
 ## 3. The owner's goals (in progress)
 
-- [ ] **REQ-001** — Bring the Wedding repository's standards here: `CLAUDE.md`, skills, architecture notes, tests and failure tests. `CLAUDE.md` and the failure tests are merged (#16); the rest is in review. | Owner: Claude | Status: In Progress (pull request #23) | Priority: P1
 - [ ] **REQ-002** — Improve the strategies with automatic, continuous backtesting driven by the owner's preferences, with a page for the results. | Owner: Claude | Status: Needs Verification (built in pull request #21; not yet run on the owner's stocks, see ENG-002) | Priority: P1 | Refs: T1, T12 and P3 in the old backlog
 - [ ] **REQ-003** — Trade automatically from the chosen strategy: paper by default, real account as an option, recovering from errors and restarts. It fixed QA-004, QA-005 and QA-011 (archived). Also covers the owner's rule on automatic strategy switches ([notes.md](notes.md) "Important decisions"). | Owner: Claude | Status: Needs Verification (built in pull request #22 and tested against a simulated Robinhood; still to check on the hosted bot after ENG-007) | Priority: P0 | Refs: T7 in the old backlog
 - [ ] **REQ-004** — Redesign the look of the pages. | Owner: Claude | Status: In Progress (pull request #20) | Priority: P1

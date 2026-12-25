@@ -1,0 +1,11 @@
+# Secret scan rules: gitleaks' own, minus one known false alarm.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Made-up order ids (UUIDs) in tests look like API keys"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^tests/''']
+regexTarget = "secret"
+regexes = ['''^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$''']

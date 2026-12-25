@@ -18,7 +18,7 @@ From the owner, 2026-12-24 (part spoken): improve the trading strategies; backte
 
 The order Claude proposes. Each step depends on the one before.
 
-1. **Finish the four goals in progress:** REQ-001 to REQ-004. CLD-001 and CLD-008 run alongside.
+1. **Finish the three goals in progress:** REQ-002 to REQ-004. CLD-001 and CLD-008 run alongside.
 2. **Close the P0 fixes:** CLD-002, CLD-003 and CLD-004 are fixed (archived); next is CLD-017.
 3. **Collect evidence:** reconnect Robinhood (ENG-007), test on real prices (ENG-002), then run the paper trial (ENG-005) while the rest of the list is built.
 4. **Consider real money:** agree the bar (SHR-002), get Robinhood's answer (ENG-008) and turn on the connection (CLD-019); the owner then makes the switch (ENG-006).

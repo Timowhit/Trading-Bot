@@ -28,6 +28,12 @@ Permanent record. Open work lives in [actions.md](actions.md). Add new records a
 - QA-012: A halt did not always stop trading at once
 - QA-013: Impossible settings and prices were accepted
 
+### REQ-001: Bring the Wedding repository's standards here
+
+- **Source:** the owner's request, 2026-12-24. **Owner:** Claude. **Final status:** Done, in pull requests #16 (merged 2026-12-24) and #23 (this record is filed with it).
+- **Evidence:** `scripts/check.sh` and the pull request checks pass; new tests `tests/test_failure_modes.py`, `tests/test_architecture.py`, `tests/test_route_access.py`, `tests/test_repo_hygiene.py` and `tests/test_claude_hooks.py`. Not run: real Robinhood, Windows, a Render deploy.
+- **Outcome:** `CLAUDE.md`, `docs/architecture/`, ten skills, edit hooks, dependency and secret scans. Known gaps are in `docs/architecture/failure-modes.md`.
+
 ### Fixed by pull request #22: CLD-002, CLD-003, CLD-004 and the findings behind them
 
 - **Source:** the code review of 2026-12-24. **Owner:** Claude. **Final status:** Fixed, 2026-12-24, in force once pull request #22 merges. **Evidence:** regression tests in `tests/test_automation.py`, run by `scripts/check.sh`. Tested only against a simulated Robinhood.
