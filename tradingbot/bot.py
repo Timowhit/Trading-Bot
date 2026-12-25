@@ -140,6 +140,13 @@ class BotRunner:
         return self.live if self.mode == 'LIVE' else self.paper
 
     def record_event(self, kind, detail=''):
+        """Add to the activity record. A failure is only logged: a halt must still be announced."""
+        try:
+            self._record_or_fail(kind, detail)
+        except Exception as e:
+            self.log(f'⚠️ Could not record "{kind}" in the activity log: {e}')
+
+    def _record_or_fail(self, kind, detail=''):
         self.store.record_event(MarketClock.now(), kind, detail)
 
     def order_problem(self):
@@ -301,6 +308,7 @@ class BotRunner:
                 log(f'ERROR: {error}')
                 self.set(error=error)
                 if error != self.reported_login_error:  # told once, not at every automatic retry
+                    self.record_event('problem', error)
                     self.notifier.notify('error', '⚠️ Bot could not start', error, priority='high')
                 self.reported_login_error = error
                 return
@@ -340,7 +348,7 @@ class BotRunner:
             self.live,
             self.paper_lock,
             on_problem=on_problem,
-            on_event=self.record_event,
+            on_event=self._record_or_fail,  # no real order without its record
             on_fill=on_fill,
             log=self.log,
         )
@@ -400,12 +408,18 @@ class BotRunner:
             if recent:
                 run.strategy.seed_history(stock, recent)
                 self.log(f'  {stock}: warmed up with {len(recent)} saved prices')
+        why = 'Because of an error'
         try:
-            return self._loop(run, clock)
+            reload = self._loop(run, clock)
+            why = 'To start again with the changed settings' if reload else ''
+            return reload
+        except ConnectionLost:
+            why = 'Lost the connection to Robinhood'
+            raise
         finally:
             now = MarketClock.now()
             self._report_fills(run.executor.close(now), run)
-            self.record_event('stop')
+            self.record_event('stop', why)
 
     def _settings_changed(self, run):
         """'halted', 'changed' or None. Remembers when the file can't be read."""

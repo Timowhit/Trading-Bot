@@ -560,7 +560,7 @@ so a slow or broken channel never delays trading. The daily summary is sent only
 | `/api/trading-mode` | POST | Switch between paper and the real account |
 | `/api/robinhood-agent` | GET | Connection for real orders and the account behind it |
 | `/api/robinhood-agent/connect`, `/finish`, `/disconnect` | POST | Connect or disconnect real orders |
-| `/api/activity` | GET | Recent starts, stops, halts, account switches and orders |
+| `/api/activity` | GET | Settings changes, starts, stops, halts, account switches and real orders (filters: `group`, `limit`, `before`) |
 | `/api/bot/start` | POST | Start the trading bot and keep it running |
 | `/api/bot/stop` | POST | Stop the trading bot and keep it stopped |
 | `/api/bot/halt` | POST | Kill switch: stop and stay stopped until resumed |

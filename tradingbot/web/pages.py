@@ -2,6 +2,7 @@
 
 from flask import Blueprint, redirect, render_template, request
 
+from ..activity import GROUPS
 from ..credentials import credentials_exist
 from .auth import cloud_locked_response, is_auth_enabled, is_authenticated, require_auth
 from .context import S
@@ -82,6 +83,13 @@ def settings_page():
 def journal_page():
     """Every trade the bot made, with the reason and realized P/L."""
     return render_template('journal.html', mode=S.trading_mode)
+
+
+@bp.route('/activity')
+@require_auth
+def activity_page():
+    """Every settings change, start, stop, halt, account switch and real order."""
+    return render_template('activity.html', groups=GROUPS)
 
 
 @bp.route('/performance')

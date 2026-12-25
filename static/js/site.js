@@ -36,4 +36,14 @@ async function logout() {
     }
 }
 
+// On a phone the links scroll sideways: bring the current page's link into view.
+function showCurrentLink() {
+    const nav = document.querySelector('.site-nav');
+    const link = nav && nav.querySelector('.is-current');
+    if (link) {
+        nav.scrollLeft = link.offsetLeft - nav.offsetLeft - (nav.clientWidth - link.offsetWidth) / 2;
+    }
+}
+
 updateThemeButton();
+showCurrentLink();

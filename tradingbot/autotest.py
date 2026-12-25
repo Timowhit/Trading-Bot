@@ -66,6 +66,7 @@ def apply_recommendation(settings_file, store, run, automatic=False):
     if error:
         return error
     settings_file.update(
+        'Switched by the automatic backtest' if automatic else 'Applied from the Backtests page',
         **changes,
         preset_applied=None,  # the setup no longer matches a preset
         strategy_source='backtest',

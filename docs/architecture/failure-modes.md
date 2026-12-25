@@ -34,6 +34,7 @@ Tests are in `tests/test_failure_modes.py` unless named.
 | The database refuses a write during a trade | The whole trade is undone, also in the running bot | `test_a_failed_journal_write_undoes_the_paper_trade`, `test_a_real_fill_that_could_not_be_saved_is_booked_once_on_the_next_look` in `tests/test_trade_atomicity.py` |
 | The program dies right after a trade | The day trade and the stop-loss are already saved: no 4th day trade, no buying the stock again that day | `test_a_crash_right_after_a_buy_still_counts_the_day_trade`, `test_a_crash_right_after_a_stop_loss_is_remembered` in `tests/test_automation.py` |
 | A trade's day-trade or stop-loss record can't be saved | The whole trade is undone and tried again | `test_a_trade_is_undone_when_its_risk_record_cannot_be_saved` in `tests/test_automation.py` |
+| The activity record can't be written | A halt still holds and is still announced; a settings change is kept | `test_a_halt_holds_and_is_announced_when_it_cannot_be_recorded`, `test_a_settings_change_is_kept_when_it_cannot_be_recorded` in `tests/test_activity.py` |
 | Resetting the paper portfolio fails half way | The old portfolio and its history stay | `test_a_failed_paper_reset_keeps_the_old_portfolio_and_its_history` in `tests/test_trade_atomicity.py` |
 | Clocks change | The market still opens at 9:30 Eastern | `test_market_opens_at_930_eastern_on_both_sides_of_a_clock_change` |
 | The saved login has expired | The bot does not start and says why | `test_login_failure_stops_with_error` in `tests/test_bot_runner.py` |

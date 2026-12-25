@@ -105,8 +105,16 @@ class SettingsFile:
     whole load-change-save. load() raises ValueError when the file isn't valid JSON.
     """
 
-    def __init__(self, path):
+    def __init__(self, path, on_change=None, log=print):
+        """
+        Args:
+            path: the settings file
+            on_change: called with (before, after, changed_by) once an update is saved
+            log: injectable for tests
+        """
         self.path = path
+        self.on_change = on_change
+        self.log = log
         self._lock = threading.RLock()
 
     def load(self):
@@ -126,16 +134,28 @@ class SettingsFile:
                 json.dump(settings, f, indent=2)
             os.replace(tmp, self.path)
 
-    def update(self, **changes):
-        """Load, apply changes (a value of None removes the key), save."""
+    def update(self, changed_by='', /, **changes):
+        """
+        Load, apply changes (a value of None removes the key), save.
+
+        Args:
+            changed_by: for the activity record, when it was not the user on the Settings page.
+                Positional only, so a setting sent by the browser can't pose as it.
+        """
         with self._lock:
             settings = self.load()
+            before = dict(settings)
             for key, value in changes.items():
                 if value is None:
                     settings.pop(key, None)
                 else:
                     settings[key] = value
             self.save(settings)
+        if self.on_change:  # outside the lock: it writes to the database, which has its own
+            try:
+                self.on_change(before, {**default_settings(), **settings}, changed_by)
+            except Exception as e:
+                self.log(f'⚠️ The settings were saved, but the change could not be recorded: {e}')
         return settings
 
 

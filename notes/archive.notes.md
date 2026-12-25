@@ -105,6 +105,12 @@ Permanent record. Open work lives in [actions.md](actions.md). Add new records a
 - **Evidence:** the crash and failed-save tests in `tests/test_automation.py`, on paper and on a simulated real account, failed before the fix. Not tested against a real broker.
 - **Outcome:** the day trade and the "sold by a stop-loss today" mark are saved with the trade or not at all. Paper day trades moved from the settings file to the database; the old ones still count.
 
+### CLD-009: A record of every change, with a page to read it
+
+- **Source:** the owner's list. **Owner:** Claude. **Final status:** Built, 2026-12-25, in force once its pull request merges.
+- **Evidence:** `tests/test_activity.py`; the page checked in a browser at desktop and phone width.
+- **Outcome:** the Activity page lists settings changes with old and new values, starts, stops with the reason, halts, account switches, Robinhood logins, paper resets and real orders. Hand edits of the settings file are not recorded.
+
 ## 2. Work finished before this list (moved from `Action.md`, 2026-12-24)
 
 "Owner" items were ticked by the owner and not re-checked. `Action.md` itself is in git history at commit `f415a59`.

@@ -12,7 +12,7 @@ Find what you are changing on the left, then check what else it reaches. Skip ro
 | The loop (`tradingbot/bot.py`) | Both timeframes; `/api/status` fields read by `static/js/dashboard.js`; locks; prices saved for warm-up; daily summary; behavior after an exception part way through |
 | Broker calls | Fakes in the tests; missing or partial answers; the market-regime detector; `/api/refresh`; request rate at the shortest `check_interval` |
 | Trading mode (paper or live) | Every place that defaults to `'PAPER'`; journal and equity `mode`; the badge on every page; settings and presets must not change it; [failure-modes.md](failure-modes.md) |
-| A setting | Default, validation, the Settings page (load and save), README configuration table, presets (`PRESET_KEYS`), old settings files that lack the key |
+| A setting | Default, validation, its name in `LABELS` (`tradingbot/activity.py`), the Settings page (load and save), README configuration table, presets (`PRESET_KEYS`), old settings files that lack the key |
 | The database schema | An existing `bot_data.sqlite3` must open and keep its rows; journal page, CSV export, performance page, paper reset |
 | Money or performance figures | `tradingbot/performance.py` and `tradingbot/paper.py` feed the dashboard, performance page, CSV, daily summary and backtest report |
 | Market hours, holidays, dates | Pattern Day Trader window, swing decision time, daily loss reset, daily summary, DST weeks |

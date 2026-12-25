@@ -30,6 +30,7 @@ import robin_stocks.robinhood.authentication as rh_auth_module
 import robin_stocks.robinhood.helper as rh_helper
 from dotenv import load_dotenv
 
+from tradingbot.activity import change_events
 from tradingbot.autopilot import Autopilot
 from tradingbot.autotest import StrategyTester
 from tradingbot.bot import BotRunner
@@ -131,6 +132,7 @@ RH_LOGIN = RobinhoodLogin(
 def _on_robinhood_login():
     """Connect Robinhood succeeded: save the session and let a waiting bot carry on."""
     RH_SESSION.on_login()
+    RUNNER.record_event('login', 'Connected to Robinhood')
     AUTOPILOT.retry_now()
 
 
@@ -174,6 +176,14 @@ RUNNER = BotRunner(
     on_connection_lost=RH_SESSION.forget,
     order_connection=RH_AGENT,
 )
+
+
+def _record_settings_change(before, after, changed_by):
+    for kind, detail in change_events(before, after, changed_by):
+        RUNNER.record_event(kind, detail)
+
+
+SETTINGS.on_change = _record_settings_change
 AUTO_START_BOT = os.getenv('AUTO_START_BOT', '').lower() in ('1', 'true', 'yes')
 AUTOPILOT = Autopilot(RUNNER, SETTINGS, enabled_by_default=AUTO_START_BOT)
 MARKET_REGIME = MarketRegimeDetector(BROKER, _bot_login_check)

@@ -4,7 +4,7 @@ SQLite storage for everything that should survive a restart:
 - trades:  every bot decision that became an order (paper or live), with the reason
 - equity:  portfolio value over time (for the performance page)
 - prices:  recent prices per symbol (so the SMA warms up instantly after a restart)
-- events:  what the bot was told to do and the orders it sent (the audit trail)
+- events:  settings changes, what the bot was told to do and the orders it sent (the audit trail)
 - backtest_runs: every automatic strategy test, newest KEEP_BACKTESTS kept
 - kv:      small JSON blobs, e.g. the paper portfolio
 
@@ -52,7 +52,7 @@ CREATE TABLE IF NOT EXISTS equity_live (
 CREATE TABLE IF NOT EXISTS events (
     id      INTEGER PRIMARY KEY AUTOINCREMENT,
     ts      TEXT NOT NULL,
-    kind    TEXT NOT NULL,          -- start / stop / halt / resume / mode / order / cancel / refused
+    kind    TEXT NOT NULL,          -- see KINDS in tradingbot/activity.py
     detail  TEXT NOT NULL
 );
 
@@ -190,9 +190,16 @@ class Store:
     def record_event(self, moment, kind, detail=''):
         self._write('INSERT INTO events (ts, kind, detail) VALUES (?, ?, ?)', (_iso(moment), kind, detail))
 
-    def events(self, limit=100):
-        """Newest first."""
-        return self._read('SELECT ts, kind, detail FROM events ORDER BY id DESC LIMIT ?', (int(limit),))
+    def events(self, limit=100, kinds=None, before_id=None):
+        """Newest first. kinds: only these; before_id: only events older than that one."""
+        sql, params = 'SELECT id, ts, kind, detail FROM events WHERE 1=1', []
+        if kinds is not None:
+            sql += f' AND kind IN ({", ".join("?" * len(kinds))})'
+            params += kinds
+        if before_id is not None:
+            sql += ' AND id < ?'
+            params.append(int(before_id))
+        return self._read(sql + ' ORDER BY id DESC LIMIT ?', [*params, int(limit)])
 
     # ---------------- prices ----------------
     def record_price(self, moment, symbol, price):
