@@ -26,12 +26,12 @@ ANSWER_SECONDS = 30  # for a whole answer, however slowly it arrives
 MAX_PAGES = 50  # of orders, in one lookup
 LOOKUP_MARGIN = dt.timedelta(minutes=5)  # this computer's clock may be ahead of Robinhood's
 
-# Robinhood's help pages describe this connection for AI agents and don't say whether a program without
-# AI may use it. Change this only once Robinhood has said yes and the owner has approved the change.
+# Robinhood said yes in writing to a rule-based program for personal use (2026-12-24). Only the owner
+# changes this, once the five conditions in docs/architecture/automated-trading.md are met.
 ROBINHOOD_ALLOWS_THIS_PROGRAM = False
 NOT_PERMITTED = (
-    'Trading your real account is not available yet: Robinhood has not confirmed that a program without AI '
-    'may use its connection for agents.'
+    'Trading your real account is not available yet: it stays switched off until the safety checks agreed '
+    'for real orders are done.'
 )
 
 # How Robinhood words its errors: "API error 400: insufficient buying power"
@@ -136,6 +136,17 @@ class RobinhoodAgent:
         power = power.get('buying_power') if isinstance(power, dict) else power
         cash = min(_number(data.get('cash')), _number(power))
         return {'cash': float(cash), 'equity': float(_number(data.get('total_value')))}
+
+    def positions(self):
+        """See OrderConnection. Symbols Robinhood lists without shares are left out."""
+        held = {}
+        for data in self._pages('get_equity_positions', {'account_number': self._account_number()}):
+            for row in _rows(data, 'positions'):
+                symbol, shares = row.get('symbol'), _number(row.get('quantity'))
+                if not isinstance(symbol, str) or not symbol or symbol in held or shares < 0:
+                    raise AgentError('Robinhood gave a list of holdings this bot cannot read')
+                held[symbol] = float(shares)
+        return {symbol: shares for symbol, shares in held.items() if shares}
 
     def needs_approval(self):
         """True when Robinhood holds the bot's orders until the owner approves them."""

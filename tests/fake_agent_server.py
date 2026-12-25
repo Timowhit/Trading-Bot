@@ -27,6 +27,7 @@ class FakeAgentServer:
             {'account_number': ACCOUNT, 'agentic_allowed': True, 'type': 'cash'},
         ]
         self.portfolio = {'cash': '1000.00', 'total_value': '1500.00', 'buying_power': {'buying_power': '1000.0000'}}
+        self.positions = []
         self.approvals_on = False
         self.approvals = []
         self.decline_works = True
@@ -38,6 +39,7 @@ class FakeAgentServer:
         self.sessions = set()
         self.plain_json = False
         self.fail_tools = {}  # tool -> error text, or an int HTTP status
+        self.register_status = 201
         self.token_status = 200
         self.expires_in = 500_000
         self.calls = []  # (tool, arguments)
@@ -80,6 +82,8 @@ class FakeAgentServer:
     def _answer(self, handler, path, body):
         if path == '/oauth/trading/register':
             self.registrations.append(json.loads(body))
+            if self.register_status != 201:
+                return self._send(handler, self.register_status, {'error': 'invalid_redirect_uri'})
             return self._send(handler, 201, {'client_id': f'client-{len(self.registrations)}'})
         if path == '/oauth2/token/':
             form = {key: values[0] for key, values in parse_qs(body.decode()).items()}
@@ -145,6 +149,9 @@ class FakeAgentServer:
 
     def get_portfolio(self, handler, message, arguments):
         self._data(handler, message, self.portfolio)
+
+    def get_equity_positions(self, handler, message, arguments):
+        self._data(handler, message, {'positions': self.positions, 'next': None})
 
     def get_trade_approval_setting(self, handler, message, arguments):
         self._data(handler, message, {'setting': {'human_must_approve_trades': self.approvals_on}})
@@ -214,4 +221,14 @@ class FakeAgentServer:
         self._data(handler, message, {'accepted': True})
 
     def fill(self, order, shares, price, state='filled'):
+        change = shares - float(order['cumulative_quantity'])
+        self.move(order['symbol'], change if order['side'] == 'buy' else -change)
         order.update(cumulative_quantity=f'{shares:.8f}', average_price=f'{price:.8f}', state=state)
+
+    def move(self, symbol, shares):
+        """Change what the account holds. A position that is sold stays listed with no shares."""
+        row = next((p for p in self.positions if p['symbol'] == symbol), None)
+        if row is None:
+            row = {'symbol': symbol, 'quantity': '0'}
+            self.positions.append(row)
+        row['quantity'] = f'{float(row["quantity"]) + shares:.8f}'

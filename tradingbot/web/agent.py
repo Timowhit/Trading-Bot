@@ -12,12 +12,14 @@ from .context import S
 bp = Blueprint('agent', __name__)
 
 CALLBACK_PATH = '/robinhood-agent/callback'
-# Robinhood sends the browser back to an address on the owner's own computer. When the dashboard runs
-# elsewhere nothing answers there, and the owner pastes the address into the page instead.
+# Robinhood sends the browser back to the dashboard. A hosted one uses its own https address, which
+# Robinhood must first allow for the owner's account. One opened over the home network can't be reached
+# that way: nothing answers at the address below, and the owner pastes it into the page instead.
 ELSEWHERE_CALLBACK = f'http://127.0.0.1:47811{CALLBACK_PATH}'
 TRY_LATER = 'Robinhood could not be reached. Try again in a few minutes.'
 MAX_ADDRESS_LENGTH = 8000
 
+ADDRESS_NOT_ALLOWED = 'Robinhood did not accept the connection. Ask its support to allow this address: {}'
 NO_ACCOUNT = 'Connected, but Robinhood has not opened a separate account for the bot yet.'
 UNREADABLE = "Connected, but the bot's account could not be read, so no orders can be placed."
 NOT_APPROVED_TEXT = 'Robinhood did not approve the connection. Start again.'
@@ -64,15 +66,21 @@ def agent_connect():
     if not S.rh_agent.permitted:
         return _refuse(NOT_PERMITTED, 409)
     here = urlsplit(request.host_url)
-    on_this_computer = here.hostname == '127.0.0.1' and not S.is_cloud
-    callback = f'http://{here.netloc}{CALLBACK_PATH}' if on_this_computer else ELSEWHERE_CALLBACK
+    paste = False
+    if S.is_cloud:
+        callback = f'https://{here.netloc}{CALLBACK_PATH}'
+    elif here.hostname == '127.0.0.1':
+        callback = f'http://{here.netloc}{CALLBACK_PATH}'
+    else:
+        callback, paste = ELSEWHERE_CALLBACK, True
     try:
         url = S.rh_agent.login.begin(callback)
     except LoginUnavailable:
         return _refuse(TRY_LATER, 502)
     except SignInFailed as e:
-        return _refuse(_sign_in_problem(e), 502)
-    return jsonify({'success': True, 'url': url, 'paste': not on_this_computer})
+        refused_here = S.is_cloud and e.args[0] == REFUSED
+        return _refuse(ADDRESS_NOT_ALLOWED.format(callback) if refused_here else _sign_in_problem(e), 502)
+    return jsonify({'success': True, 'url': url, 'paste': paste})
 
 
 def _finish(address):
@@ -94,7 +102,7 @@ def _finish(address):
 @bp.route(CALLBACK_PATH)
 @require_auth
 def agent_callback():
-    """Where Robinhood sends the browser after the sign-in, when the dashboard runs on this computer."""
+    """Where Robinhood sends the browser after the sign-in, unless the owner has to paste the address."""
     failed = _finish(request.full_path)
     return redirect('/settings?robinhood=failed#realOrders' if failed else '/settings#realOrders')
 
