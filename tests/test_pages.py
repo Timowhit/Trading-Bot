@@ -30,6 +30,7 @@ def test_every_template_compiles():
         '/settings',
         '/backtests',
         '/journal',
+        '/symbol/QQQ',
         '/performance',
         '/activity',
     ],
@@ -74,6 +75,7 @@ def test_static_files_referenced_by_templates_are_served(load_app):
         '/settings',
         '/backtests',
         '/journal',
+        '/symbol/QQQ',
         '/performance',
         '/activity',
         '/?skip_strategy=1',
@@ -104,6 +106,7 @@ PAGES = [
     '/select-strategy',
     '/settings',
     '/journal',
+    '/symbol/QQQ',
     '/performance',
     '/activity',
     '/?skip_strategy=1',
@@ -255,5 +258,6 @@ def test_chart_helpers_load_before_the_scripts_that_use_them(load_app, monkeypat
     for html, script in (
         (signed_in_dashboard(load_app, monkeypatch), 'js/dashboard.js'),
         (c.get('/performance').get_data(as_text=True), 'js/performance.js'),
+        (c.get('/symbol/QQQ').get_data(as_text=True), 'js/symbol.js'),
     ):
         assert 0 < html.index('js/charts.js') < html.index(script)

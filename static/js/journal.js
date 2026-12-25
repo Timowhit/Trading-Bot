@@ -1,5 +1,7 @@
 /* exported load */
 // Functions above are called from data-click/data-submit/data-change in the page (static/js/actions.js).
+/* global symbolLink */
+// That comes from static/js/site.js.
 
 const money = (v) =>
     v == null
@@ -44,7 +46,7 @@ async function load() {
             .map(
                 (t) => `<tr>
             <td>${esc(etTime(t.ts))}</td>
-            <td><strong>${esc(t.symbol)}</strong></td>
+            <td>${symbolLink(t.symbol)}</td>
             <td class="side-${esc(t.side)}">${esc(t.side)}</td>
             <td>${esc(t.shares)}</td>
             <td>${money(t.price)}</td>

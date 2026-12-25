@@ -229,6 +229,11 @@ class Store:
                 out[symbol] = rows[0]['price']
         return out
 
+    def newest_price(self, symbol):
+        """{ts, price} the bot saw last, or None."""
+        rows = self._read('SELECT ts, price FROM prices WHERE symbol = ? ORDER BY ts DESC LIMIT 1', (symbol,))
+        return dict(rows[0]) if rows else None
+
     def prune_prices(self, older_than):
         self._write('DELETE FROM prices WHERE ts < ?', (_iso(older_than),))
 

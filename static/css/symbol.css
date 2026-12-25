@@ -1,0 +1,21 @@
+/* One stock's page. Shared layout comes from app.css. */
+.series-price {
+    --series: var(--series-held);
+}
+.legends {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 18px;
+}
+.levels {
+    list-style: none;
+    padding: 0;
+    margin: 10px 0;
+}
+.levels:empty {
+    display: none;
+}
+.levels li {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+}

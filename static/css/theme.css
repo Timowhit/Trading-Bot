@@ -497,6 +497,16 @@ body.app-page main {
     stroke-width: 2;
     stroke-linejoin: round;
 }
+.chart .mark {
+    stroke: var(--surface);
+    stroke-width: 1.5;
+}
+.chart .mark-buy {
+    fill: var(--green);
+}
+.chart .mark-sell {
+    fill: var(--red);
+}
 .chart .crosshair {
     stroke: var(--muted);
     stroke-width: 1;
@@ -518,6 +528,29 @@ body.app-page main {
     margin-right: 8px;
     vertical-align: middle;
     background: var(--series);
+}
+.legend .legend-buy::before,
+.legend .legend-sell::before {
+    width: 12px;
+    height: 10px;
+}
+.legend .legend-buy::before {
+    background: var(--green);
+    clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.legend .legend-sell::before {
+    background: var(--red);
+    clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+.symbol-link {
+    color: inherit;
+    font-weight: 700;
+    text-decoration: underline;
+    text-decoration-color: var(--border-strong);
+    text-underline-offset: 3px;
+}
+.symbol-link:hover {
+    text-decoration-color: currentcolor;
 }
 .chart-readout {
     min-height: 1.5em;

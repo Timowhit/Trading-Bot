@@ -71,8 +71,9 @@ const seriesCharts = new WeakMap(); // svg -> what its crosshair needs
 /**
  * Lines over the same days, with a legend and a crosshair that the pointer or arrow keys move.
  * points: [{day, <key>: value}]; series: [[key, label]], colored by the class series-<key>.
+ * marks: [{day, value, kind, text}], drawn as triangles: 'buy' points up, 'sell' points down.
  */
-function drawSeries(svg, points, series, format, legend, readout) {
+function drawSeries(svg, points, series, format, legend, readout, marks = []) {
     const { width, height, ...margin } = chartBox(svg);
     const box = {
         left: margin.left,
@@ -81,7 +82,9 @@ function drawSeries(svg, points, series, format, legend, readout) {
         bottom: height - margin.bottom
     };
     const shown = series.filter(([key]) => points[0][key] != null);
-    const values = points.flatMap((p) => shown.map(([key]) => p[key]));
+    const days = new Map(points.map((p, i) => [p.day, i]));
+    const marked = marks.filter((mark) => days.has(mark.day));
+    const values = [...points.flatMap((p) => shown.map(([key]) => p[key])), ...marked.map((mark) => mark.value)];
     const pad = (Math.max(...values) - Math.min(...values)) * 0.06 || 0.01;
     const low = Math.min(...values) - pad;
     const high = Math.max(...values) + pad;
@@ -96,6 +99,12 @@ function drawSeries(svg, points, series, format, legend, readout) {
         const d = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p[key]).toFixed(1)}`).join('');
         el('path', { d, class: `series series-${key}` }, svg);
     }
+    for (const { day, value, kind } of marked) {
+        const tip = kind === 'buy' ? -6 : 6;
+        const [cx, cy] = [x(days.get(day)), y(value)];
+        const d = `M${cx},${cy + tip}L${cx - 6},${cy - tip * 0.8}L${cx + 6},${cy - tip * 0.8}Z`;
+        el('path', { d, class: `mark mark-${kind}` }, svg);
+    }
     el('text', { x: box.left, y: height - 8 }, svg, points[0].day);
     el('text', { x: box.right, y: height - 8, 'text-anchor': 'end' }, svg, points.at(-1).day);
     const line = el('line', { x1: 0, x2: 0, y1: box.top, y2: box.bottom, class: 'crosshair' }, svg);
@@ -108,7 +117,7 @@ function drawSeries(svg, points, series, format, legend, readout) {
         })
     );
     if (!seriesCharts.has(svg)) listenForReading(svg);
-    seriesCharts.set(svg, { points, x, box, line, shown, format, readout });
+    seriesCharts.set(svg, { points, x, box, line, shown, format, readout, marked });
     readSeriesAt(svg, points.length - 1);
 }
 
@@ -120,7 +129,11 @@ function readSeriesAt(svg, index) {
     chart.line.setAttribute('x1', chart.x(chart.index));
     chart.line.setAttribute('x2', chart.x(chart.index));
     chart.readout.textContent =
-        `${point.day}: ` + chart.shown.map(([key, label]) => `${label} ${chart.format(point[key])}`).join(' · ');
+        `${point.day}: ` +
+        [
+            ...chart.shown.map(([key, label]) => `${label} ${chart.format(point[key])}`),
+            ...chart.marked.filter((mark) => mark.day === point.day).map((mark) => mark.text)
+        ].join(' · ');
 }
 
 function listenForReading(svg) {

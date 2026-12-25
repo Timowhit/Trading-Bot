@@ -46,7 +46,8 @@
 
 - `tradingbot/performance.py` calculates every figure from the journal and the equity snapshots. The page only shows them.
 - **Against SPY:** both start equal at the end of the last day before the period and are compared at each day's end, on finished trading days only. SPY's dividends are left out, so SPY looks slightly worse than it was. Days on which the bot saved nothing have no point.
-- SPY's closes come from `tradingbot/benchmark.py`, saved in `kv` as `benchmark:SPY` and fetched at most once per finished trading day.
+- Daily closes for the pages come from `tradingbot/price_history.py`, saved in `kv` as `closes:<symbol>` and fetched at most once per finished trading day. Only SPY and stocks the bot watches, holds or has traded are looked up.
+- **One stock's page:** the levels come from `next_levels()` in `engine.py`: the strategy's numbers at the last check, and the stop-loss and take-profit from `exit_levels()` beside `exit_reason()`. They explain the rules and never decide. Robinhood adjusts old closes for splits, but a saved trade keeps its price, so a mark from before a split is off the line.
 - **Time held** runs from the first share bought to the last one sold, nights and weekends included.
 
 ## Market time
@@ -57,4 +58,4 @@
 
 ## Tests
 
-`tests/test_activity.py`, `tests/test_performance_page.py`, `tests/test_storage_paper.py`, `tests/test_bot_runner.py` (settings), `tests/test_market_clock.py`, `tests/test_failure_modes.py`.
+`tests/test_activity.py`, `tests/test_performance_page.py`, `tests/test_symbol_page.py`, `tests/test_storage_paper.py`, `tests/test_bot_runner.py` (settings), `tests/test_market_clock.py`, `tests/test_failure_modes.py`.

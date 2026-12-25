@@ -47,6 +47,17 @@ def exit_reason(price, avg_cost, stop_loss_pct=0.0, take_profit_pct=0.0):
     return None
 
 
+def exit_levels(avg_cost, stop_loss_pct=0.0, take_profit_pct=0.0):
+    """The prices at which exit_reason() starts to sell: {'STOP_LOSS': price, 'TAKE_PROFIT': price}, only rules in use."""
+    levels = {}
+    if avg_cost and avg_cost > 0:
+        if stop_loss_pct:
+            levels['STOP_LOSS'] = avg_cost * (1 - stop_loss_pct)
+        if take_profit_pct:
+            levels['TAKE_PROFIT'] = avg_cost * (1 + take_profit_pct)
+    return levels
+
+
 @dataclass
 class Room:
     """The most dollars a new position may cost, and the rule that sets it."""

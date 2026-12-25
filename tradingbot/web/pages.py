@@ -1,10 +1,11 @@
 """HTML pages. Each renders a template from templates/; the data comes from api.py."""
 
-from flask import Blueprint, redirect, render_template, request
+from flask import Blueprint, abort, redirect, render_template, request
 
 from ..activity import GROUPS
 from ..credentials import credentials_exist
 from ..presets import MARKET_PRESETS
+from ..settings import SYMBOL
 from .auth import cloud_locked_response, is_auth_enabled, is_authenticated, require_auth
 from .context import S
 
@@ -77,6 +78,16 @@ def settings_page():
         return redirect('/setup')
 
     return render_template('settings.html')
+
+
+@bp.route('/symbol/<symbol>')
+@require_auth
+def symbol_page(symbol):
+    """One stock: price chart with the bot's trades, and what would trigger the next one."""
+    symbol = symbol.upper()
+    if not SYMBOL.fullmatch(symbol):
+        abort(404)
+    return render_template('symbol.html', symbol=symbol, mode=S.trading_mode)
 
 
 @bp.route('/journal')

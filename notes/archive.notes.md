@@ -117,6 +117,12 @@ Permanent record. Open work lives in [actions.md](actions.md). Add new records a
 - **Evidence:** `tests/test_investment_limits.py`, and `test_backtest_and_bot_apply_the_investment_limits_alike` in `tests/test_backtest.py`. Replayed with four strategies (default settings, crossover at 20/50 days) on daily prices of the S&P 500, Nasdaq (1999 to 2018) and Google (2004 to 2013): at 25% of cash per buy the limits changed almost nothing. At 35% the largest fall was lower in all 8 comparisons (by 0.6 to 6.5 points) and the yearly return was lower in 5, higher in 2 and equal in 1 (from 0.4 points lower to 0.7 higher). Not tested on the owner's stocks.
 - **Outcome:** a buy is made smaller or skipped when it would pass 80% in total or 50% in stocks that move together. Both numbers are on the Settings page.
 
+### CLD-013: A page for each stock
+
+- **Source:** the owner's list. **Owner:** Claude. **Final status:** Built, 2026-12-25, in force once its pull request merges.
+- **Evidence:** `tests/test_symbol_page.py`; the page checked in a browser with made-up prices and trades at desktop and phone width. Not run with real prices (ENG-007).
+- **Outcome:** a price chart with the bot's buys and sells, how far the price is from the next buy or sell, and every trade in the stock. Opened by clicking a stock on the dashboard, journal or Performance page.
+
 ### QA-019: The Strategy page replaced your settings after 30 seconds
 
 - **Defect, high.** Read in the code while building CLD-015, 2026-12-25. The page opens on the first visit after every restart or deploy. Left alone for 30 seconds, it applied the suggested preset, replacing the stock list, SMA settings, cash per stock and check interval. When Robinhood was unreachable the suggestion was always Sideways Income.
