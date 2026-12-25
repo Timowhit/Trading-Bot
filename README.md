@@ -386,7 +386,7 @@ again whenever you change your stocks, strategy, stop-loss or preferences. Resul
   **Use this strategy**.
 - **Limits**: tests use daily closes, so an intraday strategy can't be judged. Dividends and taxes are left
   out. You pick the stocks today knowing how they did, which flatters every result. Random prices still
-  passed all the checks in about 1 of 8 trials, so treat a recommendation as a lead, not proof.
+  passed all the checks in 1 of 8 to 1 of 5 trials, so treat a recommendation as a lead, not proof.
 
 | Setting | Default | |
 |---|---|---|
@@ -419,7 +419,18 @@ python -m tradingbot.backtest --symbols QQQ --set trading_buffer=0.005 --set sto
 
 # Or any CSV with timestamp,symbol,price columns
 python -m tradingbot.backtest --csv prices.csv
+
+# With your saved limits instead of the defaults
+python -m tradingbot.backtest --symbols QQQ --settings bot_settings.json
 ```
+
+A backtest starts from the bot's default limits (5% stop-loss, 5% daily loss limit, day-trade guard on)
+and obeys them as the bot does. After a daily loss limit it stops trading for the rest of the test, since
+the bot waits for you to press **Resume**; the report says when that happened. To see what a strategy does
+without a rule, turn it off: `--set max_daily_loss_pct=0` or `--set pdt_guard=false`.
+
+Each order also pays half of `spread_pct`, the gap between buying and selling prices. The default of
+0.0005 (0.05%) is an assumption for large, busy stocks; raise it for thinly traded ones.
 
 ### Trading by itself
 

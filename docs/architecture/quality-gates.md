@@ -25,7 +25,7 @@ CI also runs weekly, so a new advisory shows up without a code change. Dependabo
 | Private files or secrets tracked by git; file names Windows cannot check out | `tests/test_repo_hygiene.py` | Looks at names; gitleaks looks at contents |
 | Guides that point at missing files; skills without a trigger | `tests/test_repo_hygiene.py` | Cannot tell whether a guide is still true |
 | Inline code, unlabelled controls, uncached assets | `tests/test_pages.py` | Static check of the HTML; layout and contrast need a browser |
-| Live and backtest drifting apart | `tests/test_swing.py` | Compares signals, not every risk rule |
+| Live and backtest drifting apart | `tests/test_swing.py`, `tests/test_backtest.py` | Swing mode compares signals only; the trade-by-trade comparison is intraday, on made-up prices |
 | Unsafe failure | `tests/test_failure_modes.py` | Only the failures listed in [failure-modes.md](failure-modes.md) |
 | Tests reaching a real service | `tests/conftest.py` | Blocks Python sockets, not subprocesses |
 

@@ -27,22 +27,19 @@ broker prices -> strategy signal -> decide() -> PDT guard -> executor fill -> jo
 - Exits come before signals: a stop-loss sells even when the strategy says HOLD.
 - After a stop-loss, that symbol is not bought again the same day, even after a restart.
 - A price of zero or less means "no quote": no signal, no order.
-- Paper fills happen at the limit price, which is worse than the last price by `limit_offset_pct` (at least one cent). That is the only trading cost modelled.
+- Paper fills happen at the limit price, which is worse than the last price by `limit_offset_pct` (at least one cent). A backtest also charges half of `spread_pct` on every order (0.05% by default, an assumption); the paper portfolio does not.
 - Shares are whole numbers. Percentages are fractions (0.05 is 5%).
 - The kill switch and the daily loss limit write `trading_halted`. `start()` refuses while it is set, and a halt in the middle of a pass stops the remaining symbols.
 - Swing mode decides once per trading day, `swing_decision_lead_minutes` before the close, using completed daily closes plus the current price. Today's partial bar is excluded.
 
 ## Where a backtest differs from the live bot
 
-Known differences. Anything else is a defect.
+Known differences, with those under "Known limits" in [continuous-backtesting.md](continuous-backtesting.md). Anything else is a defect.
 
 | Difference | Effect |
 |---|---|
-| Risk defaults: the backtester starts with stop-loss and daily loss limit off, the bot with both at 5% | Pass the live values with `--set` or `--settings` to compare like with like |
-| A daily-loss halt ends at the next day in a backtest, but lasts until Resume in the bot | A backtest trades on after a bad day that would have stopped the bot |
-| The PDT guard is not modelled | A backtest may sell on a day the bot would have been held back |
 | One price per bar instead of a check every `check_interval` seconds | Moves inside a bar are missed |
-| No slippage beyond the limit offset, no partial fills, no taxes | Results are optimistic, most of all for frequent trading |
+| No slippage beyond the limit offset and the assumed spread, no partial fills, no taxes | Results are optimistic, most of all for frequent trading |
 
 Symbols chosen today for a test of past years already survived those years. Say so when reporting such a result.
 

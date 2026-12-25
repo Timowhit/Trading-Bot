@@ -19,7 +19,7 @@ import random
 import time
 from dataclasses import dataclass
 
-from .backtest import run_backtest
+from .backtest import DEFAULT_SPREAD_PCT, run_backtest
 from .market_clock import ET
 from .performance import max_drawdown
 from .preferences import candidates, drawdown_limit, preferences_from, score
@@ -246,7 +246,7 @@ def walk_forward(tracks, starts, days, prefs):
         quarter = list(pick.returns[start:end])
         if previous is not None and pick is not previous:
             # The replay of `pick` already holds its positions; really switching sells and rebuys
-            quarter[0] -= 2 * pick.settings.get('limit_offset_pct', 0.001)
+            quarter[0] -= 2 * pick.settings.get('limit_offset_pct', 0.001) + DEFAULT_SPREAD_PCT
         previous = pick
         first_day, last_day = days[start].isoformat(), days[end - 1].isoformat()
         round_trips += sum(first_day <= day <= last_day for day in pick.closed_days)
