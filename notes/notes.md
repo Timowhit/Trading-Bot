@@ -24,12 +24,11 @@ The order Claude proposes. Each step depends on the one before.
 4. **Consider real money:** agree the bar (SHR-002), get Robinhood's answer (ENG-008) and turn on the connection (CLD-019); the owner then makes the switch (ENG-006).
 5. **Consider selling it:** SHR-007, only once the bot has a record.
 
-## 3. Current state (commit `f415a59`, 2026-12-24)
+## 3. Current state (commit `6372f8b`, 2026-12-25)
 
-- Paper trading only; order calls to Robinhood are disabled. Five strategies, intraday or one decision a day, six market presets, stop-loss, daily loss limit, day-trade guard and kill switch.
-- No evidence yet that any strategy makes money: they have been tested on made-up prices only (ENG-002).
-- Hosted on Render's Starter plan with a 1 GB disk (checked on Render, 2026-12-24). Robinhood has refused its login since at least 2026-12-17, so the hosted bot is running but cannot trade (QA-011, ENG-007).
-- The existing test suite was run on 2026-12-24 at that commit: 193 passed.
+- Paper trading only; the connection for real orders is switched off in code. What the bot does and how it stays safe: [docs/architecture/](../docs/architecture/).
+- **No evidence that the strategies beat the market.** On real daily prices from 1999 to 2018 (S&P 500, Nasdaq, Google; 54 overlapping runs) they made 1.7% a year on unseen prices against 5.8% for buy and hold, with a largest fall of 12% against 38%. Measured in pull request #21, before the changes in #27. Not yet tested on the owner's own stocks (ENG-002).
+- Hosted on Render's Starter plan with a 1 GB disk. Checked on 2026-12-25 after #26: Robinhood refuses the saved login, so the bot starts, finds it cannot log in and stops without trading (ENG-007).
 
 ## 4. Important decisions
 
