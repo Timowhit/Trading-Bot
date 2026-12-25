@@ -3,4 +3,4 @@ waitress==3.0.2
 robin-stocks==3.4.0
 python-dotenv==1.2.2
 pandas>=2.0.0
-tzdata>=2024.1
+tzdata>=2026.6
