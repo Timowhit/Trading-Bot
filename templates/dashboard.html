@@ -37,6 +37,12 @@
     <button class="btn btn-primary" data-click="resumeTrading">Resume</button>
 </div>
 
+<!-- Shown a few days before the Robinhood login ends -->
+<div id="loginBanner" class="notice" role="status" hidden>
+    <p><strong>Your Robinhood login ends soon.</strong> <span id="loginBannerText"></span></p>
+    <a class="btn btn-primary" href="/auth-robinhood">Log in again</a>
+</div>
+
 <!-- Shown when the numbers on the page may be out of date -->
 <div id="staleBanner" class="notice" role="status" hidden></div>
 
@@ -63,6 +69,7 @@
             <dl class="figures">
                 <div><dt>Cash available</dt><dd id="cash">–</dd></div>
                 <div><dt>Open positions</dt><dd id="positionCount">–</dd></div>
+                <div id="loginEnds" hidden><dt>Login ends</dt><dd><a href="/auth-robinhood" id="loginEndsDate"></a></dd></div>
             </dl>
         </div>
     </article>

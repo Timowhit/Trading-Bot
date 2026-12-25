@@ -505,6 +505,10 @@ Open the dashboard and click **Connect Robinhood**, then:
 2. If Robinhood texts or emails you a code instead, a code box appears on the page. Type it there.
 3. The session is saved, so you won't need to approve again until it expires (about 30 days).
 
+The dashboard shows when the login ends, warns you during the last 3 days and sends a notification.
+To renew it early, open **Connect Robinhood** and choose **Log in again now**, best while the market is
+closed: the bot can't read prices until you approve. If you don't approve, it keeps the old login.
+
 If you use an authenticator app, set `ROBINHOOD_MFA_CODE` only for a one-off login; codes expire in 30 seconds.
 
 ### Error: `'detail'` when logging in

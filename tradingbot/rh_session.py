@@ -10,17 +10,38 @@ starts a fresh login: that only happens from the Connect page (rh_auth.py).
 
 import base64
 import datetime as dt
+import json
 import logging
 import os
 import pickle
 import threading
 import time
 
+from .market_clock import ET, MarketClock
+
 log = logging.getLogger(__name__)
+
+LOGIN_DAYS = 30  # what the Connect page asks Robinhood for; used when the token doesn't say
+REMIND_DAYS = 3  # remind the owner from this many days before the login ends
+REMINDED_KEY = 'login_reminder'  # the last date a reminder was sent
 
 
 def default_token_path():
     return os.path.join(os.path.expanduser('~'), '.tokens', 'robinhood.pickle')
+
+
+def token_end(access_token):
+    """When an access token ends, read from the token itself (a JWT's `exp`), or None when it doesn't say."""
+    try:
+        payload = access_token.split('.')[1]
+        claims = json.loads(base64.urlsafe_b64decode(payload + '=' * (-len(payload) % 4)))
+        return dt.datetime.fromtimestamp(claims['exp'], ET)
+    except (AttributeError, IndexError, KeyError, TypeError, ValueError, OverflowError, OSError):
+        return None
+
+
+def _day(moment):
+    return f'{moment:%a %b} {moment.day}'
 
 
 def limit_request_time(session, seconds):
@@ -50,6 +71,7 @@ class RobinhoodSession:
         self.token_path = token_path or default_token_path()
         self.sleep = sleep
         self.logged_in = False  # cached: True once a check or login succeeded
+        self._set_aside = None  # the session file's content while a new login replaces it
         self.lock = threading.Lock()
 
     # ---------------- saved token ----------------
@@ -60,7 +82,7 @@ class RobinhoodSession:
                 with open(self.token_path, 'rb') as f:
                     token_b64 = base64.b64encode(f.read()).decode('utf-8')
                 self.secrets.set('rh_token', token_b64)
-                self.secrets.set('rh_token_saved_at', dt.datetime.now().isoformat())
+                self.secrets.set('rh_token_saved_at', MarketClock.now().isoformat())
                 log.info('Robinhood session token saved')
                 return True
         except Exception as e:
@@ -98,6 +120,46 @@ class RobinhoodSession:
     def has_saved_token(self):
         return self.secrets.get('rh_token') is not None
 
+    # ---------------- how long the login lasts ----------------
+    def _saved_at(self):
+        """When Connect Robinhood saved the session file in use, or None if it came from elsewhere."""
+        saved_at, token = self.secrets.get('rh_token_saved_at'), self.secrets.get('rh_token')
+        with open(self.token_path, 'rb') as f:
+            if not (saved_at and token) or base64.b64decode(token) != f.read():
+                return None
+        return dt.datetime.fromisoformat(saved_at).astimezone(ET)  # without a zone: this computer's
+
+    def login_life(self, now=None):
+        """
+        How long the login in use lasts, without asking Robinhood; None when unknown.
+
+        Returns:
+            {'since': 'Fri Dec 25' or None, 'ends': 'Sun Jan 24', 'exact': False when the end is an
+            estimate, 'days_left': whole days, 0 on the last one, 'ends_soon': bool}
+        """
+        now = now or MarketClock.now()
+        try:
+            with open(self.token_path, 'rb') as f:
+                end = token_end(pickle.load(f).get('access_token'))
+            since = self._saved_at()
+        except Exception as e:  # no file, or one that can't be read
+            if not isinstance(e, FileNotFoundError):
+                log.debug(f'The age of the Robinhood login is unknown: {type(e).__name__}')
+            return None
+        exact = end is not None
+        if not exact:
+            if since is None:
+                return None
+            end = since + dt.timedelta(days=LOGIN_DAYS)
+        days_left = max(0, (end - now).days)
+        return {
+            'since': _day(since) if since else None,
+            'ends': _day(end),
+            'exact': exact,
+            'days_left': days_left,
+            'ends_soon': days_left < REMIND_DAYS,
+        }
+
     # ---------------- login state ----------------
     def _profile_ok(self):
         profile = self.rh.profiles.load_account_profile()
@@ -123,8 +185,30 @@ class RobinhoodSession:
         """Called by the background login once Robinhood approves."""
         self.logged_in = True
         self.sleep(0.5)  # let robin_stocks finish writing its session file
+        self._set_aside = None
         self.save_token()
         log.info('Robinhood login successful! Session saved.')
+
+    def set_aside(self):
+        """
+        Before replacing a login that still works: robin_stocks would find its session file and
+        not log in again. Prices can't be read until the new login is approved or fails.
+        """
+        with self.lock:
+            if os.path.exists(self.token_path):
+                with open(self.token_path, 'rb') as f:
+                    self._set_aside = f.read()
+                os.remove(self.token_path)
+            self.rh_helper.set_login_state(False)
+            self.rh_helper.update_session('Authorization', None)
+            self.logged_in = False
+
+    def put_back(self):
+        """The new login failed: use the one set aside again."""
+        with self.lock:
+            content, self._set_aside = self._set_aside, None
+            if content and self._write_session_file('before', base64.b64encode(content).decode('utf-8')):
+                self.try_restore()
 
     def activate_saved(self):
         """
@@ -173,3 +257,40 @@ class RobinhoodSession:
         """Logged in, or restored from a saved session. Never triggers 2FA."""
         with self.lock:
             return self.is_logged_in() or self.try_restore()
+
+
+class LoginReminder:
+    """
+    Tells the owner once a day that the Robinhood login ends soon, while there is still time to renew it.
+
+    Args:
+        session: RobinhoodSession
+        store: tradingbot.storage.Store, so a restart doesn't repeat the message
+        record_event: BotRunner.record_event
+        notifier: tradingbot.notify.Notifier
+        now: injectable for tests
+    """
+
+    def __init__(self, session, store, record_event, notifier, now=MarketClock.now):
+        self.session = session
+        self.store = store
+        self.record_event = record_event
+        self.notifier = notifier
+        self.now = now
+
+    def check(self):
+        """Send today's reminder if one is due. A login that has already ended is reported by the bot itself."""
+        now = self.now()
+        life = self.session.login_life(now) if self.session.logged_in else None
+        if not life or not life['ends_soon'] or self.store.get_json(REMINDED_KEY) == now.date().isoformat():
+            return
+        self.store.set_json(REMINDED_KEY, now.date().isoformat())
+        message = f'Your Robinhood login ends {"on" if life["exact"] else "around"} {life["ends"]}'
+        self.record_event('login', message)
+        self.notifier.notify(
+            'error',
+            '⚠️ Robinhood login ends soon',
+            f'{message}. The bot stops trading then. Open Connect Robinhood on the dashboard and log in again, '
+            'best while the market is closed.',
+            priority='high',
+        )

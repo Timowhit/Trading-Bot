@@ -158,6 +158,7 @@ def get_status():
         'enabled': S.autopilot.enabled,
         'retry_in_seconds': round(S.autopilot.retry_in()),
     }
+    data['robinhood_login'] = S.rh_session.login_life() if S.rh_session.logged_in else None
     data['market'] = make_market_clock(settings).status()
     data['halted'] = settings.get('trading_halted')
     data['timeframe'] = settings.get('timeframe', 'intraday')
