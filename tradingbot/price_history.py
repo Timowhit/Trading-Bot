@@ -1,10 +1,13 @@
 """Daily closing prices for the pages, kept in the database."""
 
 import datetime as dt
+import logging
 import threading
 
 from .autotest import last_finished_day
 from .market_clock import MarketClock
+
+log = logging.getLogger(__name__)
 
 BENCHMARK = 'SPY'  # what the Performance page compares the bot with
 HISTORY_DAYS = 1260  # five years, the most Robinhood gives for daily bars
@@ -24,15 +27,14 @@ class PriceHistory:
         broker: needs daily_bars(symbol, days) -> [(date, close)]
         store: tradingbot.storage.Store
         login_check: returns None when prices can be read, else why not
-        now, log: injectable for tests
+        now: injectable for tests
     """
 
-    def __init__(self, broker, store, login_check, now=MarketClock.now, log=print):
+    def __init__(self, broker, store, login_check, now=MarketClock.now):
         self.broker = broker
         self.store = store
         self.login_check = login_check
         self.now = now
-        self.log = log
         self._retry_at = {}  # symbol -> when it may be asked for again
         self._lock = threading.Lock()
 
@@ -50,14 +52,14 @@ class PriceHistory:
         try:
             problem = self.login_check()
             if problem:
-                self.log(f'Daily prices of {symbol} are not available: {problem}')
+                log.warning(f'Daily prices of {symbol} are not available: {problem}')
                 return saved
             fresh = [(day, close) for day, close in self.broker.daily_bars(symbol, HISTORY_DAYS) if day <= due]
             if fresh:
                 self.store.set_json(_key(symbol), [[day.isoformat(), close] for day, close in fresh])
             return fresh or saved
         except Exception as e:
-            self.log(f'Daily prices of {symbol} could not be loaded: {e}')
+            log.warning(f'Daily prices of {symbol} could not be loaded: {e}')
             return saved
 
     def _saved(self, symbol):

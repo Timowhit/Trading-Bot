@@ -11,7 +11,10 @@ See docs/architecture/automated-trading.md.
 """
 
 import datetime as dt
+import logging
 import math
+
+log = logging.getLogger(__name__)
 
 
 class LiveTradingDisabled(RuntimeError):
@@ -145,13 +148,13 @@ class RobinhoodBroker:
                 }
         return holdings, info
 
-    def options_positions(self, log=print):
+    def options_positions(self):
         """Open option positions with current mark and P/L. Errors are logged, not raised."""
         options = []
         try:
             positions = self.rh.options.get_open_option_positions()
         except Exception as e:
-            log(f'Error fetching options: {e}')
+            log.warning(f'Error fetching options: {e}')
             return options
         for opt in positions or []:
             try:
@@ -164,7 +167,7 @@ class RobinhoodBroker:
                     try:
                         instrument = self.rh.options.get_option_instrument_data_by_id(option_id) or {}
                     except Exception as e:
-                        log(f'Error getting option instrument: {e}')
+                        log.warning(f'Error getting option instrument: {e}')
                     try:
                         md = self.rh.options.get_option_market_data_by_id(option_id)
                         if md and isinstance(md, list):
@@ -172,7 +175,7 @@ class RobinhoodBroker:
                         elif md and isinstance(md, dict):
                             market = md
                     except Exception as e:
-                        log(f'Error getting market data: {e}')
+                        log.warning(f'Error getting market data: {e}')
 
                 avg_price = float(opt.get('average_price', 0)) / 100  # Robinhood stores cents
                 current = 0
@@ -198,7 +201,7 @@ class RobinhoodBroker:
                     }
                 )
             except Exception as e:
-                log(f'Error processing option: {e}')
+                log.warning(f'Error processing option: {e}')
         return options
 
     # ---------------- orders (never through robin_stocks) ----------------

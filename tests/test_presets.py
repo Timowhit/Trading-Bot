@@ -52,7 +52,7 @@ class FakeBroker:
 
 def test_detector_classifies_and_caches():
     broker = FakeBroker()
-    d = MarketRegimeDetector(broker, lambda: None, log=lambda *a: None)
+    d = MarketRegimeDetector(broker, lambda: None)
     r = d.detect()
     assert r['condition'] == 'bullish' and r['weekly_change'] == 3.0 and r['spy_price'] == 103
     calls = broker.calls
@@ -62,9 +62,7 @@ def test_detector_classifies_and_caches():
 
 
 def test_detector_reports_login_problem():
-    d = MarketRegimeDetector(
-        FakeBroker(), lambda: 'Not authenticated - go to /auth-robinhood to connect', log=lambda *a: None
-    )
+    d = MarketRegimeDetector(FakeBroker(), lambda: 'Not authenticated - go to /auth-robinhood to connect')
     r = d.detect()
     assert r['condition'] == 'stagnant' and r['needs_auth'] is True and 'error' in r
 
@@ -74,7 +72,7 @@ def test_detector_hides_exception_text():
         def quote(self, symbol):
             raise RuntimeError('secret internals')
 
-    r = MarketRegimeDetector(Broken(), lambda: None, log=lambda *a: None).detect()
+    r = MarketRegimeDetector(Broken(), lambda: None).detect()
     assert 'secret internals' not in r['error']
 
 

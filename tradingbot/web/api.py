@@ -1,6 +1,7 @@
 """JSON endpoints the pages call: bot control, settings, strategy, journal, performance."""
 
 import datetime as dt
+import logging
 import os
 import threading
 import time
@@ -19,6 +20,8 @@ from ..secret_store import SECRET_KEYS
 from ..settings import PROTECTED_SETTINGS, make_market_clock, stocks_from, validate_risk_settings
 from .auth import is_auth_enabled, require_auth
 from .context import S
+
+log = logging.getLogger(__name__)
 
 bp = Blueprint('api', __name__)
 
@@ -69,7 +72,7 @@ def apply_strategy_api():
             return jsonify({'success': False, 'message': 'Unknown strategy'})
 
     except Exception as e:
-        print(f'❌ Applying strategy failed: {e}')
+        log.exception(f'Applying strategy failed: {e}')
         return jsonify({'success': False, 'message': 'Could not apply the strategy. See the server log for details.'})
 
 
@@ -133,7 +136,7 @@ def _check_symbols(symbols):
         try:
             problem = S.broker.symbol_problem(symbol)
         except Exception as e:  # stop at the first failure: each further one could take as long as a timeout
-            print(f'⚠️ Could not check {symbol}: {e}')
+            log.warning(f'Could not check {symbol}: {e}')
             unchecked = ', '.join(symbols[i:])
             warning = f"Robinhood couldn't be asked whether these can be traded, so check the spelling: {unchecked}"
             return ' '.join(problems) or None, warning
@@ -586,11 +589,11 @@ def refresh_data():
                 }
             ), 401
 
-        print('Fetching account profile...')
+        log.debug('Fetching account profile...')
         try:
             account = S.broker.account()
         except Exception as e:
-            print(f'❌ Robinhood refused the account request: {e}')
+            log.error(f'Robinhood refused the account request: {e}')
             S.rh_session.forget()  # probably expired: the next try checks, and Connect Robinhood works again
             return jsonify({'success': False, 'error': 'Failed to fetch account profile'}), 500
 
@@ -606,10 +609,7 @@ def refresh_data():
         return jsonify({'success': True, 'message': f'Found {len(options_data)} options'})
 
     except Exception as e:
-        import traceback
-
-        traceback.print_exc()
-        print(f'❌ Refresh failed: {e}')
+        log.exception(f'Refresh failed: {e}')
         return jsonify({'error': 'Could not refresh account data. See the server log for details.'}), 500
 
 

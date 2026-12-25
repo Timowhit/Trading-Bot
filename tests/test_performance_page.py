@@ -107,7 +107,7 @@ class Source:
         self.store = Store(str(tmp_path / 'bot.sqlite3'))
         self.bars, self.asked, self.problem, self.error = list(CLOSES), [], None, None
         self.time = at(WED, 12)
-        self.history = PriceHistory(self, self.store, lambda: self.problem, now=lambda: self.time, log=lambda *a: None)
+        self.history = PriceHistory(self, self.store, lambda: self.problem, now=lambda: self.time)
 
     def daily_bars(self, symbol, days):
         self.asked.append((symbol, days))

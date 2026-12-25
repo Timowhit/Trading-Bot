@@ -6,7 +6,7 @@ What each automated check enforces and what it does not. Add a row when you add 
 
 | Check | Enforces | Runs |
 |---|---|---|
-| `ruff check .` | Python lint, import order, likely bugs | `scripts/check.sh`, CI |
+| `ruff check .` | Python lint, import order, likely bugs, no `print` outside command line tools | `scripts/check.sh`, CI |
 | `ruff format --check .` | Python formatting | `scripts/check.sh`, CI |
 | `npx eslint .` | JavaScript lint: no `var`, loose `==` or `console.log` | `scripts/check.sh`, CI |
 | `npx prettier --check .` | CSS, JS, JSON and YAML formatting (not Markdown or templates) | `scripts/check.sh`, CI |

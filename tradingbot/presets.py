@@ -8,8 +8,11 @@ tested and backtested on its own.
 """
 
 import datetime as dt
+import logging
 
 from .settings import is_swing, stocks_from
+
+log = logging.getLogger(__name__)
 
 MARKET_PRESETS = {
     'bullish': {
@@ -169,11 +172,10 @@ class MarketRegimeDetector:
         cache_seconds: reuse a successful result this long
     """
 
-    def __init__(self, broker, login_check, cache_seconds=300, log=print):
+    def __init__(self, broker, login_check, cache_seconds=300):
         self.broker = broker
         self.login_check = login_check
         self.cache_seconds = cache_seconds
-        self.log = log
         self.last = None  # last successful result
 
     @staticmethod
@@ -196,7 +198,7 @@ class MarketRegimeDetector:
                 cached = dt.datetime.strptime(self.last['detected_at'], '%Y-%m-%d %H:%M:%S')
                 age = (dt.datetime.now() - cached).total_seconds()
                 if age < self.cache_seconds:
-                    self.log(f'Using cached market condition (age: {int(age)}s)')
+                    log.debug(f'Using cached market condition (age: {int(age)}s)')
                     return self.last
             except (KeyError, ValueError):
                 pass
@@ -206,7 +208,7 @@ class MarketRegimeDetector:
             return self._fallback(error, **({'needs_auth': True} if 'auth' in error.lower() else {}))
 
         try:
-            self.log('Fetching market data from Robinhood...')
+            log.debug('Fetching market data from Robinhood...')
             spy = self.broker.quote('SPY')
             spy_price = float(spy.get('last_trade_price', 0))
             spy_change = _pct(spy_price, float(spy.get('previous_close', spy_price)))
@@ -234,8 +236,8 @@ class MarketRegimeDetector:
                 'detected_at': dt.datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
             }
             self.last = result
-            self.log(f'Market condition detected: {condition} (confidence: {confidence}%)')
+            log.info(f'Market condition detected: {condition} (confidence: {confidence}%)')
             return result
         except Exception as e:
-            self.log(f'Error detecting market condition: {e}')
+            log.warning(f'Error detecting market condition: {e}')
             return self._fallback('Could not detect market conditions. See the server log for details.')

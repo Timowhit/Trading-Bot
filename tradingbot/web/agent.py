@@ -1,5 +1,6 @@
 """Connecting Robinhood Agentic Trading, where real orders go. Connecting alone never starts real trading."""
 
+import logging
 from urllib.parse import urlsplit
 
 from flask import Blueprint, jsonify, redirect, request
@@ -8,6 +9,8 @@ from ..rh_agent import NOT_PERMITTED, AgentError, NoAccount
 from ..rh_agent_login import EXPIRED, REFUSED, WRONG_ADDRESS, LoginUnavailable, NotConnected, SignInFailed
 from .auth import require_auth
 from .context import S
+
+log = logging.getLogger(__name__)
 
 bp = Blueprint('agent', __name__)
 
@@ -55,7 +58,7 @@ def agent_status():
     except NoAccount:
         return jsonify({'connected': True, 'message': NO_ACCOUNT})
     except AgentError as e:
-        print(f'⚠️ Could not read the account for real orders: {e}')
+        log.warning(f'Could not read the account for real orders: {e}')
         return jsonify({'connected': True, 'message': UNREADABLE})
 
 

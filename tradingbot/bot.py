@@ -8,9 +8,9 @@ nothing here imports Flask.
 """
 
 import datetime as dt
+import logging
 import threading
 import time
-import traceback
 from dataclasses import dataclass, field
 
 from .day_state import DayState
@@ -29,6 +29,8 @@ from .settings import (
     trading_settings,
 )
 from .strategy import STRATEGIES, make_strategy
+
+log = logging.getLogger(__name__)
 
 HISTORY_RETRY = dt.timedelta(minutes=10)  # wait before asking again for a stock's missing daily prices
 MAX_FAILED_CHECKS = 5  # in a row, before the bot stops and its connection is checked again
@@ -89,7 +91,7 @@ class BotRunner:
         notifier: tradingbot.notify.Notifier (trades, halts, errors, daily summary)
         on_connection_lost: called when checks keep failing, so the login is verified again
         order_connection: tradingbot.execution.OrderConnection for real orders; None = only paper is possible
-        sleep, log: injectable for tests
+        sleep: injectable for tests
     """
 
     def __init__(
@@ -102,7 +104,6 @@ class BotRunner:
         login_check,
         clock_factory=make_market_clock,
         sleep=time.sleep,
-        log=print,
         notifier=None,
         on_connection_lost=lambda: None,
         order_connection=None,
@@ -118,7 +119,6 @@ class BotRunner:
         self.order_connection = order_connection
         self.clock_factory = clock_factory
         self.sleep = sleep
-        self.log = log
         self.notifier = notifier or NullNotifier()
 
         self.reported_login_error = None
@@ -146,7 +146,7 @@ class BotRunner:
         try:
             self._record_or_fail(kind, detail)
         except Exception as e:
-            self.log(f'⚠️ Could not record "{kind}" in the activity log: {e}')
+            log.warning(f'Could not record "{kind}" in the activity log: {e}')
 
     def _record_or_fail(self, kind, detail=''):
         self.store.record_event(MarketClock.now(), kind, detail)
@@ -183,7 +183,7 @@ class BotRunner:
             settings = self.settings.load()
         except ValueError as e:
             # Defaults would drop a halt and the owner's risk limits, so don't trade on them
-            self.log(f'Settings file is unreadable: {e}')
+            log.error(f'Settings file is unreadable: {e}')
             self.set(running=False)
             return False, "The settings file can't be read, so the bot was not started. Fix or restore it first."
         halted = settings.get('trading_halted')
@@ -214,7 +214,7 @@ class BotRunner:
             automation_enabled=False,
         )
         self.record_event('halt', reason)
-        self.log(f'🛑 TRADING HALTED: {reason}')
+        log.warning(f'Trading halted: {reason}')
         self.notifier.notify(
             'halt',
             '🛑 Trading halted',
@@ -300,39 +300,33 @@ class BotRunner:
     # ---------------- the loop ----------------
     def run(self):
         """Check the login, then trade until stopped, starting a new session whenever the settings change."""
-        log = self.log
-        log('=' * 60)
-        log('TRADING BOT STARTED')
-        log('=' * 60)
+        log.info('Bot starting')
         try:
             error = self.login_check()
             if error:
-                log(f'ERROR: {error}')
+                log.error(f'The bot could not start: {error}')
                 self.set(error=error)
                 if error != self.reported_login_error:  # told once, not at every automatic retry
                     self.record_event('problem', error)
                     self.notifier.notify('error', '⚠️ Bot could not start', error, priority='high')
                 self.reported_login_error = error
                 return
-            log('✓ Login verified!')
+            log.info('Login verified')
             self.reported_login_error = None
             self.set(error=None)
             while self._run_session():
-                log('Settings changed: reloading the strategy')
+                log.info('Settings changed: reloading the strategy')
         except ConnectionLost as e:
-            log(f'Bot stopped: {e}')
+            log.error(f'Lost the connection: {e}')
             self.set(error=str(e))
             self.notifier.notify('error', '⚠️ Bot lost its connection', str(e), priority='high')
             self.on_connection_lost()
         except Exception as e:
-            log(f'Bot error: {e}')
-            traceback.print_exc()
+            log.exception(f'The bot stopped because of an error: {e}')
             self.set(error='The bot stopped because of an error. See the server log for details.')
             self.notifier.notify('error', '⚠️ Bot stopped by an error', f'Bot error: {e}', priority='urgent')
         finally:
-            log('\n' + '=' * 60)
-            log('TRADING BOT STOPPED')
-            log('=' * 60)
+            log.info('Bot stopped')
             self.set(running=False)
 
     def _make_executor(self, mode, on_fill):
@@ -340,7 +334,7 @@ class BotRunner:
             return PaperExecutor(self.paper, self.paper_lock, on_fill)
 
         def on_problem(message):
-            self.log(f'⚠️ {message}')
+            log.warning(message)
             self.notifier.notify('error', '⚠️ Order problem', message, priority='high')
 
         return LiveExecutor(
@@ -352,7 +346,6 @@ class BotRunner:
             on_problem=on_problem,
             on_event=self._record_or_fail,  # no real order without its record
             on_fill=on_fill,
-            log=self.log,
         )
 
     def _new_session(self, settings, clock):
@@ -381,12 +374,12 @@ class BotRunner:
         settings, strategy = run.settings, run.strategy
         style = 'daily swing' if is_swing(settings) else 'intraday'
         summary = f'{STRATEGIES.get(strategy.name, strategy.name)}, {style}, {run.executor.mode.lower()} account'
-        self.log(f'Monitoring stocks: {", ".join(run.watched)}')
-        self.log(f'Strategy: {summary} (needs {strategy.lookback} prices)')
+        log.info(f'Monitoring stocks: {", ".join(run.watched)}')
+        log.info(f'Strategy: {summary} (needs {strategy.lookback} prices)')
         if strategy.name == 'sma':
             window, buffer = strategy_params(settings)
-            self.log(f'  SMA window: {window} | buffer: {buffer}')
-        self.log(
+            log.info(f'SMA window: {window} | buffer: {buffer}')
+        log.info(
             f'Stop-loss: {settings.get("stop_loss_pct")} | Take-profit: {settings.get("take_profit_pct")} | '
             f'Most invested: {settings.get("max_invested_pct")} | Moving together: {settings.get("max_similar_pct")} | '
             f'Daily loss limit: {settings.get("max_daily_loss_pct")} | PDT guard: {settings.get("pdt_guard", True)}'
@@ -410,7 +403,7 @@ class BotRunner:
             recent = self.store.recent_prices(stock, run.strategy.history_cap, max_age_minutes=20, now=startup)
             if recent:
                 run.strategy.seed_history(stock, recent)
-                self.log(f'  {stock}: warmed up with {len(recent)} saved prices')
+                log.info(f'{stock}: warmed up with {len(recent)} saved prices')
         why = 'Because of an error'
         try:
             reload = self._loop(run, clock)
@@ -431,7 +424,7 @@ class BotRunner:
         except Exception as e:
             if run.settings_ok:
                 message = f"The settings can't be read, so no new positions are opened: {e}"
-                self.log(f'⚠️ {message}')
+                log.warning(message)
                 self.notifier.notify('error', '⚠️ Settings problem', message, priority='high')
             run.settings_ok = False
             return None
@@ -446,12 +439,12 @@ class BotRunner:
         prices -> daily loss check -> signal per stock -> decision (stop-loss, take-profit,
         PDT, cooldown) -> order -> dashboard state -> wait
         """
-        log = self.log
         settings = run.settings
         swing = is_swing(settings)
         check_interval = int(settings.get('check_interval', 30))
         lead = dt.timedelta(minutes=int(settings.get('swing_decision_lead_minutes', 15)))
         failures = 0
+        said_closed = None
         traded_today = None  # date the market was last seen open (for the daily summary)
         while not self.stop_event.is_set():
             change = self._settings_changed(run)
@@ -468,7 +461,10 @@ class BotRunner:
                 if traded_today is not None:
                     self.send_daily_summary(traded_today, run.executor.mode)  # the market just closed
                     traded_today = None
-                log(f'Market closed ({market["reason"]}). Next open: {market.get("next_open_label")}')
+                closed = f'Market closed ({market["reason"]}). Next open: {market.get("next_open_label")}'
+                if closed != said_closed:  # once, not every minute of the night
+                    log.info(closed)
+                    said_closed = closed
                 self._wait(60, step=10)  # re-check the clock each minute
                 continue
 
@@ -479,7 +475,7 @@ class BotRunner:
                 if decided or now < decides_at:
                     self._wait(60, step=10)  # one decision a day, near the close
                     continue
-                log(f'Daily swing decision for {now.date()}')
+                log.info(f'Daily swing decision for {now.date()}')
 
             run.iteration += 1
             try:
@@ -491,17 +487,16 @@ class BotRunner:
                 if swing:
                     run.day.set_swing_decided(now.date())  # only now: a failed try is repeated in a minute
                     self.set(swing={'decides_at': decides_at.isoformat(timespec='minutes'), 'decided_today': True})
-                    log(f'Next swing decision: next trading day, {lead.seconds // 60} min before the close')
+                    log.info(f'Next swing decision: next trading day, {lead.seconds // 60} min before the close')
                     continue
             except Exception as e:
                 failures += 1
-                log(f'Error in iteration: {e}')
-                traceback.print_exc()
+                log.exception(f'A price check failed: {e}')
                 self.notifier.notify('error', '⚠️ Bot error', f'Error in iteration: {e}', priority='high')
                 if failures >= MAX_FAILED_CHECKS:
                     raise ConnectionLost(f'{failures} checks in a row failed; reconnecting to Robinhood') from e
 
-            log(f'\nWaiting {60 if swing else check_interval} seconds...')
+            log.debug(f'Waiting {60 if swing else check_interval} seconds...')
             self._wait(*((60, 10) if swing else (check_interval,)))
         return False
 
@@ -517,12 +512,12 @@ class BotRunner:
             try:
                 closes = [close for day, close in self.broker.daily_bars(stock, strategy.history_cap) if day < today]
             except Exception as e:
-                self.log(f"  {stock}: couldn't load daily history ({e})")
+                log.warning(f"{stock}: couldn't load daily history ({e})")
                 failed += 1
                 continue
             strategy.seed_history(stock, closes)
             if len(closes) < strategy.lookback - 1:
-                self.log(f'  {stock}: only {len(closes)} daily closes, need {strategy.lookback - 1}: waiting')
+                log.warning(f'{stock}: only {len(closes)} daily closes, need {strategy.lookback - 1}: waiting')
         if failed == len(stocks):
             raise RuntimeError('No daily history could be loaded')  # tried again in a minute
         return strategy
@@ -544,15 +539,14 @@ class BotRunner:
             title, text = daily_summary_message(day, trades, equity, start_equity, mode=mode)
             self.notifier.notify('daily_summary', title, text, priority='low')
         except Exception as e:
-            self.log(f'Daily summary failed: {e}')
+            log.warning(f'Daily summary failed: {e}')
 
     def _report_fills(self, fills, run):
         """Dashboard log and notification for fills. The executor has already saved them."""
         mode = run.executor.mode
         for fill in fills:
-            icon = '🟢' if fill.side == 'BUY' else '🔴'
             result = '' if fill.pnl is None else f' P/L ${fill.pnl:+,.2f}'
-            self.log(f'{icon} {fill.side}: {fill.symbol} - {fill.shares:g} @ ${fill.price} ({fill.reason}){result}')
+            log.info(f'{mode} {fill.side} {fill.shares:g} {fill.symbol} @ ${fill.price} ({fill.reason}){result}')
             self.add_trade_log(fill.symbol, fill.side, fill.shares, fill.price)
             self.notifier.notify(
                 'trade',
@@ -581,7 +575,7 @@ class BotRunner:
             try:
                 bars = [bar for bar in self.broker.daily_bars(symbol, SIMILAR_WINDOW_DAYS + 1) if bar[0] < today]
             except Exception as e:
-                self.log(f"  {symbol}: couldn't load daily history ({e})")
+                log.warning(f"{symbol}: couldn't load daily history ({e})")
                 bars = []
             run.closes[symbol] = (today, now + HISTORY_RETRY, bars)
         return {symbol: run.closes[symbol][2] for symbol in symbols}
@@ -600,29 +594,30 @@ class BotRunner:
 
     def _tick(self, run):
         """One pass over every stock. Returns False if trading was halted."""
-        log = self.log
         settings, strategy, executor, book = run.settings, run.strategy, run.executor, run.executor.book
         now_et = MarketClock.now()
         today = now_et.date()
-        log(f'\n--- Iteration {run.iteration} at {now_et.strftime("%H:%M:%S")} ET ---')
+        log.debug(f'Price check {run.iteration}')
 
         # A real order connection may trade in an account of its own
         account = self.order_connection.balances() if run.executor.mode == 'LIVE' else self.broker.account()
         cash, equity = account['cash'], account['equity']
         price_dict = self.broker.latest_prices(run.watched)
         holdings = self.broker.holdings(run.watched)
-        log(f'Account cash: ${cash:,.2f} | Account equity: ${equity:,.2f}')
+        log.debug(f'Account cash: ${cash:,.2f} | Account equity: ${equity:,.2f}')
 
         with self.paper_lock:
             if not book.initialized:  # only paper: a live bot doesn't start without its limit
                 starting = float(settings.get('paper_starting_cash') or cash or 10_000)
                 book.start(starting, now_et)
-                log(f'🧪 Paper portfolio started with ${starting:,.2f}')
+                log.info(f'Paper portfolio started with ${starting:,.2f}')
         executor.begin(cash)
         value_prices, unpriced = self._value_prices(book, price_dict)
         with self.paper_lock:
             book_equity, book_cash = book.equity(value_prices), book.cash
-        log(f'{executor.mode.title()} cash: ${book_cash:,.2f} | {executor.mode.title()} equity: ${book_equity:,.2f}')
+        log.debug(
+            f'{executor.mode.title()} cash: ${book_cash:,.2f} | {executor.mode.title()} equity: ${book_equity:,.2f}'
+        )
 
         # Daily loss limit on the portfolio the bot is trading: halt until resumed
         tripped, loss_message = run.loss_guard.check(book_equity, today)
@@ -643,7 +638,7 @@ class BotRunner:
                 break  # the kill switch takes effect between orders
             try:
                 price = price_dict[stock]
-                log(f'\n{stock}: ${price:.2f}')
+                log.debug(f'{stock}: ${price:.2f}')
                 if price <= 0:
                     continue
                 self.store.record_price(now_et, stock, price)
@@ -662,7 +657,7 @@ class BotRunner:
                     'hint_buy': status.get('hint_buy', ''),
                     'hint_sell': status.get('hint_sell', ''),
                 }
-                log(f'  Signal: {signal}')
+                log.debug(f'{stock}: signal {signal}')
 
                 with self.paper_lock:
                     held = book.shares(stock)
@@ -672,7 +667,7 @@ class BotRunner:
                     continue
                 waiting = executor.blocked(stock, now_et)
                 if waiting:
-                    log(f'  {waiting}')
+                    log.debug(f'{stock}: {waiting}')
                     decisions[stock] = waiting
                     continue
                 buying = signal == 'BUY' and held <= 0
@@ -696,7 +691,7 @@ class BotRunner:
                     guard = self._pdt_guard(settings, run.clock, executor.mode)
                     allowed, pdt_message = guard.sell_allowed(stock, equity, today)
                     if not allowed:
-                        log(f'  ⚠️ {pdt_message}')
+                        log.warning(f'{stock}: {pdt_message}')
                         decision.action, decision.reason = None, pdt_message
 
                 decisions[stock] = decision.reason
@@ -705,17 +700,17 @@ class BotRunner:
                     try:
                         fills = place(stock, decision.shares, decision.limit, decision.reason, now_et)
                     except OrderNotPlaced as e:
-                        log(f'  {decision.action} skipped: {e}')
+                        log.warning(f'{stock}: {decision.action} skipped: {e}')
                         decisions[stock] = str(e)
                         continue
                     self._report_fills(fills, run)
                 elif held > 0:
-                    log(f'  Holding {held:g} shares')
+                    log.debug(f'{stock}: holding {held:g} shares')
 
                 if status.get('indicator'):
-                    log(f'  {status["indicator"]}')
+                    log.debug(f'{stock}: {status["indicator"]}')
             except Exception as e:
-                log(f'Error processing {stock}: {e}')
+                log.warning(f'{stock} could not be checked: {e!r}')
 
         # Equity snapshot (the store keeps at most one a minute) and dashboard state
         with self.paper_lock:

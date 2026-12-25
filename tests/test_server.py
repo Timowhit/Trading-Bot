@@ -13,12 +13,13 @@ import pytest
 from flask import Flask, jsonify, request
 from werkzeug.middleware.proxy_fix import ProxyFix
 
+from tradingbot.logs import LOG_FILE_NAME
 from tradingbot.web.server import MAX_REQUEST_BYTES, open_server
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 START_TIMEOUT_SECONDS = 30
 # The owner's settings, and PYTHONUNBUFFERED, which Render does not set and which would hide QA-017
-HIDDEN_VARIABLES = ('ROBINHOOD_', 'NOTIFY_', 'DB_', 'SECRETS_', 'PYTHONUNBUFFERED')
+HIDDEN_VARIABLES = ('ROBINHOOD_', 'NOTIFY_', 'DB_', 'SECRETS_', 'LOG_', 'PYTHONUNBUFFERED')
 
 
 def make_app(is_cloud):
@@ -161,6 +162,7 @@ def test_program_serves_with_the_production_server(tmp_path):
         output = process.communicate()[0].decode('utf-8')
     # Killed, so only what was written as it happened is here: a hosted bot's log must not wait in a buffer (QA-017)
     assert 'Automatic start:' in output
+    assert 'Automatic start:' in (tmp_path / LOG_FILE_NAME).read_text(encoding='utf-8')
 
 
 def test_second_copy_exits_before_its_bot_starts(tmp_path):
@@ -175,3 +177,4 @@ def test_second_copy_exits_before_its_bot_starts(tmp_path):
     assert 'Automatic start:' not in output
     assert 'already in use' in output
     assert 'Traceback' not in output
+    assert not (tmp_path / LOG_FILE_NAME).exists()  # it belongs to the copy that is running

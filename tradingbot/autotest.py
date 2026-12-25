@@ -11,14 +11,16 @@ intraday trading, it waits for the user to apply it.
 import datetime as dt
 import hashlib
 import json
+import logging
 import threading
-import traceback
 
 from .market_clock import MarketClock
 from .notify import NullNotifier
 from .optimizer import STRATEGY_KEYS, TEST_DAYS, TRADING_DAYS_PER_YEAR, Cancelled, evaluate
 from .preferences import preferences_from
 from .settings import default_settings, stocks_from, validate_risk_settings
+
+log = logging.getLogger(__name__)
 
 HISTORY_DAYS = 5 * TRADING_DAYS_PER_YEAR  # the most Robinhood gives for daily bars
 CHECK_SECONDS = 300  # how often to look for a new day or changed settings
@@ -88,17 +90,16 @@ class StrategyTester:
         store: tradingbot.storage.Store
         login_check: callable returning None when the broker is ready, else an error message
         notifier: tradingbot.notify.Notifier
-        now, log: injectable for tests
+        now: injectable for tests
     """
 
-    def __init__(self, broker, settings, store, login_check, notifier=None, now=MarketClock.now, log=print):
+    def __init__(self, broker, settings, store, login_check, notifier=None, now=MarketClock.now):
         self.broker = broker
         self.settings = settings
         self.store = store
         self.login_check = login_check
         self.notifier = notifier or NullNotifier()
         self.now = now
-        self.log = log
 
         self.thread = None
         self._stop = threading.Event()
@@ -143,8 +144,7 @@ class StrategyTester:
             try:
                 self.check()
             except Exception as e:  # keep testing tomorrow whatever went wrong today
-                self.log(f'Strategy test check failed: {e}')
-                traceback.print_exc()
+                log.exception(f'Strategy test check failed: {e}')
             self._wake.wait(CHECK_SECONDS)
 
     # ---------------- one run ----------------
@@ -167,8 +167,7 @@ class StrategyTester:
         except PricesUnavailable as e:
             run, error = None, str(e)
         except Exception as e:  # the details go to the log, not to the browser
-            self.log(f'Strategy test failed: {e}')
-            traceback.print_exc()
+            log.exception(f'Strategy test failed: {e}')
             run, error = None, 'It will be tried again in half an hour. See the server log for details.'
         finally:
             with self._lock:
@@ -194,7 +193,7 @@ class StrategyTester:
         error = self.login_check()
         if error:
             raise PricesUnavailable(f'Prices are not available: {error}')
-        self.log(f'Testing strategies on daily prices through {day}...')
+        log.info(f'Testing strategies on daily prices through {day}...')
         history, missing = {}, []
         for symbol in stocks_from(settings):
             bars = [(d, close) for d, close in self.broker.daily_bars(symbol, HISTORY_DAYS) if d <= day]
@@ -211,7 +210,7 @@ class StrategyTester:
             'missing_symbols': missing,
         }
         run['id'] = self.store.record_backtest(now, run)
-        self.log(f'Strategy test finished: {run["summary"]}')
+        log.info(f'Strategy test finished: {run["summary"]}')
         return run
 
     def _follow_up(self, run):
@@ -231,7 +230,7 @@ class StrategyTester:
             error = apply_recommendation(self.settings, self.store, run, automatic=True)
             applied = error is None
             if error:
-                self.log(f'Recommendation not applied: {error}')
+                log.warning(f'Recommendation not applied: {error}')
         key = json.dumps([run['settings_hash'], run['recommendation']['changes']], sort_keys=True)
         if not applied and self.store.get_json('backtest_notified') == key:
             return  # the same advice as last time

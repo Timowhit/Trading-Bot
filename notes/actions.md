@@ -3,7 +3,7 @@
 Every open task, for everyone, lives here and nowhere else. Other files point to a task by ID and never keep its status. When a task is finished and verified it moves to [archive.notes.md](archive.notes.md) and is removed from this file.
 
 - Goals, plans and decisions: [notes.md](notes.md). QA findings: [tester_findings.md](tester_findings.md). Ideas nobody has approved: [future/](future/2026-12-24-ideas-backlog.md).
-- Last checked against the code: 2026-12-25 (commit `1998bee`, merged pull requests up to #38).
+- Last checked against the code: 2026-12-25 (commit `3fd2c98`, merged pull requests up to #39).
 
 ## Legend
 
@@ -48,7 +48,6 @@ Each has a recommendation. Claude continues with other work until it is answered
 
 - [ ] **CLD-008** — Serve the dashboard with a production web server instead of Flask's development server. It must stay a single process, or two copies of the bot would trade. | Owner: Claude | Status: Needs Verification (merged in #19 and live on Render since 2026-12-25; still to be run once on Windows) | Priority: P1 | Refs: `Trading_Bot_Dashboard.py`, `render.yaml`
 - [ ] **CLD-010** — Warn before the Robinhood login expires, and show the login's age. | Owner: Claude | Status: Not Started | Priority: P1 | Start: Now
-- [ ] **CLD-011** — Replace `print` with proper logging: levels, and a file that does not grow forever. | Owner: Claude | Status: Not Started | Priority: P2 | Start: Now (touches most files)
 
 ### 4.3 Pages
 

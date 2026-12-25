@@ -12,9 +12,12 @@ the page to poll, and turns robin_stocks' input() calls into "show a code box on
 the page and wait for the user to submit it".
 """
 
+import logging
 import queue
 import threading
 import time
+
+log = logging.getLogger(__name__)
 
 
 class RobinhoodLogin:
@@ -140,13 +143,13 @@ class RobinhoodLogin:
                 username, password, store_session=True, expiresIn=expires_in, mfa_code=mfa_code or None
             )
         except Exception as e:  # robin_stocks raises on some network/API errors
-            print(f'❌ Robinhood login error: {e}')
+            log.error(f'Robinhood login error: {e}')
             result = None
         if isinstance(result, dict) and result.get('access_token'):
             try:
                 self._on_success()
             except Exception as e:
-                print(f'⚠️ Logged in, but saving the session failed: {e}')
+                log.warning(f'Logged in, but saving the session failed: {e}')
             self._set(attempt, status=self.SUCCESS, code_channel=None, message='Connected to Robinhood.')
         else:
             with self._lock:

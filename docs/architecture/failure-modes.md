@@ -45,6 +45,9 @@ Tests are in `tests/test_failure_modes.py` unless named.
 | The saved login has expired | The bot does not start and says why | `test_login_failure_stops_with_error` in `tests/test_bot_runner.py` |
 | One of two saved logins has expired | The other is tried after a restart | `test_redeploy_tries_every_saved_session` in `tests/test_saved_session.py` |
 | The hosted program is killed | Everything it printed is already in the host's log | `test_program_serves_with_the_production_server` in `tests/test_server.py` |
+| The log file can't be written, or the disk is full | The bot carries on; the console still has every message | `test_a_folder_that_cannot_be_written_only_warns`, `test_a_full_disk_does_not_stop_the_caller` in `tests/test_logs.py` |
+| Another program has the log file open when it is full (Windows) | Writing goes on in the same file; older parts are kept | `test_file_held_open_by_another_program_loses_nothing` in `tests/test_logs.py` |
+| An error message quotes a login, token or account number | It is hidden in the log | `test_secrets_are_hidden`, `test_a_traceback_hides_secrets_too` in `tests/test_logs.py` |
 | A second copy of the program is started | It exits before its bot can trade | `test_second_copy_exits_before_its_bot_starts` in `tests/test_server.py` |
 | An automatic strategy test fails | Reported and retried later; settings unchanged | `test_failure_is_reported_and_retried_later` in `tests/test_autotest.py` |
 | A notification channel fails | Logged; other channels and the loop carry on | `test_failing_channel_is_logged_and_others_still_send` in `tests/test_notify.py` |

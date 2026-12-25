@@ -68,7 +68,7 @@ def secrets(tmp_path):
 
 @pytest.fixture
 def signin(server, secrets, clock):
-    return AgentLogin(secrets, post=server.post, now=clock.epoch, log=lambda *_: None)
+    return AgentLogin(secrets, post=server.post, now=clock.epoch)
 
 
 def returned(url, **changes):
@@ -86,7 +86,7 @@ class Setup:
     """The connection behind the bot's real LiveExecutor."""
 
     def __init__(self, server, signin, clock, tmp_path):
-        self.server, self.clock, self.logs, self.problems = server, clock, [], []
+        self.server, self.clock, self.problems = server, clock, []
         self.store = Store(str(tmp_path / 'bot.sqlite3'))
         self.quotes = FakeRobinhood(prices={'AAA': 100.0})
         self.signin = signin
@@ -95,9 +95,7 @@ class Setup:
 
     def restart(self):
         self.book = PaperPortfolio(self.store, key=LIVE_BOOK_KEY)
-        self.agent = RobinhoodAgent(
-            self.signin, self.details, permitted=True, post=self.server.post, log=self.logs.append
-        )
+        self.agent = RobinhoodAgent(self.signin, self.details, permitted=True, post=self.server.post)
         self.executor = LiveExecutor(
             RobinhoodBroker(self.quotes),
             self.agent,
@@ -105,7 +103,6 @@ class Setup:
             self.book,
             threading.Lock(),
             on_problem=self.problems.append,
-            log=self.logs.append,
         )
         self.executor._check_certain = self._check_certain(self.executor._check_certain)
         self.executor.begin(1000)
@@ -302,12 +299,12 @@ def test_an_order_is_sent_as_asked_and_followed_until_filled(bot, server):
     assert bot.book.orders == [] and bot.book.shares('AAA') == 2 and bot.book.cash == 1000 - 199
 
 
-def test_a_refused_order_is_reported_without_the_account_number(bot):
+def test_a_refused_order_is_reported_without_the_account_number(bot, caplog):
     bot.server.next_place = 'refuse'
     with pytest.raises(OrderNotPlaced) as error:
         bot.buy()
     assert 'insufficient buying power' in str(error.value)
-    assert ACCOUNT not in str(error.value) + ''.join(bot.problems + bot.logs)
+    assert ACCOUNT not in str(error.value) + ''.join(bot.problems) + caplog.text
     assert bot.book.orders == []
 
 

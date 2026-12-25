@@ -98,7 +98,6 @@ def make_bot(tmp_path):
             paper_lock=threading.Lock(),
             login_check=lambda: None,
             clock_factory=lambda settings: AlwaysOpen(),
-            log=lambda message: None,
         )
         recorder = Recorder()
         runner.notifier = Notifier([recorder], background=False, settings_loader=runner.settings.load)

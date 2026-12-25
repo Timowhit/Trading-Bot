@@ -129,6 +129,7 @@ Trading-Bot/
 │   ├── strategy.py            #   the 5 strategies' signals
 │   ├── engine.py              #   signal + account → order decision (shared with backtests)
 │   ├── risk.py                #   limit prices, stop-loss/take-profit, PDT guard, daily loss limit
+│   ├── logs.py                #   The log: line format, bot.log, hiding secrets
 │   ├── market_clock.py        #   Eastern-time hours, weekends, NYSE holidays, early closes
 │   ├── paper.py               #   simulated cash and positions for PAPER mode
 │   ├── storage.py             #   SQLite: trades, equity snapshots, recent prices
@@ -177,6 +178,7 @@ Created automatically when the app runs, and never committed:
 | `.env` | Robinhood username and password (local mode) |
 | `.bot_secrets.json` | Robinhood session token, dashboard password hash, session key |
 | `bot_data.sqlite3` | Trade journal, equity history, recent prices, paper portfolio |
+| `bot.log` | What the bot did and what went wrong, with older parts in `bot.log.1` to `bot.log.4` (about 10 MB in total) |
 
 
 ## ☁️ Cloud Deployment (Render)
@@ -513,6 +515,13 @@ Update the dependencies and try again:
 ```bash
 pip install -r requirements.txt
 ```
+
+### Finding out what went wrong
+
+Open `bot.log`, next to `bot_settings.json`, or the **Logs** tab in Render. Look for `WARNING` and
+`ERROR`; times are Eastern. The window also shows the details of every price check, which the file
+leaves out. Logins, tokens and account numbers are replaced by `***`, but read a log before you
+share it.
 
 ### Port Already in Use
 

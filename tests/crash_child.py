@@ -46,7 +46,7 @@ def main(path, side, mode, moment):
         return
     rh = FakeRobinhood()
     rh.outside = {'AAA': 2}  # the account holds what the book says
-    executor = LiveExecutor(RobinhoodBroker(rh), rh, lambda: True, book, threading.Lock(), log=lambda *a: None)
+    executor = LiveExecutor(RobinhoodBroker(rh), rh, lambda: True, book, threading.Lock())
     executor.begin(50_000)
     getattr(executor, side.lower())('AAA', 1, 110.0, 'test', now)
     rh.fill()
