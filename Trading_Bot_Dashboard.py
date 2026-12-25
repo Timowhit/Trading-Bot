@@ -12,18 +12,22 @@ Files it creates (never commit them):
     .env                   Robinhood username/password (local mode; the setup page writes it)
     bot_settings.json      your settings (stocks, strategy, risk); defaults in tradingbot/settings.py
     .bot_secrets.json      Robinhood session token, dashboard password hash, session key
+    bot.log                what the bot did, with older parts in bot.log.1 to bot.log.4
     bot_data.sqlite3       trade journal, equity history, recent prices, paper portfolio
 
 Cloud mode turns on when the host sets PORT (Render, Railway, ...). See README.md.
 """
 
 import errno
+import logging
 import os
 import secrets
 import sys
 import threading
 import time
 import webbrowser
+from importlib.metadata import PackageNotFoundError
+from importlib.metadata import version as package_version
 
 import robin_stocks.robinhood as rh
 import robin_stocks.robinhood.authentication as rh_auth_module
@@ -36,6 +40,7 @@ from tradingbot.autotest import StrategyTester
 from tradingbot.bot import BotRunner
 from tradingbot.broker import RobinhoodBroker
 from tradingbot.credentials import credentials_exist
+from tradingbot.logs import LOG_FILE_NAME, log_robin_stocks, log_to_console, log_to_file
 from tradingbot.market_clock import MarketClock  # noqa: F401  (tests use it through this module)
 from tradingbot.notify import Notifier, channels_from_env
 from tradingbot.paper import PaperPortfolio
@@ -52,6 +57,8 @@ from tradingbot.web import Services, create_app
 from tradingbot.web import auth as web_auth
 from tradingbot.web.server import open_server
 from tradingbot.web_security import LoginRateLimiter
+
+log = logging.getLogger('tradingbot.main')
 
 # Values in .env are read literally (passwords may contain $)
 load_dotenv(interpolate=False)
@@ -74,6 +81,8 @@ SETTINGS_FILE = os.getenv('SETTINGS_FILE', 'bot_settings.json')
 _settings_dir = os.path.dirname(SETTINGS_FILE)
 if _settings_dir:
     os.makedirs(_settings_dir, exist_ok=True)
+
+LOG_FILE = os.getenv('LOG_FILE') or os.path.join(_settings_dir, LOG_FILE_NAME)
 
 # Sensitive values live in a separate owner-only file, never in bot_settings.json
 SECRETS = SecretStore.next_to(SETTINGS_FILE)
@@ -103,8 +112,6 @@ try:
 except SecretsFileError as e:
     sys.exit(_secrets_file_help(e))
 _moved_secrets = SECRETS.migrate_from_settings(SETTINGS_FILE)
-if _moved_secrets:
-    print(f'🔒 Moved {len(_moved_secrets)} sensitive value(s) out of {SETTINGS_FILE} into the secret store')
 
 
 def _load_secret_key():
@@ -122,6 +129,7 @@ PAPER = PaperPortfolio(STORE)
 paper_lock = threading.Lock()
 
 limit_request_time(rh_helper.SESSION, REQUEST_SECONDS)
+log_robin_stocks(rh_helper, rh_auth_module)
 
 # Robinhood: saved-session restore (never triggers 2FA) and the Connect page's background login
 RH_SESSION = RobinhoodSession(rh, rh_helper, SECRETS, RH_TOKEN_PATH)
@@ -250,93 +258,37 @@ def open_browser():
     webbrowser.open(f'http://127.0.0.1:{PORT}')
 
 
-if __name__ == '__main__':
-    # This block runs when you execute: python trading_bot_dashboard.py
-
-    # A host's log is a pipe, which Python fills in large blocks: write each line as it happens instead
-    if sys.stdout is not None:
-        sys.stdout.reconfigure(line_buffering=True)
-
-    # Print startup banner
-    print('=' * 60)
-    print('🤖 ROBINHOOD TRADING BOT WITH DASHBOARD')
-    if IS_CLOUD:
-        print('   ☁️  CLOUD MODE')
-    print('=' * 60)
-    print()
-
-    # robin-stocks before 3.1 crashes on Robinhood's device-approval login with KeyError: 'detail'
+def log_old_robin_stocks():
+    """robin-stocks before 3.1 crashes on Robinhood's device-approval login with KeyError: 'detail'."""
     try:
-        from importlib.metadata import version as _pkg_version
+        version = package_version('robin-stocks')
+        too_old = tuple(int(part) for part in version.split('.')[:2]) < (3, 1)
+    except (PackageNotFoundError, ValueError):
+        return
+    if too_old:
+        log.error(
+            f"robin-stocks {version} is too old: Robinhood logins will fail with 'detail'. "
+            'Run: pip install -r requirements.txt'
+        )
 
-        _rs_version = _pkg_version('robin-stocks')
-        if tuple(int(p) for p in _rs_version.split('.')[:2] if p.isdigit()) < (3, 1):
-            print(f"❌ robin-stocks {_rs_version} is too old: Robinhood logins will fail with 'detail'.")
-            print('   Run: pip install -r requirements.txt')
-            print()
-    except Exception:
-        pass
 
-    # Restore and verify Robinhood session on startup
-    print('🔑 Setting up Robinhood session...')
-
-    # Try to restore token file from settings (but don't login yet)
-    token_restored = RH_SESSION.restore_token()
-
-    if token_restored:
-        print('   Token restored - will verify on first request')
-    else:
-        print("   No saved token - you'll need to connect via /auth-robinhood")
-
-    print()
-
-    # Cloud-specific checks
+def log_setup_problems():
+    """What the owner still has to set up, and where the dashboard is."""
     if IS_CLOUD:
-        print(f'🌐 Starting server on port {PORT}...')
-        print()
-
-        # Check for required environment variables
+        log.info(f'Cloud mode: the dashboard is on port {PORT}, at the address your host gives it')
         if not os.getenv('ROBINHOOD_USERNAME') or not os.getenv('ROBINHOOD_PASSWORD'):
-            print('⚠️  WARNING: ROBINHOOD_USERNAME and ROBINHOOD_PASSWORD not set!')
-            print('   Set these environment variables to enable trading.')
-            print()
-
+            log.warning('ROBINHOOD_USERNAME and ROBINHOOD_PASSWORD are not set: set both to enable trading')
         if not os.getenv('DASHBOARD_PASSWORD'):
-            print('⚠️  WARNING: DASHBOARD_PASSWORD not set!')
-            print('   Anyone can access your dashboard without a password!')
-            print('   Set DASHBOARD_PASSWORD environment variable for security.')
-            print()
-        else:
-            print('✅ Dashboard password protection enabled')
-            print()
+            log.warning('DASHBOARD_PASSWORD is not set: the dashboard needs it in the cloud')
+        return
+    log.info(f'The dashboard opens in your browser: http://127.0.0.1:{PORT}')
+    if not check_credentials_exist():
+        log.warning(f'No Robinhood login saved yet: enter it at http://127.0.0.1:{PORT}/setup')
+    log.info('Press Ctrl+C or close this window to stop the bot. Closing the browser tab does not stop it.')
 
-        print('Your dashboard URL will be provided by your cloud platform.')
-        print()
-    else:
-        # Local mode
-        print('Starting web server...')
-        print('Dashboard will open in your browser automatically.')
-        print()
-        print('URLs:')
-        print(f'  Dashboard:         http://127.0.0.1:{PORT}')
-        print(f'  Settings:          http://127.0.0.1:{PORT}/settings')
-        print(f'  Strategy Select:   http://127.0.0.1:{PORT}/select-strategy')
-        print(f'  Setup:             http://127.0.0.1:{PORT}/setup')
-        print()
 
-        # Check if credentials exist and inform user
-        if not check_credentials_exist():
-            print('⚠️  No .env file found - you will be prompted to enter credentials')
-        else:
-            print('✅ Credentials found in .env file')
-            print('📊 You will be prompted to select a trading strategy')
-            print('   (auto-selects recommended strategy after 30 seconds)')
-
-        print()
-        print('Press Ctrl+C to stop the server.')
-        print('Closing the browser tab does NOT stop the bot; close this window to stop it.')
-
-    print('=' * 60)
+if __name__ == '__main__':
+    log_to_console()
 
     # Open the port before anything can trade: a second copy started by mistake stops here.
     # Locally, listen on this computer only; set HOST=0.0.0.0 to allow other devices
@@ -346,10 +298,19 @@ if __name__ == '__main__':
         server = open_server(app, host, PORT, is_cloud=IS_CLOUD)
     except OSError as e:
         if e.errno == errno.EADDRINUSE:
-            print(f'❌ Port {PORT} is already in use. The bot may already be running in another window.')
+            log.error(f'Port {PORT} is already in use. The bot may already be running in another window.')
         else:
-            print(f'❌ Could not open {host}:{PORT}: {e}')
+            log.error(f'Could not open {host}:{PORT}: {e}')
         sys.exit(1)
+    log_to_file(LOG_FILE)  # only now: a second copy must not write to it
+    log.info('Robinhood trading bot with dashboard')
+
+    if _moved_secrets:
+        log.info(f'Moved {len(_moved_secrets)} sensitive value(s) out of {SETTINGS_FILE} into the secret store')
+    log_old_robin_stocks()
+    log_setup_problems()
+    if not RH_SESSION.restore_token():  # only puts the file back; the first request checks it
+        log.warning('No saved Robinhood login: use Connect Robinhood on the dashboard')
 
     # Start browser opener in background thread (local mode only)
     if not IS_CLOUD:

@@ -75,9 +75,7 @@ def make_runner(tmp_path, broker, settings=None, notifier=None):
     sf = SettingsFile(str(tmp_path / 'bot_settings.json'))
     sf.save({**(settings or {})})
     store = Store.next_to(sf.path)
-    return BotRunner(
-        broker, sf, store, PaperPortfolio(store), threading.Lock(), lambda: None, log=lambda *a: None, notifier=notifier
-    )
+    return BotRunner(broker, sf, store, PaperPortfolio(store), threading.Lock(), lambda: None, notifier=notifier)
 
 
 @pytest.mark.parametrize('sma_days,buffer', [(20, 0.03), (10, 0.02), (5, 0.01)])

@@ -109,12 +109,12 @@ def test_repeated_error_is_rate_limited():
     assert len(rec.sent) == 3
 
 
-def test_failing_channel_is_logged_and_others_still_send():
-    good, logs = Recorder(), []
-    n = Notifier([Recorder(fail=True), good], background=False, log=logs.append)
+def test_failing_channel_is_logged_and_others_still_send(caplog):
+    good = Recorder()
+    n = Notifier([Recorder(fail=True), good], background=False)
     results = n.send_now('t', 'm')
     assert results == [('recorder', 'boom'), ('recorder', None)]
-    assert good.sent and 'failed: boom' in logs[0]
+    assert good.sent and 'failed: boom' in caplog.text
 
 
 def test_background_delivery():
@@ -147,7 +147,6 @@ def runner(tmp_path):
         paper=PaperPortfolio(store),
         paper_lock=threading.Lock(),
         login_check=lambda: None,
-        log=lambda *a: None,
         notifier=Notifier([rec], background=False),
     )
     r.rec = rec

@@ -46,9 +46,7 @@ def live(store, rh):
     book = PaperPortfolio(store, key=LIVE_BOOK_KEY)
     book.start(1_000, NOW)
     problems = []
-    ex = LiveExecutor(
-        RobinhoodBroker(rh), rh, lambda: True, book, threading.Lock(), on_problem=problems.append, log=lambda *a: None
-    )
+    ex = LiveExecutor(RobinhoodBroker(rh), rh, lambda: True, book, threading.Lock(), on_problem=problems.append)
     ex.problems = problems
     ex.begin(account_cash=50_000)
     return ex
@@ -191,7 +189,7 @@ def test_open_orders_survive_a_restart(live, rh, store):
     live.buy('AAA', 5, 100.0, 'dip', NOW)
     rh.fill(price=100.0)
     book = PaperPortfolio(store, key=LIVE_BOOK_KEY)
-    restarted = LiveExecutor(live.broker, rh, lambda: True, book, threading.Lock(), log=lambda *a: None)
+    restarted = LiveExecutor(live.broker, rh, lambda: True, book, threading.Lock())
     assert [f.shares for f in restarted.settle(later(30))] == [5]
     assert PaperPortfolio(store, key=LIVE_BOOK_KEY).shares('AAA') == 5
 

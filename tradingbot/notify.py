@@ -15,6 +15,7 @@ sent from a background thread, so a slow or broken channel never delays trading.
 """
 
 import json
+import logging
 import os
 import queue
 import smtplib
@@ -23,6 +24,8 @@ import time
 import urllib.parse
 import urllib.request
 from email.message import EmailMessage
+
+log = logging.getLogger(__name__)
 
 # Event kinds and the setting that turns each on (all on by default)
 EVENTS = {
@@ -179,14 +182,12 @@ class Notifier:
         self,
         channels,
         settings_loader=dict,
-        log=print,
         background=True,
         error_repeat_seconds=1800,
         clock=time.monotonic,
     ):
         self.channels = list(channels)
         self.settings_loader = settings_loader
-        self.log = log
         self.background = background
         self.error_repeat_seconds = error_repeat_seconds
         self.clock = clock
@@ -231,7 +232,7 @@ class Notifier:
         try:
             self._queue.put_nowait(item)
         except queue.Full:
-            self.log('⚠️ Notification queue full; dropping a message')
+            log.warning('Notification queue full; dropping a message')
             return False
         return True
 
@@ -267,7 +268,7 @@ class Notifier:
                 results.append((channel.name, None))
             except Exception as e:
                 # Never log the URL or token: the error text only
-                self.log(f'⚠️ Notification via {channel.name} failed: {e}')
+                log.warning(f'Notification via {channel.name} failed: {e}')
                 results.append((channel.name, str(e)))
         if results:
             name, error = results[-1]

@@ -7,8 +7,11 @@ background thread starts the bot whenever it isn't running, waiting longer after
 failed try.
 """
 
+import logging
 import threading
 import time
+
+log = logging.getLogger(__name__)
 
 CHECK_SECONDS = 10
 FIRST_RETRY_SECONDS = 30
@@ -22,15 +25,14 @@ class Autopilot:
         runner: tradingbot.bot.BotRunner
         settings: tradingbot.settings.SettingsFile
         enabled_by_default: used until the user has pressed Start or Stop once (AUTO_START_BOT)
-        clock, log: injectable for tests
+        clock: injectable for tests
     """
 
-    def __init__(self, runner, settings, enabled_by_default=False, clock=time.monotonic, log=print):
+    def __init__(self, runner, settings, enabled_by_default=False, clock=time.monotonic):
         self.runner = runner
         self.settings = settings
         self.enabled_by_default = enabled_by_default
         self.clock = clock
-        self.log = log
         self.failures = 0
         self.last_start = None
         self.lock = threading.Lock()  # a Stop can't slip in between a check and its start
@@ -89,11 +91,11 @@ class Autopilot:
                 return
             self.failures += 1  # forgotten once the bot has run steadily for a while
             started, message = self._start()
-            self.log(f'🔁 Automatic start: {message}')
+            log.info(f'Automatic start: {message}')
 
     def start_background(self):
         if self.enabled:
-            self.log('▶️  Automatic trading is on: the bot starts by itself')
+            log.info('Automatic trading is on: the bot starts by itself')
         thread = threading.Thread(target=self._run, name='autopilot', daemon=True)
         thread.start()
         return thread
@@ -103,5 +105,5 @@ class Autopilot:
             try:
                 self.check()
             except Exception as e:
-                self.log(f'⚠️ Automatic start failed, trying again soon: {e}')
+                log.warning(f'Automatic start failed, trying again soon: {e}')
             time.sleep(CHECK_SECONDS)

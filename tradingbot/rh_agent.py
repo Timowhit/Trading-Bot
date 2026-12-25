@@ -11,6 +11,7 @@ is OrderUnknown and the bot looks the order up instead.
 
 import datetime as dt
 import json
+import logging
 import re
 import time
 from decimal import Decimal, InvalidOperation
@@ -19,6 +20,8 @@ import requests
 
 from .broker import OrderRejected, OrderUnknown
 from .rh_agent_login import MCP_URL, TIMEOUT, LoginUnavailable, NotConnected
+
+log = logging.getLogger(__name__)
 
 PROTOCOL_VERSION = '2025-06-18'
 CLIENT_INFO = {'name': 'trading-bot', 'version': '1.0'}
@@ -108,14 +111,12 @@ class RobinhoodAgent:
         permitted=ROBINHOOD_ALLOWS_THIS_PROGRAM,
         post=requests.post,
         clock=time.monotonic,
-        log=print,
     ):
         self.login = login
         self.permitted = permitted
         self.order_details = order_details
         self.post = post
         self.clock = clock
-        self.log = log
         self.session = None  # (connection_id, session id or None)
         self.account = None  # (connection_id, account number)
         self.awaiting = {}  # key -> approval id of an order that may still be approved
@@ -193,11 +194,11 @@ class RobinhoodAgent:
         Robinhood wants the owner to approve this order. By then its price would be old, so take it
         back. Always raises: OrderRejected once Robinhood confirms it can't go through, else OrderUnknown.
         """
-        self.log(f'Robinhood wants you to approve the {symbol} order; withdrawing it')
+        log.warning(f'Robinhood wants you to approve the {symbol} order; withdrawing it')
         try:
             self._call('decline_trade_approval', {'account_number': account, 'approval_id': approval_id})
         except Exception as e:  # the check below decides
-            self.log(f'⚠️ Could not withdraw the {symbol} order: {_plain(e)}')
+            log.warning(f'Could not withdraw the {symbol} order: {_plain(e)}')
         try:
             states = [state for number, state in self._approvals(account) if number == approval_id]
         except Exception:
@@ -225,7 +226,7 @@ class RobinhoodAgent:
             return None
         state = str(row.get('state')).lower()
         if state not in OPEN_STATES and state not in FINAL_STATES:
-            self.log(f'⚠️ Robinhood reports an order state this bot does not know: {state[:40]}')
+            log.warning(f'Robinhood reports an order state this bot does not know: {state[:40]}')
             return None
         filled = _number(row.get('cumulative_quantity'))
         average = row.get('average_price')
@@ -268,7 +269,7 @@ class RobinhoodAgent:
         try:
             self._read('cancel_equity_order', {'account_number': self._account_number(), 'order_id': order_id})
         except (AgentError, NotConnected, LoginUnavailable) as e:
-            self.log(f'⚠️ Could not cancel an order, trying again soon: {e}')
+            log.warning(f'Could not cancel an order, trying again soon: {e}')
 
     # ---------------- the account ----------------
     def _account_number(self):

@@ -56,7 +56,6 @@ class Bench:
             lambda: self.login_error,
             self.notifier,
             now=lambda: self.now,
-            log=lambda *a: None,
         )
 
 

@@ -15,7 +15,6 @@ from tradingbot.storage import Store
 def runner(tmp_path):
     store = Store.next_to(str(tmp_path / 'bot_settings.json'))
     settings = SettingsFile(str(tmp_path / 'bot_settings.json'))
-    logs = []
     r = BotRunner(
         broker=None,
         settings=settings,
@@ -23,9 +22,7 @@ def runner(tmp_path):
         paper=PaperPortfolio(store),
         paper_lock=threading.Lock(),
         login_check=lambda: None,
-        log=logs.append,
     )
-    r.logs = logs
     return r
 
 

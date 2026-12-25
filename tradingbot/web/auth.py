@@ -1,6 +1,7 @@
 """Dashboard password: login/logout, first-time password setup, and the require_auth decorator."""
 
 import hmac
+import logging
 import os
 from functools import wraps
 
@@ -8,6 +9,8 @@ from flask import Blueprint, jsonify, redirect, render_template, request, sessio
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .context import S
+
+log = logging.getLogger(__name__)
 
 bp = Blueprint('auth', __name__)
 
@@ -63,9 +66,10 @@ def verify_password(password):
 
     # Legacy unsalted SHA-256 hashes (older versions) are no longer accepted
     if len(stored_hash) == 64 and all(c in '0123456789abcdef' for c in stored_hash):
-        print("⚠️ Dashboard password uses an outdated hash format and can't be verified.")
-        print("   Set the DASHBOARD_PASSWORD env var, or remove 'dashboard_password_hash'")
-        print('   from bot_settings.json and set a new password at /setup-password.')
+        log.warning(
+            "The dashboard password uses an outdated hash format and can't be verified. Set the DASHBOARD_PASSWORD "
+            "variable, or remove 'dashboard_password_hash' from .bot_secrets.json and set a new one at /setup-password."
+        )
         return False
 
     # Otherwise it's a plain text password from the DASHBOARD_PASSWORD env var

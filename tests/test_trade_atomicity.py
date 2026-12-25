@@ -78,7 +78,7 @@ def rh():
 def live(store, rh):
     book = PaperPortfolio(store, key=LIVE_BOOK_KEY)
     book.start(1_000, NOW)
-    executor = LiveExecutor(RobinhoodBroker(rh), rh, lambda: True, book, threading.Lock(), log=lambda *a: None)
+    executor = LiveExecutor(RobinhoodBroker(rh), rh, lambda: True, book, threading.Lock())
     executor.begin(50_000)
     return executor
 
