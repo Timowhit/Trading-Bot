@@ -9,7 +9,9 @@ In LIVE mode a second book (its own `key`) records only what the bot bought in t
 real account, so it never sells shares the user bought themselves.
 """
 
+import copy
 import datetime as dt
+from contextlib import contextmanager
 
 
 class InsufficientFunds(Exception):
@@ -28,6 +30,26 @@ class PaperPortfolio:
     @property
     def initialized(self):
         return 'cash' in self._state
+
+    @contextmanager
+    def atomic(self):
+        """
+        Save the changes made to this book inside the block together with everything else written
+        to the store there. If any of it fails, none is saved and the book is as it was before,
+        so what the running bot believes always matches the database.
+        """
+        before = copy.deepcopy(self._state)
+        orders = list(self._state.get('orders', []))
+        try:
+            with self.store.transaction():
+                yield
+        except BaseException:
+            for order, saved in zip(orders, before.get('orders', [])):
+                order.update(saved)  # callers hold on to these dicts, so restore them in place
+            if 'orders' in before:
+                before['orders'] = orders
+            self._state = before
+            raise
 
     def _save(self):
         self.store.set_json(self.key, self._state)
@@ -52,8 +74,9 @@ class PaperPortfolio:
         self._save()
 
     def reset(self, starting_cash, now=None):
-        self.store.reset_paper_history()
-        self.start(starting_cash, now)
+        with self.atomic():
+            self.store.reset_paper_history()
+            self.start(starting_cash, now)
 
     @property
     def cash(self):

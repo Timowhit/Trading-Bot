@@ -16,6 +16,7 @@ import json
 import os
 import sqlite3
 import threading
+from contextlib import contextmanager
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS trades (
@@ -94,7 +95,8 @@ class Store:
         self.path = path
         folder = os.path.dirname(os.path.abspath(path))
         os.makedirs(folder, exist_ok=True)
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()  # re-entrant, so writes can join an open transaction
+        self._depth = 0  # how many transaction() blocks are open
         self._db = sqlite3.connect(path, check_same_thread=False)
         self._db.row_factory = sqlite3.Row
         with self._lock:
@@ -108,11 +110,29 @@ class Store:
         folder = os.path.dirname(os.path.abspath(settings_file))
         return cls(os.getenv('DB_FILE', os.path.join(folder, 'bot_data.sqlite3')))
 
-    def _write(self, sql, params=()):
+    @contextmanager
+    def transaction(self):
+        """
+        Save every write made inside the block together, or none of them if it raises or the
+        program dies. Blocks may be nested: only the outermost one saves. Other threads wait for
+        it to end, so never make a network call or wait for another lock inside.
+        """
         with self._lock:
-            cur = self._db.execute(sql, params)
-            self._db.commit()
-            return cur.lastrowid
+            self._depth += 1
+            try:
+                yield
+                if self._depth == 1:
+                    self._db.commit()
+            except BaseException:
+                if self._depth == 1:
+                    self._db.rollback()
+                raise
+            finally:
+                self._depth -= 1
+
+    def _write(self, sql, params=()):
+        with self.transaction():
+            return self._db.execute(sql, params).lastrowid
 
     def _read(self, sql, params=()):
         with self._lock:
@@ -260,11 +280,10 @@ class Store:
 
     def reset_paper_history(self):
         """Wipe paper trades and paper equity (used when the paper portfolio is reset)."""
-        with self._lock:
+        with self.transaction():
             self._db.execute("DELETE FROM trades WHERE mode = 'PAPER'")
             self._db.execute("DELETE FROM equity WHERE mode = 'PAPER'")
             self._db.execute('DELETE FROM kv WHERE key = ?', (PAPER_DAY_KEY,))  # its loss limit baseline
-            self._db.commit()
         self._last_equity_ts.pop('PAPER', None)
 
     def close(self):

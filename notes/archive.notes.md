@@ -44,6 +44,12 @@ Permanent record. Open work lives in [actions.md](actions.md). Add new records a
 - **Evidence:** `test_reason_names_the_strategy_that_signalled` in `tests/test_risk_engine.py`.
 - **Outcome:** the journal names the strategy behind each signal. Trades already in the journal keep their old text.
 
+### CLD-017: Save a trade and the portfolio change together (QA-014)
+
+- **Source:** QA-014, found by reading the code. **Owner:** Claude. **Final status:** Fixed, 2026-12-25, in force once its pull request merges.
+- **Evidence:** `tests/test_trade_atomicity.py` kills the program between the two steps, for buys and sells, on paper and on a simulated real account, and makes the database refuse each write. Not tested against a real broker.
+- **Outcome:** the trade, the cash and shares, and a real order's progress are saved in one transaction or not at all. Resetting the paper portfolio is now all-or-nothing too. The day-trade count is still saved separately (QA-018).
+
 ## 2. Work finished before this list (moved from `Action.md`, 2026-12-24)
 
 "Owner" items were ticked by the owner and not re-checked. `Action.md` itself is in git history at commit `f415a59`.
