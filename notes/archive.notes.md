@@ -28,6 +28,12 @@ Permanent record. Open work lives in [actions.md](actions.md). Add new records a
 - QA-012: A halt did not always stop trading at once
 - QA-013: Impossible settings and prices were accepted
 
+### CLD-006: Record the true reason for each trade (QA-009)
+
+- **Source:** QA-009. **Owner:** Claude. **Final status:** Fixed in pull request #21, 2026-12-25.
+- **Evidence:** `test_reason_names_the_strategy_that_signalled` in `tests/test_risk_engine.py`.
+- **Outcome:** the journal names the strategy behind each signal. Trades already in the journal keep their old text.
+
 ### REQ-004: Redesign the look of the pages
 
 - **Source:** the owner's request, 2026-12-24. **Owner:** Claude. **Final status:** Merged in pull request #20, 2026-12-25.
@@ -45,9 +51,16 @@ Permanent record. Open work lives in [actions.md](actions.md). Add new records a
 - **Cause:** Python holds back printed text when it goes to a host's log. Flask's development server happened to push it out; the new server does not.
 - **Evidence:** `test_program_serves_with_the_production_server` in `tests/test_server.py` failed before the fix, once it stopped inheriting `PYTHONUNBUFFERED`, which had hidden the problem. Check Render's log after the deploy.
 
+### CLD-018: Refuse to start on a damaged secrets file (QA-015)
+
+- **Source:** QA-015. **Owner:** Claude. **Final status:** Fixed in pull request #25, merged 2026-12-25.
+- **Evidence:** the "secrets file" tests in `tests/test_failure_modes.py`, reported there as failing before the fix. Not run on Windows.
+- **Outcome:** the dashboard refuses to start when the secrets file is damaged, and the file is saved in one step.
+
 ### Findings fixed after pull request #16
 
 - QA-016: An old `ROBINHOOD_TOKEN` hides the login saved by Connect Robinhood (see CLD-020)
+- QA-015: A damaged secrets file removes the dashboard password (see CLD-018)
 - QA-017: The hosted bot's messages are missing from Render's log (see CLD-021)
 
 ## 2. Work finished before this list (moved from `Action.md`, 2026-12-24)

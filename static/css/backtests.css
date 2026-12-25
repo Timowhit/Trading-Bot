@@ -1,0 +1,90 @@
+/* Backtests page: chart lines, checks and the preferences form. */
+.series-tested {
+    --series: var(--series-tested);
+}
+.series-current {
+    --series: var(--series-current);
+}
+.series-buy_and_hold {
+    --series: var(--series-held);
+}
+.chart .series {
+    fill: none;
+    stroke: var(--series);
+    stroke-width: 2;
+    stroke-linejoin: round;
+}
+.chart .crosshair {
+    stroke: var(--muted);
+    stroke-width: 1;
+}
+.legend,
+.checks {
+    list-style: none;
+    padding: 0;
+}
+.legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+    margin-bottom: 10px;
+    font-size: 0.85rem;
+}
+.legend li::before {
+    content: '';
+    display: inline-block;
+    width: 16px;
+    height: 2px;
+    margin-right: 8px;
+    vertical-align: middle;
+    background: var(--series);
+}
+.chart-readout {
+    min-height: 1.5em;
+    font-size: 0.85rem;
+}
+.checks li {
+    padding: 6px 0;
+    border-bottom: 1px solid var(--border);
+}
+.checks strong {
+    display: inline-block;
+    min-width: 72px;
+}
+.preference-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 14px;
+}
+.preference-grid label {
+    display: block;
+    margin-bottom: 4px;
+}
+.preference-grid :is(input, select) {
+    width: 100%;
+    padding: 8px 10px;
+    background: var(--field);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+}
+caption {
+    padding: 10px 0 4px;
+    text-align: left;
+}
+fieldset {
+    margin: 16px 0;
+    border: 0;
+}
+.choice {
+    display: block;
+    padding: 6px 0;
+}
+.card > .btn,
+.card > p + p {
+    margin-top: 10px;
+}
+summary {
+    cursor: pointer;
+    font-weight: 600;
+}

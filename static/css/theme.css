@@ -549,3 +549,21 @@ body :is(input, select, textarea):focus-visible {
         font-size: 1.7rem;
     }
 }
+
+/* Strategy test chart. No blue or amber: those say which money is traded. Buy and hold is the
+   gray reference line; the other two are checked for color-blind separation on both surfaces. */
+:root {
+    --series-tested: #8f83e0;
+    --series-current: #2fa08e;
+    --series-held: var(--muted);
+}
+@media (prefers-color-scheme: light) {
+    :root:not([data-theme='dark']) {
+        --series-tested: #6b5fc0;
+        --series-current: #008573;
+    }
+}
+:root[data-theme='light'] {
+    --series-tested: #6b5fc0;
+    --series-current: #008573;
+}

@@ -28,6 +28,7 @@ def test_every_template_compiles():
         '/auth-robinhood',
         '/select-strategy',
         '/settings',
+        '/backtests',
         '/journal',
         '/performance',
     ],
@@ -70,6 +71,7 @@ def test_static_files_referenced_by_templates_are_served(load_app):
         '/auth-robinhood',
         '/select-strategy',
         '/settings',
+        '/backtests',
         '/journal',
         '/performance',
         '/?skip_strategy=1',
@@ -92,6 +94,7 @@ def test_page_stylesheets_do_not_redefine_theme_tokens():
 
 
 PAGES = [
+    '/backtests',
     '/login',
     '/setup',
     '/setup-password',
@@ -155,6 +158,7 @@ def test_every_data_action_names_a_function_in_the_page_script(load_app):
 APP_PAGES = {
     '/?skip_strategy=1': 'Dashboard',
     '/select-strategy': 'Strategy',
+    '/backtests': 'Backtests',
     '/journal': 'Journal',
     '/performance': 'Performance',
     '/settings': 'Settings',
