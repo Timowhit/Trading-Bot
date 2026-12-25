@@ -11,8 +11,8 @@ PWA_MANIFEST = """{
     "description": "Real-time portfolio monitoring and automated trading",
     "start_url": "/",
     "display": "standalone",
-    "background_color": "#1c1b19",
-    "theme_color": "#2b6a62",
+    "background_color": "#17222c",
+    "theme_color": "#1d5fae",
     "orientation": "any",
     "icons": [
         {
@@ -93,10 +93,10 @@ self.addEventListener('fetch', event => {
 
 
 def generate_icon_svg(size):
-    """App icon: the feedback-loop mark (templates/_mark.html) on a flat verdigris tile."""
+    """App icon: the feedback-loop mark (templates/_mark.html) on a flat blue tile."""
     return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" viewBox="0 0 24 24">
-    <rect width="24" height="24" rx="5" fill="#2b6a62"/>
-    <g transform="translate(3.6 3.6) scale(0.7)" fill="none" stroke="#f5f4ef" stroke-width="2"
+    <rect width="24" height="24" rx="5" fill="#1d5fae"/>
+    <g transform="translate(3.6 3.6) scale(0.7)" fill="none" stroke="#ffffff" stroke-width="2"
        stroke-linecap="round" stroke-linejoin="round">
         <path d="M20.5 12a8.5 8.5 0 1 1-2.5-6"/>
         <path d="M18.6 2.6 18 6l-3.4-.6"/>

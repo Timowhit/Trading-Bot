@@ -16,7 +16,7 @@
         </nav>
         <div class="site-header__tools">
             <span id="modeBadge" class="mode-badge {{ 'mode-live' if trading_mode == 'LIVE' else 'mode-paper' }}"
-                  title="{{ 'Real orders are being placed with Robinhood.' if trading_mode == 'LIVE' else 'Orders are simulated and logged only. No real trades are placed.' }}">{{ trading_mode }}</span>
+                  title="{{ 'Real orders are being placed with Robinhood.' if trading_mode == 'LIVE' else 'Orders are simulated and logged only. No real trades are placed.' }}">{{ 'Real account' if trading_mode == 'LIVE' else 'Paper' }}</span>
             <button type="button" id="themeToggle" class="icon-btn" data-click="toggleTheme" aria-label="Switch theme">
                 <svg class="theme-icon--moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
