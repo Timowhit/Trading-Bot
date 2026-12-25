@@ -23,12 +23,9 @@
 
     <!-- Countdown timer -->
     <div class="countdown-container" id="countdownContainer">
-        <div class="countdown-text">Auto-selecting recommended strategy in:</div>
+        <div class="countdown-text">Opening the dashboard with your settings unchanged in:</div>
         <div class="countdown-timer" id="countdownTimer">30</div>
-        <div class="countdown-action">
-            <span id="loadingStatus"><span class="spinner-small"></span>Analyzing market...</span>
-            <span id="recommendedName" hidden>Recommended: <strong></strong></span>
-        </div>
+        <div class="countdown-action">Choose a strategy to stay on this page</div>
     </div>
 
     <!-- Market condition banner -->
@@ -60,8 +57,37 @@
 
     <!-- Strategy cards -->
     <div class="strategy-grid" id="strategyGrid">
-        <!-- Cards are rendered immediately with JavaScript -->
+        {% for key, preset in presets.items() %}
+        <div class="strategy-card" data-click="selectStrategy" data-arg="{{ key }}" id="card-{{ key }}">
+            <div class="recommended-badge" hidden>Suggested</div>
+            <div class="strategy-header">
+                <div class="strategy-title preset-title--{{ key }}">{{ preset.name }}</div>
+            </div>
+            <div class="strategy-desc">{{ preset.description }}</div>
+            <div class="strategy-details">
+                <div class="detail-row">
+                    <span class="detail-label">Buffer</span>
+                    <span class="detail-value">{{ '%.1f' % (preset.trading_buffer * 100) }}%</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">SMA</span>
+                    <span class="detail-value">{{ preset.sma_window }} periods</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">Max Position</span>
+                    <span class="detail-value">{{ '%.0f' % (preset.max_cash_per_stock * 100) }}%</span>
+                </div>
+            </div>
+            <div class="etf-list">
+                {% for symbol in preset.stocks %}<span class="etf-tag">{{ symbol }}</span>
+                {% endfor %}
+            </div>
+        </div>
+        {% endfor %}
     </div>
+
+    <!-- What the chosen strategy would change -->
+    <section class="change-preview" id="changePreview" aria-live="polite" hidden></section>
 
     <!-- Action buttons -->
     <div class="actions">
@@ -71,4 +97,5 @@
     </div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ asset('js/select_strategy.js') }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ asset('js/change_preview.js') }}"></script>
+<script src="{{ asset('js/select_strategy.js') }}"></script>{% endblock %}

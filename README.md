@@ -1,22 +1,21 @@
 # 🤖 Robinhood Trading Bot Dashboard
 
-A Python-based trading bot with a real-time web dashboard for monitoring and managing your Robinhood portfolio.
+A trading bot with a web dashboard. It reads prices from Robinhood, turns them into buy and sell signals, applies your
+risk limits and trades a simulated (**paper**) portfolio. It does not place real orders today.
 
-![Python](https://img.shields.io/badge/Python-3.8%2B-blue)
-![Flask](https://img.shields.io/badge/Flask-2.0%2B-green)
+![Python](https://img.shields.io/badge/Python-3.10%2B-blue)
+![Flask](https://img.shields.io/badge/Flask-3.1-green)
 ![License](https://img.shields.io/badge/License-MIT-yellow)
 
 ## ✨ Features
 
-- **Real-time Dashboard** - Monitor your portfolio, holdings, and options positions
-- **Smart Strategy Selection** - Automatically detects market conditions and recommends optimal strategies
-- **6 Market Presets** - Pre-configured strategies for bullish, bearish, volatile, stagnant, recovery, and correction markets
-- **SMA Trading Strategy** - Simple Moving Average based buy/sell signals
-- **Options Support** - View all your options positions with P/L tracking
-- **Web-based Controls** - Start/stop the bot from your browser
-- **Configurable Settings** - Customize stocks, trading parameters, and timing
-- **Auto-setup** - Guided credential setup if `.env` file is missing
-- **Trade Logging** - Track all trading activity in real-time
+- **Dashboard** - The bot's paper portfolio and signals next to your real Robinhood holdings and options
+- **5 strategies, 2 styles** - Moving averages, RSI, Bollinger bands or MACD, decided during the day or once a day
+- **Continuous backtesting** - Tests your strategy after every trading day and recommends a better one
+- **Risk limits** - Stop-loss, daily loss limit, kill switch, and caps on how much is invested
+- **6 market presets** - Stocks and settings for different kinds of markets, with a preview of what they change
+- **Performance** - Results next to simply holding SPY, a profit calendar and every closed trade
+- **Journal and activity** - Every trade with its reason, and every change, start, stop and halt
 - **Notifications** - Phone push (ntfy), Discord, Telegram or email on trades, halts, errors, and a daily summary
 
 ## 🚀 Quickstart
@@ -41,12 +40,6 @@ cd robinhood-trading-bot
 pip install -r requirements.txt
 ```
 
-Or install packages individually:
-
-```bash
-pip install flask waitress robin-stocks python-dotenv pandas
-```
-
 ### Step 3: Run the Dashboard
 
 ```bash
@@ -63,7 +56,7 @@ On first run, you'll see a setup page. Enter your Robinhood credentials:
 2. Enter your Robinhood password
 3. Click "Save & Continue to Dashboard"
 
-Your credentials are stored locally in a `.env` file and never sent anywhere.
+Your credentials are stored in a `.env` file on this computer and sent only to Robinhood, to log in.
 
 > **Note:** You may need to complete 2FA verification on first login.
 
@@ -71,14 +64,14 @@ Your credentials are stored locally in a `.env` file and never sent anywhere.
 
 After credentials are set, you'll see the **Strategy Selection** screen:
 
-1. The bot analyzes current market conditions (SPY performance, volatility)
-2. It recommends an optimal strategy based on market state
-3. Choose the recommended strategy, your saved settings, or any preset
-4. If no selection is made within **30 seconds**, the recommended strategy is auto-applied
+1. The bot reads the market (SPY's moves, volatility) and suggests a preset
+2. Choose a preset to see what it would change, then press **Apply selected strategy**, or keep your saved settings
+3. If you choose nothing within **30 seconds**, the dashboard opens and your settings stay as they are
 
 ## 📊 Market Condition Presets
 
-The bot includes 6 pre-configured strategies optimized for different market conditions:
+A preset sets the stock list, the SMA window and buffer, the most cash per stock and how often to check. Your risk
+limits, strategy and trading style stay. Which preset suits which market is a rule of thumb, not a tested result.
 
 | Preset | Condition | ETFs | Strategy |
 | ------ | --------- | ---- | -------- |
@@ -123,14 +116,17 @@ Trading-Bot/
 │   │   ├── connect.py         #     Robinhood credentials setup + Connect Robinhood
 │   │   ├── pages.py           #     HTML pages
 │   │   ├── api.py             #     JSON endpoints (/api/..., /healthz)
+│   │   ├── backtests.py       #     Backtests page and its endpoints
+│   │   ├── agent.py           #     connecting the account for real orders
+│   │   ├── server.py          #     the production web server
 │   │   └── pwa.py             #     manifest, service worker, icons
 │   ├── credentials.py         #   .env read/write for Robinhood credentials (local mode)
 │   ├── bot.py                 #   BotRunner: the trading loop thread, start/stop/halt, live state
-│   ├── broker.py              #   RobinhoodBroker: account, prices, holdings, options (orders disabled)
+│   ├── broker.py              #   RobinhoodBroker: account, prices, holdings, options, symbol check (reads only)
 │   ├── settings.py            #   default settings, bot_settings.json load/save, validation
 │   ├── notify.py              #   notifications: ntfy, Discord, Telegram, email
-│   ├── presets.py             #   the 6 market presets + market-regime detection (SPY/VIXY)
-│   ├── strategy.py            #   SMA mean-reversion signals
+│   ├── presets.py             #   the 6 market presets, market detection (SPY/VIXY)
+│   ├── strategy.py            #   the 5 strategies' signals
 │   ├── engine.py              #   signal + account → order decision (shared with backtests)
 │   ├── risk.py                #   limit prices, stop-loss/take-profit, PDT guard, daily loss limit
 │   ├── market_clock.py        #   Eastern-time hours, weekends, NYSE holidays, early closes
@@ -141,6 +137,11 @@ Trading-Bot/
 │   ├── optimizer.py           #   walk-forward test of your strategy and its alternatives
 │   ├── autotest.py            #   runs that test after every trading day
 │   ├── backtest.py            #   replay history: python -m tradingbot.backtest
+│   ├── autopilot.py           #   keeps the bot running after restarts and errors
+│   ├── execution.py           #   paper fills and real orders behind one interface
+│   ├── day_state.py           #   what must survive a restart during the day (loss limit, stop-losses)
+│   ├── activity.py            #   the activity record in words
+│   ├── benchmark.py           #   SPY's daily closes for the Performance page
 │   ├── rh_auth.py             #   background Robinhood login (app approval / SMS code)
 │   ├── rh_agent.py            #   real orders through Robinhood Agentic Trading (switched off)
 │   ├── rh_agent_login.py      #   its sign-in and tokens
@@ -236,8 +237,10 @@ The dashboard listens on this computer only. To open it from your phone on the s
 | Page | URL | Description |
 | ---- | --- | ----------- |
 | Dashboard | `/` | Main portfolio view with controls |
+| Backtests | `/backtests` | Automatic strategy tests, your preferences and recommendations |
 | Journal | `/journal` | Every bot trade with the reason, P/L and CSV export |
-| Performance | `/performance` | Equity curve, daily P/L, win rate, drawdown, per-stock results |
+| Performance | `/performance` | Equity curve, comparison with SPY, profit calendar, win rate, drawdown, closed trades |
+| Activity | `/activity` | Settings changes, starts, stops, halts and account switches |
 | Strategy Select | `/select-strategy` | Choose trading strategy |
 | Settings | `/settings` | Configure stocks and parameters |
 | Setup | `/setup` | Credential configuration |
@@ -262,6 +265,8 @@ stock's signal shows the price that would trigger the next buy or sell.
 | Stop-loss | 5% | Sells a position this far below its average cost. No re-buying that stock until the next trading day. |
 | Take-profit | off | Sells a position this far above its average cost. |
 | Daily loss limit | 5% | Halts trading (until you press Resume) if equity drops this much from the first check of the day. |
+| Most invested in total | 80% | Share of the portfolio that may be in stocks at once. |
+| Most in stocks that move together | 50% | Share that may be in stocks that rise and fall together, such as QQQ and SPY. |
 | Limit order offset | 0.1% | How far past the price limit orders go so they fill (minimum 1 cent). |
 | PDT guard | on | Under $25k, holds a position overnight rather than make a 4th day trade in 5 trading days. |
 
@@ -269,13 +274,17 @@ stock's signal shows the price that would trigger the next buy or sell.
 
 ### Via Strategy Selection (Recommended)
 
-On startup, select from market-optimized presets or your saved strategy.
+On startup, choose a preset or keep your saved strategy.
 
 ### Via Web Interface
 
 1. Click **Settings** in the dashboard
 2. Modify any settings
-3. Click **Save Settings**
+3. Click **Save settings**
+
+Loading a preset fills in the form and lists what saving would change. New symbols are checked with Robinhood: one
+that doesn't exist or can't be bought is refused. If Robinhood can't be reached, the settings are saved and the
+message names the symbols that were not checked.
 
 ### Via Settings File
 
@@ -308,7 +317,7 @@ Edit `bot_settings.json` directly:
 
 ## 📈 Trading Strategy
 
-The bot uses a **Simple Moving Average (SMA)** strategy:
+The default strategy compares the price with its **Simple Moving Average (SMA)**:
 
 1. **Tracks** price history for each configured stock
 2. **Calculates** the SMA over the configured window
@@ -558,6 +567,7 @@ so a slow or broken channel never delays trading. The daily summary is sent only
 | `/api/status` | GET | Current bot state and portfolio data |
 | `/api/settings` | GET/POST | Read or update settings |
 | `/api/market-condition` | GET | Detect current market condition |
+| `/api/settings/preview` | POST | What a preset or changed settings would change, without saving |
 | `/api/apply-strategy` | POST | Apply a strategy preset |
 | `/api/presets` | GET | Get all available presets |
 | `/api/trading-mode` | POST | Switch between paper and the real account |
@@ -569,6 +579,8 @@ so a slow or broken channel never delays trading. The daily summary is sent only
 | `/api/bot/halt` | POST | Kill switch: stop and stay stopped until resumed |
 | `/api/bot/resume` | POST | Clear a halt |
 | `/healthz` | GET | Health check (no login, no account data) |
+| `/api/backtests` | GET | Strategy tests, newest first |
+| `/api/backtests/run`, `/apply` | POST | Test now, or use a recommended strategy |
 | `/api/journal` | GET | Trades (filters: `symbol`, `side`, `limit`) |
 | `/api/journal.csv` | GET | Trades as CSV |
 | `/api/performance` | GET | Stats and equity curve (`days` filter) |
@@ -602,7 +614,7 @@ Contributions are welcome! Please feel free to submit issues or pull requests.
 
 ```bash
 pip install -r requirements-dev.txt
-python -m pytest
+python -m pytest       # only the tests; scripts/check.sh runs every check
 ```
 
 Tests also run automatically on every pull request (GitHub Actions).

@@ -33,5 +33,6 @@ def no_outside_effects(monkeypatch):
     real_getaddrinfo = socket.getaddrinfo
     monkeypatch.setattr(socket.socket, 'connect', connect)
     monkeypatch.setattr(socket, 'getaddrinfo', getaddrinfo)
-    for name in [n for n in os.environ if n.startswith('NOTIFY_')]:
+    # A proxy on this machine would pass the check above and still reach the outside
+    for name in [n for n in os.environ if n.startswith('NOTIFY_') or n.lower() in ('http_proxy', 'https_proxy')]:
         monkeypatch.delenv(name)

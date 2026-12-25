@@ -1,3 +1,4 @@
+/* global hideChanges, showChanges */
 /* exported closeDeleteModal, confirmDelete, deletePreset, loadPreset, saveAsPreset, saveSettings, sendTestNotification, toggleDetails */
 // Functions above are called from data-click/data-submit/data-change in the page (static/js/actions.js).
 
@@ -15,64 +16,7 @@ const STRATEGY_FIELDS = [
     ['macdSignal', 'macd_signal', 9]
 ];
 
-// Built-in presets (same as server-side MARKET_PRESETS)
-const builtinPresets = {
-    bullish: {
-        name: 'Bullish Growth',
-        stocks: ['QQQ', 'VGT', 'SMH', 'XLK', 'SOXX'],
-        trading_buffer: 0.025,
-        sma_window: 15,
-        max_cash_per_stock: 0.3,
-        min_shares_to_buy: 1,
-        check_interval: 45
-    },
-    bearish: {
-        name: 'Bearish Defense',
-        stocks: ['SH', 'GLD', 'TLT', 'XLU', 'VPU'],
-        trading_buffer: 0.015,
-        sma_window: 8,
-        max_cash_per_stock: 0.15,
-        min_shares_to_buy: 1,
-        check_interval: 20
-    },
-    volatile: {
-        name: 'High Volatility',
-        stocks: ['SPLV', 'USMV', 'VYM', 'SCHD', 'XLP'],
-        trading_buffer: 0.035,
-        sma_window: 10,
-        max_cash_per_stock: 0.12,
-        min_shares_to_buy: 1,
-        check_interval: 25
-    },
-    stagnant: {
-        name: 'Sideways Income',
-        stocks: ['VYM', 'SCHD', 'HDV', 'DVY', 'JEPI'],
-        trading_buffer: 0.02,
-        sma_window: 12,
-        max_cash_per_stock: 0.25,
-        min_shares_to_buy: 1,
-        check_interval: 60
-    },
-    recovery: {
-        name: 'Market Recovery',
-        stocks: ['VTI', 'SPY', 'IWM', 'XLF', 'VB'],
-        trading_buffer: 0.02,
-        sma_window: 12,
-        max_cash_per_stock: 0.22,
-        min_shares_to_buy: 1,
-        check_interval: 30
-    },
-    correction: {
-        name: 'Correction Mode',
-        stocks: ['VOO', 'QQQ', 'VTI', 'SCHG', 'VUG'],
-        trading_buffer: 0.018,
-        sma_window: 10,
-        max_cash_per_stock: 0.2,
-        min_shares_to_buy: 1,
-        check_interval: 25
-    }
-};
-
+let builtinPresets = {};
 let customPresets = {};
 let currentSettings = {};
 let presetToDelete = null;
@@ -96,8 +40,9 @@ function showMessage(type, text) {
 // Load settings from server
 async function loadSettings() {
     try {
-        const response = await fetch('/api/settings');
-        currentSettings = await response.json();
+        const [settings, presets] = await Promise.all([fetch('/api/settings'), fetch('/api/presets')]);
+        currentSettings = await settings.json();
+        builtinPresets = await presets.json();
 
         // Load custom presets
         customPresets = currentSettings.custom_presets || {};
@@ -206,7 +151,11 @@ async function saveSettings() {
 
         const result = await response.json();
         if (result.success) {
-            showMessage('success', 'Settings saved successfully!');
+            hideChanges();
+            showMessage(
+                'success',
+                result.warning ? `Settings saved. ${result.warning}` : 'Settings saved successfully!'
+            );
         } else {
             showMessage('error', result.message || 'Failed to save settings');
         }
@@ -239,7 +188,7 @@ function loadPreset(presetKey) {
     // Highlight active preset
     highlightPreset(presetKey);
 
-    showMessage('success', `Loaded "${preset.name}" preset`);
+    showChanges(`Saving with "${preset.name}" would change`, { settings: getFormValues() });
 }
 
 // Highlight active preset
@@ -305,6 +254,8 @@ async function saveAsPreset() {
     const values = getFormValues();
 
     // Create preset
+    const before = customPresets;
+    customPresets = { ...customPresets };
     customPresets[key] = {
         name: name,
         stocks: values.stocks,
@@ -317,7 +268,6 @@ async function saveAsPreset() {
 
     // Save to server
     const settings = getFormValues();
-    settings.custom_presets = customPresets;
 
     try {
         const response = await fetch('/api/settings', {
@@ -331,9 +281,14 @@ async function saveAsPreset() {
             nameInput.value = '';
             renderCustomPresets();
             highlightPreset(key);
-            showMessage('success', `Preset "${name}" saved!`);
+            hideChanges();
+            showMessage('success', `Preset "${name}" saved! ${result.warning || ''}`);
+        } else {
+            customPresets = before;
+            showMessage('error', result.message || 'Error saving preset');
         }
     } catch (e) {
+        customPresets = before;
         console.error('Error saving preset:', e);
         showMessage('error', 'Error saving preset');
     }
@@ -356,19 +311,20 @@ function closeDeleteModal() {
 async function confirmDelete() {
     if (!presetToDelete) return;
 
-    delete customPresets[presetToDelete];
+    const remaining = { ...customPresets };
+    delete remaining[presetToDelete];
 
-    // Save to server
-    const settings = getFormValues();
-    settings.custom_presets = customPresets;
-
+    // Only the presets: changes made in the form wait for Save settings
     try {
-        await fetch('/api/settings', {
+        const response = await fetch('/api/settings', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(settings)
+            body: JSON.stringify({ custom_presets: remaining })
         });
+        const result = await response.json();
+        if (!result.success) throw new Error(result.message);
 
+        customPresets = remaining;
         renderCustomPresets();
         closeDeleteModal();
         showMessage('success', 'Preset deleted');

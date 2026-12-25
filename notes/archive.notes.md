@@ -117,6 +117,27 @@ Permanent record. Open work lives in [actions.md](actions.md). Add new records a
 - **Evidence:** `tests/test_investment_limits.py`, and `test_backtest_and_bot_apply_the_investment_limits_alike` in `tests/test_backtest.py`. Replayed with four strategies (default settings, crossover at 20/50 days) on daily prices of the S&P 500, Nasdaq (1999 to 2018) and Google (2004 to 2013): at 25% of cash per buy the limits changed almost nothing. At 35% the largest fall was lower in all 8 comparisons (by 0.6 to 6.5 points) and the yearly return was lower in 5, higher in 2 and equal in 1 (from 0.4 points lower to 0.7 higher). Not tested on the owner's stocks.
 - **Outcome:** a buy is made smaller or skipped when it would pass 80% in total or 50% in stocks that move together. Both numbers are on the Settings page.
 
+### QA-019: The Strategy page replaced your settings after 30 seconds
+
+- **Defect, high.** Read in the code while building CLD-015, 2026-12-25. The page opens on the first visit after every restart or deploy. Left alone for 30 seconds, it applied the suggested preset, replacing the stock list, SMA settings, cash per stock and check interval. When Robinhood was unreachable the suggestion was always Sideways Income.
+- **Final status:** Fixed with CLD-015, in force once its pull request merges. Now the dashboard opens and nothing changes. **Test:** `test_strategy_page_never_applies_a_preset_by_itself`.
+
+### CLD-014: Check symbols when they are added
+
+- **Source:** the owner's list. **Owner:** Claude. **Final status:** Built, 2026-12-25, in force once its pull request merges.
+- **Evidence:** `tests/test_symbol_check.py`, against a simulated Robinhood. Not run against the real one (ENG-007).
+- **Outcome:** saving refuses a new symbol that doesn't exist or can't be bought. If Robinhood can't be asked, it saves and names what was not checked.
+
+### CLD-015: Show what will change before a preset is applied
+
+- **Source:** the owner's list. **Owner:** Claude. **Final status:** Built, 2026-12-25, in force once its pull request merges.
+- **Evidence:** `tests/test_presets.py`; both pages checked in a browser at desktop and phone width.
+- **Outcome:** the Strategy and Settings pages list each change, stocks the bot still holds, and settings the chosen strategy doesn't use. Fixes QA-019.
+
+### CLD-016: Refresh the README
+
+- **Source:** the owner's list. **Owner:** Claude. **Final status:** Done, 2026-12-25. Pages, endpoints, files, limits and strategies were compared with the code.
+
 ### CLD-012: Performance page against SPY, profit calendar and time held
 
 - **Source:** the owner's list. **Owner:** Claude. **Final status:** Built, 2026-12-25, in force once its pull request merges.

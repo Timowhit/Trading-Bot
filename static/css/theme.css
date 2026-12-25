@@ -599,3 +599,26 @@ body :is(input, select, textarea):focus-visible {
     --series-tested: #6b5fc0;
     --series-current: #008573;
 }
+
+/* What a preset or an unsaved form would change (static/js/change_preview.js) */
+.change-preview {
+    background: var(--inset);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    padding: 14px 16px;
+    margin: 0 0 20px;
+    overflow-wrap: anywhere;
+}
+.change-preview h2 {
+    color: var(--text-strong);
+    font-size: 1rem;
+    margin-bottom: 8px;
+}
+.change-preview ul {
+    padding-left: 20px;
+    line-height: 1.6;
+}
+.change-notes {
+    color: var(--muted);
+    margin-top: 8px;
+}

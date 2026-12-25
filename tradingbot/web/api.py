@@ -7,13 +7,13 @@ import time
 
 from flask import Blueprint, Response, jsonify, request
 
-from ..activity import GROUPS, KINDS, present
+from ..activity import GROUPS, KINDS, describe_settings_change, present
 from ..benchmark import SYMBOL as BENCHMARK
 from ..day_state import DayState
 from ..market_clock import MarketClock
 from ..notify import DEFAULT_TOGGLES as NOTIFY_SETTINGS
 from ..performance import compare_with_benchmark, round_trips, summarize
-from ..presets import MARKET_PRESETS, preset_changes
+from ..presets import MARKET_PRESETS, PRESET_KEYS, preset_changes, preview_notes
 from ..secret_store import SECRET_KEYS
 from ..settings import PROTECTED_SETTINGS, make_market_clock, stocks_from, validate_risk_settings
 from .auth import is_auth_enabled, require_auth
@@ -83,6 +83,64 @@ def get_presets():
     return jsonify(MARKET_PRESETS)
 
 
+def _merged_settings(before, incoming):
+    """
+    (settings, allowed, error): `before` with what the browser may change, validated.
+    Secrets and bot-managed state can't be set from the browser.
+    """
+    allowed = {k: v for k, v in incoming.items() if k not in SECRET_KEYS and k not in PROTECTED_SETTINGS}
+    settings = {**before, **allowed}
+    return settings, allowed, validate_risk_settings(settings)
+
+
+@bp.route('/api/settings/preview', methods=['POST'])
+@require_auth
+def preview_settings():
+    """
+    What would change, without saving: {"preset": "bullish"} or {"settings": {...}}.
+    Returns {"changes": [line], "notes": [line]}.
+    """
+    data = request.get_json(silent=True)
+    data = data if isinstance(data, dict) else {}
+    preset, incoming = data.get('preset'), data.get('settings')
+    if isinstance(preset, str) and preset in MARKET_PRESETS:
+        incoming = {k: v for k, v in preset_changes(preset).items() if k in PRESET_KEYS}
+    if not isinstance(incoming, dict):
+        return jsonify({'success': False, 'message': 'Unknown preset'}), 400
+    before = S.settings.load()
+    after, _, error = _merged_settings(before, incoming)
+    if error:
+        return jsonify({'success': False, 'message': error}), 400
+    with S.paper_lock:
+        held = list(S.runner.book.positions)
+    return jsonify(
+        {
+            'success': True,
+            'changes': describe_settings_change(before, after),
+            'notes': preview_notes(before, after, held),
+        }
+    )
+
+
+def _check_symbols(symbols):
+    """
+    Ask Robinhood about symbols that are new on the list. Returns (error, warning): an error when
+    one doesn't exist or can't be bought, a warning when Robinhood couldn't be asked.
+    """
+    problems = []
+    for i, symbol in enumerate(symbols):
+        try:
+            problem = S.broker.symbol_problem(symbol)
+        except Exception as e:  # stop at the first failure: each further one could take as long as a timeout
+            print(f'⚠️ Could not check {symbol}: {e}')
+            unchecked = ', '.join(symbols[i:])
+            warning = f"Robinhood couldn't be asked whether these can be traded, so check the spelling: {unchecked}"
+            return ' '.join(problems) or None, warning
+        if problem:
+            problems.append(problem)
+    return ' '.join(problems) or None, None
+
+
 @bp.route('/api/status')
 @require_auth
 def get_status():
@@ -119,16 +177,17 @@ def handle_settings():
     incoming = request.json
     if not isinstance(incoming, dict):
         return jsonify({'success': False, 'message': 'Expected a JSON object'}), 400
-    # Merge into existing settings; secrets and bot-managed state can't be set from the browser
     before = S.settings.load()
-    allowed = {k: v for k, v in incoming.items() if k not in SECRET_KEYS and k not in PROTECTED_SETTINGS}
-    settings = {**before, **allowed}
-    error = validate_risk_settings(settings)
+    settings, allowed, error = _merged_settings(before, incoming)
+    warning = None
+    if not error:
+        known = stocks_from(before)
+        error, warning = _check_symbols([s for s in dict.fromkeys(settings['stocks']) if s not in known])
     if error:
         return jsonify({'success': False, 'message': error}), 400
     # Write only what this request changed, so a kill switch pressed meanwhile isn't overwritten
     S.settings.update(**{k: v for k, v in settings.items() if k in allowed or before.get(k) != v})
-    return jsonify({'success': True})
+    return jsonify({'success': True, 'warning': warning})
 
 
 @bp.route('/api/bot/start', methods=['POST'])

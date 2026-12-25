@@ -3,7 +3,7 @@
 Every open task, for everyone, lives here and nowhere else. Other files point to a task by ID and never keep its status. When a task is finished and verified it moves to [archive.notes.md](archive.notes.md) and is removed from this file.
 
 - Goals, plans and decisions: [notes.md](notes.md). QA findings: [tester_findings.md](tester_findings.md). Ideas nobody has approved: [future/](future/2026-12-24-ideas-backlog.md).
-- Last checked against the code: 2026-12-25 (commit `125aa9b`, merged pull requests up to #36).
+- Last checked against the code: 2026-12-25 (commit `fb266ca`, merged pull requests up to #37).
 
 ## Legend
 
@@ -54,6 +54,3 @@ Each has a recommendation. Claude continues with other work until it is answered
 The new look (REQ-004) is merged. Tasks that touch files changed by an open pull request wait for it.
 
 - [ ] **CLD-013** — A page per symbol: price chart, buy and sell points, and the distance to the next signal. | Owner: Claude | Status: Not Started | Priority: P2 | Start: Now
-- [ ] **CLD-014** — Check symbols when they are added to the watchlist (exists, tradable). | Owner: Claude | Status: Not Started | Priority: P2 | Start: Now
-- [ ] **CLD-015** — Show what will change before a preset is applied. | Owner: Claude | Status: Not Started | Priority: P2 | Start: Now
-- [ ] **CLD-016** — Refresh the README. It still says live order calls are commented out in a function that no longer exists. | Owner: Claude | Status: Not Started | Priority: P2 | Start: Now
