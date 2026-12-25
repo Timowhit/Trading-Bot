@@ -6,6 +6,7 @@ How each system works today and what must stay true. Read only the document for 
 |---|---|
 | [feature-impact-matrix.md](feature-impact-matrix.md) | Anything that might reach more than one system |
 | [trading-engine.md](trading-engine.md) | The loop, strategies, sizing, risk rules, backtests, the paper portfolio |
+| [automated-trading.md](automated-trading.md) | Keeping the bot running, restarts, the paper or real account switch, real orders |
 | [continuous-backtesting.md](continuous-backtesting.md) | Automatic strategy tests, preferences, recommendations |
 | [data-and-settings.md](data-and-settings.md) | Settings, secrets, the database, market time |
 | [web-and-security.md](web-and-security.md) | Routes, login, pages, scripts, styles, the service worker |

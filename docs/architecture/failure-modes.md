@@ -24,6 +24,10 @@ Tests are in `tests/test_failure_modes.py` unless named.
 | The settings file is unreadable | The bot refuses to start; it does not fall back to defaults | `test_unreadable_settings_refuse_to_start` |
 | The secrets file is damaged at start | The dashboard refuses to start and says how to recover | `test_damaged_secrets_file_refuses_to_open_the_dashboard` |
 | The secrets file is damaged while running | Protected pages stay closed; the file is not overwritten | `test_secrets_file_damaged_while_running_keeps_the_dashboard_closed` |
+| Settings become unreadable while running | No new positions | `test_no_new_positions_while_settings_cannot_be_read` in `tests/test_automation.py` |
+| The program restarts during the day | The daily loss limit keeps its starting point, and a stock sold by a stop-loss is not bought again | `test_daily_loss_limit_counts_from_the_start_of_the_day_across_restarts`, `test_no_rebuying_after_a_stop_loss_even_after_a_restart` in `tests/test_automation.py` |
+| A held stock has no quote | Valued at its last known price, so a loss is not hidden; no new positions | `test_a_missing_quote_does_not_hide_a_loss`, `test_no_new_positions_while_a_held_position_has_no_quote` in `tests/test_automation.py` |
+| The bot crashes or keeps failing | It is started again after a growing wait, never over a halt | `test_autopilot_starts_the_bot_after_a_restart_and_a_crash`, `test_autopilot_never_overrides_a_halt` in `tests/test_automation.py` |
 | Settings that would break or misdirect the loop | Refused with a message | `test_settings_that_would_break_the_loop_are_refused` |
 | Any sequence of paper fills | Cash plus cost of positions equals starting cash plus realized profit | `test_paper_money_reconciles_after_every_fill` |
 | Clocks change | The market still opens at 9:30 Eastern | `test_market_opens_at_930_eastern_on_both_sides_of_a_clock_change` |
@@ -39,12 +43,11 @@ Read in the code, not covered by a test. Do not describe these as safe.
 
 | Gap | Consequence |
 |---|---|
-| The day's starting equity for the loss limit is only in memory | A restart during the day sets a new baseline, so the bot can lose more than the limit in one day |
-| The "no re-entry after a stop-loss" block is only in memory | A restart can buy the same falling stock again that day |
 | The paper portfolio is saved before the journal row | A crash or database error between the two leaves a position with no trade in the journal |
-| When a quote is missing, equity uses the position's average cost | The daily loss check can miss a real fall, or see one that did not happen |
 | Swing mode checks exits only at the daily decision | A fall during the day is not acted on until then |
 
-## Before live trading
+## Real orders
 
-Real orders add failures paper trading cannot have. Each needs a row and a test first: an order sent but its answer lost; a partial fill; a rejected order; an order still open at the close or when the kill switch is pressed; the same order sent twice; positions changed outside the bot; buying power different from the bot's record.
+Tested only against a simulated Robinhood; the connection is switched off. Each case and its safe behavior is in [automated-trading.md](automated-trading.md), with tests in `tests/test_execution.py` and `tests/test_rh_agent.py`: lost reply, partial fill, refusal, an order still open when the bot stops, a restart with open orders, and an order that cannot be checked.
+
+One case is not handled: shares the bot bought and the owner sold outside it stay in the bot's book.

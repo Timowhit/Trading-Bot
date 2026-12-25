@@ -211,7 +211,7 @@ def signed_in_dashboard(load_app, monkeypatch, mode='PAPER'):
     m, c, _ = load_app()
     monkeypatch.setenv('ROBINHOOD_USERNAME', 'me')
     monkeypatch.setenv('ROBINHOOD_PASSWORD', 'pw')
-    m.SERVICES.trading_mode = mode
+    m.SETTINGS.update(trading_mode=mode.lower())
     return c.get('/?skip_strategy=1').get_data(as_text=True)
 
 
@@ -237,6 +237,13 @@ def test_every_element_the_dashboard_script_uses_exists(load_app, monkeypatch):
         ids = set(re.findall(r"getElementById\('(\w+)'\)", f.read()))
     assert len(ids) > 15
     assert not [i for i in ids if f'id="{i}"' not in html]
+
+
+def test_starting_the_real_account_asks_first():
+    """The page's data-mode decides, not the badge's wording, which a redesign can change."""
+    with open(os.path.join(os.path.dirname(TEMPLATES), 'static', 'js', 'dashboard.js')) as f:
+        start = f.read().split('async function startBot()')[1].split('fetch(')[0]
+    assert "documentElement.dataset.mode === 'LIVE'" in start and 'confirm(' in start
 
 
 def test_chart_helpers_load_before_the_scripts_that_use_them(load_app, monkeypatch):

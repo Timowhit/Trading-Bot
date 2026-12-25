@@ -16,9 +16,9 @@
 - `SettingsFile.load()` merges the file over `default_settings()`, so a key missing from an old file gets its default. It raises `ValueError` when the file is not valid JSON: falling back to defaults would drop a halt and the owner's limits.
 - `SettingsFile.update(**changes)` locks load, change and save together. A value of `None` removes the key. Use it for every change.
 - `validate_risk_settings()` checks ranges and normalizes in place. `/api/settings` runs it on the merged result and then writes only what changed.
-- `PROTECTED_SETTINGS` (halt, day trades) and `SECRET_KEYS` are ignored when they come from the browser.
+- `PROTECTED_SETTINGS` (halt, day trades, trading mode, automation on or off) and `SECRET_KEYS` are ignored when they come from the browser.
 - Applying a preset changes only `PRESET_KEYS`.
-- The running bot reads its settings at start, so a change applies at the next start. The halt is separate: it takes effect at once.
+- The running bot re-reads its settings on every pass and starts a new session when one that affects trading changed (`trading_settings()`). A halt takes effect at once.
 
 ## Secrets
 
@@ -26,7 +26,7 @@
 
 ## Database
 
-- Tables: `trades`, `equity`, `prices`, `backtest_runs` (newest 250 kept), `kv`. All SQL is in `tradingbot/storage.py`, with `?` parameters.
+- Tables: `trades`, `equity` (paper), `equity_live`, `events` (what the bot was told to do and its orders), `prices`, `backtest_runs` (newest 250 kept), `kv`. All SQL is in `tradingbot/storage.py`, with `?` parameters.
 - The schema runs with `CREATE TABLE IF NOT EXISTS` at every start. That does not add a column to a table that exists: a new column needs a guarded `ALTER TABLE` and a test that opens an old database with rows in it.
 - Never drop, rename or rewrite a column or journal row. Only an explicit paper reset deletes trades, and only paper ones.
 - Timestamps are ISO text with a timezone. Naive datetimes are refused.

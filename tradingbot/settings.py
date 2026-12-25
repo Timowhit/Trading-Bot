@@ -18,7 +18,25 @@ from .preferences import default_preferences, validate_preferences
 DEFAULT_STOCKS = ['QQQ', 'SPY', 'VOO', 'V', 'HOOD']
 
 # Settings the bot manages itself; the Settings page can't overwrite them
-PROTECTED_SETTINGS = ('trading_halted', 'pdt_state')
+PROTECTED_SETTINGS = ('trading_halted', 'pdt_state', 'trading_mode', 'automation_enabled')
+
+# Settings that don't change how the bot trades, so saving one doesn't restart its strategy
+NOT_TRADING_SETTINGS = PROTECTED_SETTINGS[:2] + (
+    'automation_enabled',
+    'preferences',
+    'auto_backtest',
+    'auto_apply_backtest',
+    'password_skipped',
+    'custom_presets',
+    'auto_refresh',
+    'refresh_interval',
+    'save_graphs',
+    'verbose_logging',
+    'strategy_source',
+    'strategy_applied_at',
+    'preset_applied',
+    'preset_applied_at',
+)
 
 
 def default_settings():
@@ -124,6 +142,16 @@ class SettingsFile:
 def stocks_from(settings):
     """Configured symbols, falling back to the defaults when the list is empty."""
     return list(settings.get('stocks') or DEFAULT_STOCKS)
+
+
+def trading_mode(settings):
+    """'LIVE' only when the saved mode is exactly 'live'; anything else means paper."""
+    return 'LIVE' if settings.get('trading_mode') == 'live' else 'PAPER'
+
+
+def trading_settings(settings):
+    """The settings that affect trading: when these change, a running bot reloads."""
+    return {k: v for k, v in settings.items() if k not in NOT_TRADING_SETTINGS and not k.startswith('notify_')}
 
 
 TIMEFRAMES = ('intraday', 'swing')

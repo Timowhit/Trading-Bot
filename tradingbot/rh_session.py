@@ -20,6 +20,17 @@ def default_token_path():
     return os.path.join(os.path.expanduser('~'), '.tokens', 'robinhood.pickle')
 
 
+def limit_request_time(session, seconds):
+    """Give every request a time limit: robin_stocks reads have none, so a dead connection would hang the bot."""
+    send = session.request
+
+    def request(method, url, **kwargs):
+        kwargs.setdefault('timeout', seconds)
+        return send(method, url, **kwargs)
+
+    session.request = request
+
+
 class RobinhoodSession:
     """
     Args:
@@ -105,6 +116,10 @@ class RobinhoodSession:
         except Exception:
             pass
         return False
+
+    def forget(self):
+        """Requests keep failing, so check the session again before trusting it."""
+        self.logged_in = False
 
     def on_login(self):
         """Called by the background login once Robinhood approves."""

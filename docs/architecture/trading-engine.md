@@ -5,8 +5,8 @@ Covers strategies, decisions, risk rules, the loop, the paper portfolio and back
 ## Flow
 
 ```text
-broker prices -> strategy signal -> decide() -> PDT guard -> paper fill -> journal, notification, dashboard
-                 BUY/SELL/HOLD/WAIT  sizing, exits            PaperPortfolio   Store
+broker prices -> strategy signal -> decide() -> PDT guard -> executor fill -> journal, notification, dashboard
+                 BUY/SELL/HOLD/WAIT  sizing, exits            execution.py     Store
 ```
 
 | Part | File | Role |
@@ -15,7 +15,9 @@ broker prices -> strategy signal -> decide() -> PDT guard -> paper fill -> journ
 | Decision | `tradingbot/engine.py` | `decide()`: exits first, then sizing. Returns a `Decision` with a reason in plain words |
 | Risk rules | `tradingbot/risk.py` | Limit price, stop-loss and take-profit, `PDTGuard`, `DailyLossGuard` |
 | Loop | `tradingbot/bot.py` | `BotRunner`: one thread, one pass per interval (intraday) or per day (swing) |
-| Paper portfolio | `tradingbot/paper.py` | Simulated cash and positions, saved in the database |
+| Execution | `tradingbot/execution.py` | `PaperExecutor` fills at once; `LiveExecutor` tracks real orders (switched off). See [automated-trading.md](automated-trading.md) |
+| Day state | `tradingbot/day_state.py` | What must survive a restart until the day ends |
+| Books | `tradingbot/paper.py` | Cash and positions, saved in the database: one book for paper, one for real |
 | Backtest | `tradingbot/backtest.py` | Replays bars through the same strategy and `decide()` |
 | Figures | `tradingbot/performance.py` | Return, drawdown, win rate, daily profit and loss |
 
@@ -23,9 +25,9 @@ broker prices -> strategy signal -> decide() -> PDT guard -> paper fill -> journ
 
 - One position per symbol: buy only when holding none, sell the whole position.
 - Exits come before signals: a stop-loss sells even when the strategy says HOLD.
-- After a stop-loss, that symbol is not bought again the same day.
+- After a stop-loss, that symbol is not bought again the same day, even after a restart.
 - A price of zero or less means "no quote": no signal, no order.
-- Fills happen at the limit price, which is worse than the last price by `limit_offset_pct` (at least one cent). That is the only trading cost modelled.
+- Paper fills happen at the limit price, which is worse than the last price by `limit_offset_pct` (at least one cent). That is the only trading cost modelled.
 - Shares are whole numbers. Percentages are fractions (0.05 is 5%).
 - The kill switch and the daily loss limit write `trading_halted`. `start()` refuses while it is set, and a halt in the middle of a pass stops the remaining symbols.
 - Swing mode decides once per trading day, `swing_decision_lead_minutes` before the close, using completed daily closes plus the current price. Today's partial bar is excluded.
