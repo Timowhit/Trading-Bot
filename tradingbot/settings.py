@@ -12,6 +12,7 @@ import re
 import threading
 
 from .market_clock import MarketClock
+from .preferences import default_preferences, validate_preferences
 
 # Symbols watched when none are configured
 DEFAULT_STOCKS = ['QQQ', 'SPY', 'VOO', 'V', 'HOOD']
@@ -23,6 +24,7 @@ PROTECTED_SETTINGS = ('trading_halted', 'pdt_state', 'trading_mode', 'automation
 NOT_TRADING_SETTINGS = PROTECTED_SETTINGS[:2] + (
     'automation_enabled',
     'preferences',
+    'auto_backtest',
     'auto_apply_backtest',
     'password_skipped',
     'custom_presets',
@@ -87,6 +89,11 @@ def default_settings():
         'notify_halts': True,
         'notify_errors': True,
         'notify_daily_summary': True,
+        'notify_strategy': True,
+        # Continuous backtesting (tradingbot/autotest.py)
+        'preferences': default_preferences(),  # risk, holding time, drawdown limit, strategies to consider
+        'auto_backtest': True,  # re-test after every trading day and whenever the setup changes
+        'auto_apply_backtest': True,  # switch to a recommended strategy by itself; real money always asks
     }
 
 
@@ -227,6 +234,13 @@ def validate_risk_settings(settings):
     if not 0.001 <= buffer <= 0.5:
         return 'swing_buffer must be between 0.001 and 0.5'
     settings['swing_buffer'] = buffer
+    settings['preferences'], error = validate_preferences(settings.get('preferences'))
+    if error:
+        return error
+    for key, default in (('auto_backtest', True), ('auto_apply_backtest', True)):
+        settings[key] = settings.get(key, default)
+        if not isinstance(settings[key], bool):
+            return f'{key} must be true or false'
     return validate_strategy_settings(settings)
 
 

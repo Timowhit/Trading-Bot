@@ -14,7 +14,7 @@ from tradingbot.broker import RobinhoodBroker
 from tradingbot.market_clock import MarketClock
 from tradingbot.paper import PaperPortfolio
 from tradingbot.rh_session import limit_request_time
-from tradingbot.settings import SettingsFile, trading_mode
+from tradingbot.settings import SettingsFile, trading_mode, trading_settings
 from tradingbot.storage import Store
 
 SETTINGS = {
@@ -576,3 +576,17 @@ def test_editing_the_file_to_live_while_running_places_no_orders(tmp_path):
     b.play(100, lambda: b.settings.update(trading_mode='live'), 97, 97, 97)
     assert b.rh.placed == [] and b.runner.live.positions == {} and b.runner.live.orders == []
     assert not b.runner.running
+
+
+def test_backtest_choices_do_not_restart_the_strategy():
+    settings = {'stocks': ['AAA'], 'strategy': 'sma', 'auto_backtest': True, 'auto_apply_backtest': True}
+    changed = {**settings, 'auto_backtest': False, 'auto_apply_backtest': False, 'preferences': {'risk': 'low'}}
+    assert trading_settings(settings) == trading_settings(changed)
+    assert trading_settings(settings) != trading_settings({**settings, 'strategy': 'rsi'})
+
+
+def test_a_strategy_applied_by_backtesting_reaches_the_running_bot(tmp_path):
+    b = Bot(tmp_path)
+    b.play(100, lambda: b.settings.update(strategy='rsi', strategy_source='backtest'), 100, 100)
+    starts = [e['detail'] for e in reversed(b.store.events()) if e['kind'] == 'start']
+    assert len(starts) == 2 and 'RSI' in starts[1] and 'paper account' in starts[1]

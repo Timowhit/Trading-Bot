@@ -31,6 +31,7 @@ import robin_stocks.robinhood.helper as rh_helper
 from dotenv import load_dotenv
 
 from tradingbot.autopilot import Autopilot
+from tradingbot.autotest import StrategyTester
 from tradingbot.bot import BotRunner
 from tradingbot.broker import RobinhoodBroker
 from tradingbot.credentials import credentials_exist
@@ -42,7 +43,7 @@ from tradingbot.rh_agent import RobinhoodAgent
 from tradingbot.rh_agent_login import AgentLogin
 from tradingbot.rh_auth import RobinhoodLogin
 from tradingbot.rh_session import RobinhoodSession, default_token_path, limit_request_time
-from tradingbot.secret_store import SecretStore
+from tradingbot.secret_store import SecretsFileError, SecretStore
 from tradingbot.settings import SettingsFile
 from tradingbot.storage import Store
 from tradingbot.web import Services, create_app
@@ -74,6 +75,31 @@ if _settings_dir:
 
 # Sensitive values live in a separate owner-only file, never in bot_settings.json
 SECRETS = SecretStore.next_to(SETTINGS_FILE)
+
+
+def _secrets_file_help(problem):
+    """What to tell the owner when the secrets file can't be used: what happened and how to recover."""
+    if IS_CLOUD:
+        fix = (
+            'Set the SECRETS_FILE environment variable to a new file name in the same folder and deploy again.\n'
+            '   Check that DASHBOARD_PASSWORD is set, then use Connect Robinhood to log in again.'
+        )
+    else:
+        fix = (
+            'Restore the file from a backup, or rename it and start again. After renaming it the dashboard has\n'
+            '   no password: set one straight away at /setup-password, then use Connect Robinhood to log in again.'
+        )
+    return (
+        f'❌ The dashboard did not start: {problem}.\n'
+        '   This file holds your dashboard password, so opening without it could let anyone in.\n'
+        f'   {fix}'
+    )
+
+
+try:
+    SECRETS.check()
+except SecretsFileError as e:
+    sys.exit(_secrets_file_help(e))
 _moved_secrets = SECRETS.migrate_from_settings(SETTINGS_FILE)
 if _moved_secrets:
     print(f'🔒 Moved {len(_moved_secrets)} sensitive value(s) out of {SETTINGS_FILE} into the secret store')
@@ -151,6 +177,8 @@ RUNNER = BotRunner(
 AUTO_START_BOT = os.getenv('AUTO_START_BOT', '').lower() in ('1', 'true', 'yes')
 AUTOPILOT = Autopilot(RUNNER, SETTINGS, enabled_by_default=AUTO_START_BOT)
 MARKET_REGIME = MarketRegimeDetector(BROKER, _bot_login_check)
+# Re-tests the strategy after every trading day; the thread starts with the server
+TESTER = StrategyTester(BROKER, SETTINGS, STORE, _bot_login_check, notifier=NOTIFIER)
 
 SERVICES = Services(
     is_cloud=IS_CLOUD,
@@ -166,6 +194,7 @@ SERVICES = Services(
     rh_login=RH_LOGIN,
     login_limiter=LoginRateLimiter(max_failures=5, window_seconds=15 * 60),
     env_file_path=ENV_FILE_PATH,
+    tester=TESTER,
     notifier=NOTIFIER,
     autopilot=AUTOPILOT,
     rh_agent=RH_AGENT,
@@ -313,5 +342,7 @@ if __name__ == '__main__':
 
     # Start the bot now if it was left on, and keep it running after errors
     AUTOPILOT.start_background()
+
+    TESTER.start()
 
     server.run()  # answers requests until Ctrl+C

@@ -36,7 +36,9 @@ def store(tmp_path):
 
 @pytest.fixture
 def rh():
-    return FakeRobinhood()
+    rh = FakeRobinhood()
+    rh.now = lambda: NOW  # one clock for quotes and orders, however long the run takes
+    return rh
 
 
 @pytest.fixture

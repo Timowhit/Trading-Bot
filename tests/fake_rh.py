@@ -21,6 +21,7 @@ class FakeRobinhood:
         self.next_order = 'accept'
         self.lookups_fail = False
         self.quote_age_seconds = 0
+        self.now = lambda: dt.datetime.now(dt.timezone.utc)  # when quotes are stamped
         self.halted_symbols = set()
         self.account = self.stocks = self.options = self
 
@@ -39,10 +40,10 @@ class FakeRobinhood:
         return [str(self.prices.get(s, 0)) for s in symbols]
 
     def get_stock_quote_by_symbol(self, symbol):
-        updated = dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=self.quote_age_seconds)
+        updated = self.now() - dt.timedelta(seconds=self.quote_age_seconds)
         return {
             'last_trade_price': str(self.prices.get(symbol, 0)),
-            'updated_at': updated.strftime('%Y-%m-%dT%H:%M:%SZ'),
+            'updated_at': updated.astimezone(dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
             'trading_halted': symbol in self.halted_symbols,
         }
 

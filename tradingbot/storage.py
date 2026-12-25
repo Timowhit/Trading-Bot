@@ -5,6 +5,7 @@ SQLite storage for everything that should survive a restart:
 - equity:  portfolio value over time (for the performance page)
 - prices:  recent prices per symbol (so the SMA warms up instantly after a restart)
 - events:  what the bot was told to do and the orders it sent (the audit trail)
+- backtest_runs: every automatic strategy test, newest KEEP_BACKTESTS kept
 - kv:      small JSON blobs, e.g. the paper portfolio
 
 One file, no server. Safe to share between the bot thread and web requests.
@@ -61,6 +62,12 @@ CREATE TABLE IF NOT EXISTS prices (
 );
 CREATE INDEX IF NOT EXISTS prices_symbol ON prices (symbol, ts);
 
+CREATE TABLE IF NOT EXISTS backtest_runs (
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts       TEXT NOT NULL,
+    payload  TEXT NOT NULL           -- JSON from tradingbot/autotest.py
+);
+
 CREATE TABLE IF NOT EXISTS kv (
     key    TEXT PRIMARY KEY,
     value  TEXT NOT NULL
@@ -68,6 +75,7 @@ CREATE TABLE IF NOT EXISTS kv (
 """
 
 
+KEEP_BACKTESTS = 250  # about a year of trading days
 PAPER_DAY_KEY = 'day:PAPER'
 
 
@@ -196,6 +204,51 @@ class Store:
 
     def prune_prices(self, older_than):
         self._write('DELETE FROM prices WHERE ts < ?', (_iso(older_than),))
+
+    # ---------------- backtests ----------------
+    def record_backtest(self, moment, run):
+        """Save one strategy test (a JSON-ready dict) and drop the oldest ones. Returns its id."""
+        run_id = self._write('INSERT INTO backtest_runs (ts, payload) VALUES (?, ?)', (_iso(moment), json.dumps(run)))
+        self._write('DELETE FROM backtest_runs WHERE id <= ?', (run_id - KEEP_BACKTESTS,))
+        return run_id
+
+    def mark_backtest_applied(self, run_id, moment, automatic):
+        """Note on a saved run that its recommendation went into the settings, when, and who did it."""
+        run = self.backtest(run_id)
+        run['applied'] = {'at': _iso(moment), 'automatic': automatic}
+        self._write('UPDATE backtest_runs SET payload = ? WHERE id = ?', (json.dumps(run), int(run_id)))
+
+    def _backtests(self, where, params):
+        rows = self._read(f'SELECT id, ts, payload FROM backtest_runs {where}', params)
+        return [{**json.loads(row['payload']), 'id': row['id'], 'ts': row['ts']} for row in rows]
+
+    def latest_backtest(self):
+        """The newest strategy test, or None."""
+        runs = self._backtests('ORDER BY id DESC LIMIT 1', ())
+        return runs[0] if runs else None
+
+    def backtest(self, run_id):
+        runs = self._backtests('WHERE id = ?', (int(run_id),))
+        return runs[0] if runs else None
+
+    def backtest_history(self, limit=30):
+        """Newest first, without the per-day details."""
+        out = []
+        for run in self._backtests('ORDER BY id DESC LIMIT ?', (int(limit),)):
+            tested = (run.get('tested') or {}).get('stats') or {}
+            out.append(
+                {
+                    'id': run['id'],
+                    'ts': run['ts'],
+                    'tested_through': run.get('tested_through'),
+                    'verdict': run['verdict'],
+                    'summary': run['summary'],
+                    'annual_return': tested.get('annual_return'),
+                    'max_drawdown': tested.get('max_drawdown'),
+                    'applied': run.get('applied'),
+                }
+            )
+        return out
 
     # ---------------- key/value ----------------
     def get_json(self, key, default=None):
