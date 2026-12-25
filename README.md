@@ -572,6 +572,7 @@ so a slow or broken channel never delays trading. The daily summary is sent only
 | `/api/journal` | GET | Trades (filters: `symbol`, `side`, `limit`) |
 | `/api/journal.csv` | GET | Trades as CSV |
 | `/api/performance` | GET | Stats and equity curve (`days` filter) |
+| `/api/performance/benchmark` | GET | The bot next to the same money in SPY, day by day (`days` filter) |
 | `/api/paper/reset` | POST | Reset the paper portfolio (bot must be stopped) |
 | `/api/refresh` | GET | Refresh data from Robinhood |
 | `/api/setup/credentials` | POST | Save Robinhood credentials |

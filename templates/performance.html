@@ -3,13 +3,14 @@
 {% block nav %}performance{% endblock %}
 {% block head %}
     <link rel="stylesheet" href="{{ asset('css/app.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/performance.css') }}">
 {% endblock %}
 {% block body %}
 <div class="container">
     <header class="page-header">
         <div>
             <h1>Performance</h1>
-            <p class="subtitle">How {{ 'the bot has done in your real account' if mode == 'LIVE' else 'the paper portfolio has done' }}: equity over time, daily P/L and per-stock results.</p>
+            <p class="subtitle">How {{ 'the bot has done in your real account' if mode == 'LIVE' else 'the paper portfolio has done' }}: against simply holding SPY, day by day, and trade by trade.</p>
         </div>
     </header>
 
@@ -29,6 +30,7 @@
         <div class="tile"><div class="label">Realized P/L</div><div class="value" id="realized">–</div><div class="sub" id="realizedSub"></div></div>
         <div class="tile"><div class="label">Win rate</div><div class="value" id="winRate">–</div><div class="sub" id="winSub"></div></div>
         <div class="tile"><div class="label">Max drawdown</div><div class="value" id="drawdown">–</div><div class="sub">Largest fall from a peak</div></div>
+        <div class="tile"><div class="label">Against SPY</div><div class="value" id="againstSpy">–</div><div class="sub" id="againstSpySub"></div></div>
     </div>
 
     <div class="card">
@@ -37,8 +39,43 @@
     </div>
 
     <div class="card">
+        <h2>Compared with holding SPY</h2>
+        <p class="muted" id="compareText" role="status">Loading SPY prices…</p>
+        <div id="compare" hidden>
+            <ul class="legend" id="compareLegend"></ul>
+            <svg id="compareChart" class="chart" role="img" tabindex="0" aria-label="Return of the bot and of SPY, day by day. Use the left and right arrow keys to read values."></svg>
+            <p class="chart-readout muted" id="compareReadout" aria-live="polite"></p>
+        </div>
+    </div>
+
+    <div class="card">
         <h2>Daily P/L</h2>
         <svg id="dailyChart" class="chart" role="img" aria-label="Profit or loss per day"></svg>
+    </div>
+
+    <div class="card">
+        <h2>Profit calendar</h2>
+        <div class="calendar-head">
+            <button type="button" class="btn" id="monthBefore" data-click="earlierMonth" aria-label="Earlier month">‹</button>
+            <strong id="monthName" aria-live="polite"></strong>
+            <button type="button" class="btn" id="monthAfter" data-click="laterMonth" aria-label="Later month">›</button>
+            <span class="muted" id="monthTotal"></span>
+        </div>
+        <table class="calendar" aria-labelledby="monthName">
+            <thead><tr><th scope="col">Mon</th><th scope="col">Tue</th><th scope="col">Wed</th><th scope="col">Thu</th><th scope="col">Fri</th></tr></thead>
+            <tbody id="calendar"></tbody>
+        </table>
+    </div>
+
+    <div class="card">
+        <h2>Closed trades</h2>
+        <p class="muted" id="closedNote"></p>
+        <div class="table-wrap" role="region" aria-label="Closed trades" tabindex="0">
+            <table>
+                <thead><tr><th>Symbol</th><th>Held</th><th>P/L</th><th>Bought (ET)</th><th>Sold (ET)</th><th>Shares</th></tr></thead>
+                <tbody id="closedTrades"></tbody>
+            </table>
+        </div>
     </div>
 
     <div class="card">

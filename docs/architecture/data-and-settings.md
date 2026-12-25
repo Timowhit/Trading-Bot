@@ -40,6 +40,13 @@
 - Never drop, rename or rewrite a column or journal row. Only an explicit paper reset deletes trades, and only paper ones.
 - Timestamps are ISO text with a timezone. Naive datetimes are refused.
 
+## Performance figures
+
+- `tradingbot/performance.py` calculates every figure from the journal and the equity snapshots. The page only shows them.
+- **Against SPY:** both start equal at the end of the last day before the period and are compared at each day's end, on finished trading days only. SPY's dividends are left out, so SPY looks slightly worse than it was. Days on which the bot saved nothing have no point.
+- SPY's closes come from `tradingbot/benchmark.py`, saved in `kv` as `benchmark:SPY` and fetched at most once per finished trading day.
+- **Time held** runs from the first share bought to the last one sold, nights and weekends included.
+
 ## Market time
 
 - `MarketClock` answers every "is it open", "which day" and "how many trading days" question in Eastern time, whatever the server's zone.
@@ -48,4 +55,4 @@
 
 ## Tests
 
-`tests/test_activity.py`, `tests/test_storage_paper.py`, `tests/test_bot_runner.py` (settings), `tests/test_market_clock.py`, `tests/test_failure_modes.py`.
+`tests/test_activity.py`, `tests/test_performance_page.py`, `tests/test_storage_paper.py`, `tests/test_bot_runner.py` (settings), `tests/test_market_clock.py`, `tests/test_failure_modes.py`.

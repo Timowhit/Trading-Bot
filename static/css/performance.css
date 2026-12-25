@@ -1,0 +1,39 @@
+.series-bot {
+    --series: var(--series-current);
+}
+.series-benchmark {
+    --series: var(--series-held);
+}
+#compareText {
+    margin-bottom: 14px;
+}
+.calendar-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+.calendar {
+    table-layout: fixed;
+}
+.calendar th,
+.calendar td {
+    padding: 6px;
+}
+.calendar td {
+    height: 56px;
+    border: 1px solid var(--border);
+    vertical-align: top;
+}
+.calendar__day {
+    display: block;
+    color: var(--muted);
+    font-size: 0.75rem;
+}
+@media (max-width: 600px) {
+    .calendar td {
+        padding: 4px;
+        font-size: 0.75rem;
+    }
+}

@@ -8,10 +8,11 @@ import time
 from flask import Blueprint, Response, jsonify, request
 
 from ..activity import GROUPS, KINDS, present
+from ..benchmark import SYMBOL as BENCHMARK
 from ..day_state import DayState
 from ..market_clock import MarketClock
 from ..notify import DEFAULT_TOGGLES as NOTIFY_SETTINGS
-from ..performance import summarize
+from ..performance import compare_with_benchmark, round_trips, summarize
 from ..presets import MARKET_PRESETS, preset_changes
 from ..secret_store import SECRET_KEYS
 from ..settings import PROTECTED_SETTINGS, make_market_clock, stocks_from, validate_risk_settings
@@ -22,6 +23,7 @@ bp = Blueprint('api', __name__)
 
 ACTIVITY_PAGE = 50
 MAX_ACTIVITY_PAGE = 200
+MAX_PERIOD_DAYS = 3650
 
 
 @bp.route('/api/market-condition')
@@ -301,21 +303,33 @@ def api_journal_csv():
     )
 
 
+CLOSED_TRADES_SHOWN = 50
+
+
+def _performance_since():
+    """When the period asked for with ?days= starts, or None for all time."""
+    days = request.args.get('days', 0, type=int)
+    return MarketClock.now() - dt.timedelta(days=days) if 0 < days <= MAX_PERIOD_DAYS else None
+
+
+def _starting_cash():
+    """What the book in use started with, or None if it hasn't."""
+    with S.paper_lock:
+        return S.runner.book.starting_cash if S.runner.book.initialized else None
+
+
 @bp.route('/api/performance')
 @require_auth
 def api_performance():
-    try:
-        days = int(request.args.get('days', 0))
-    except ValueError:
-        days = 0
-    since = MarketClock.now() - dt.timedelta(days=days) if days > 0 else None
+    """Figures for one account and period: totals, equity curve, daily results and closed trades."""
+    since = _performance_since()
     curve = S.store.equity_curve(S.trading_mode, since=since)
-    trades = S.store.trades(limit=100_000, mode=S.trading_mode, since=since)
-    with S.paper_lock:
-        book = S.runner.book
-        starting = book.starting_cash if (book.initialized and not since) else None
-    summary = book_summary_now(book)
-    stats = summarize(trades, curve, starting_cash=starting)
+    journal = S.store.trades(limit=100_000, mode=S.trading_mode)
+    trades = [t for t in journal if not since or dt.datetime.fromisoformat(t['ts']) >= since]
+    closed, opened = round_trips(journal[::-1])
+    closed = [t for t in closed if not since or dt.datetime.fromisoformat(t['closed']) >= since]
+    summary = book_summary_now(S.runner.book)
+    stats = summarize(trades, curve, starting_cash=None if since else _starting_cash())
     # Keep the chart light: at most ~600 points
     step = max(1, len(curve) // 600)
     points = curve[::step]
@@ -327,8 +341,30 @@ def api_performance():
             'stats': stats,
             'paper': summary,
             'equity_curve': [{'ts': r['ts'], 'equity': r['equity']} for r in points],
+            'closed_trades': closed[::-1][:CLOSED_TRADES_SHOWN],
+            'closed_total': len(closed),
+            'opened': opened,
         }
     )
+
+
+@bp.route('/api/performance/benchmark')
+@require_auth
+def api_performance_benchmark():
+    """
+    The bot next to the same money in SPY, day by day. Apart from /api/performance, because it may
+    have to wait for Robinhood. `comparison` is null when there is nothing to compare; `message` says why.
+    """
+    closes = S.benchmark.closes(S.settings.load().get('extra_market_holidays') or [])
+    comparison = compare_with_benchmark(
+        S.store.equity_curve(S.trading_mode), closes, _starting_cash(), since=_performance_since()
+    )
+    message = None
+    if not closes:
+        message = f'{BENCHMARK} prices could not be loaded. They need a working Robinhood connection.'
+    elif not comparison:
+        message = 'Nothing to compare yet. The first comparison appears after a finished trading day.'
+    return jsonify({'symbol': BENCHMARK, 'comparison': comparison, 'message': message})
 
 
 @bp.route('/api/paper/reset', methods=['POST'])
