@@ -85,6 +85,7 @@ Permanent record. Open work lives in [actions.md](actions.md). Add new records a
 - QA-017: The hosted bot's messages are missing from Render's log (see CLD-021)
 - QA-014: A crash can lose the record of a trade (see CLD-017)
 - QA-008: The backtest does not follow the bot's rules (see CLD-005)
+- QA-018: A crash just after a trade can lose its day-trade count (see CLD-022)
 
 ### CLD-017: Save a trade and the portfolio change together (QA-014)
 
@@ -97,6 +98,12 @@ Permanent record. Open work lives in [actions.md](actions.md). Add new records a
 - **Source:** QA-008, found by reading the code. **Owner:** Claude. **Final status:** Fixed in pull request #27, merged 2026-12-25.
 - **Evidence:** `test_backtest_makes_exactly_the_trades_the_bot_makes` in `tests/test_backtest.py` compares the real bot loop with the backtest, trade by trade, on made-up prices. Not run on real prices (ENG-002).
 - **Outcome:** the same default limits, a daily loss halt that lasts, the day-trade guard, and a cost for the gap between buying and selling prices (0.05%, an estimate, not measured).
+
+### CLD-022: Save the day-trade count with the trade (QA-018)
+
+- **Source:** QA-018, found by reading the code during CLD-017. **Owner:** Claude. **Final status:** Fixed, 2026-12-25, in force once its pull request (#35) merges.
+- **Evidence:** the crash and failed-save tests in `tests/test_automation.py`, on paper and on a simulated real account, failed before the fix. Not tested against a real broker.
+- **Outcome:** the day trade and the "sold by a stop-loss today" mark are saved with the trade or not at all. Paper day trades moved from the settings file to the database; the old ones still count.
 
 ## 2. Work finished before this list (moved from `Action.md`, 2026-12-24)
 

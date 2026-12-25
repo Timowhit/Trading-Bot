@@ -43,7 +43,7 @@ class PDTGuard:
     """
     Tracks day trades (buy and sell of the same symbol on the same day).
 
-    State is a plain dict so it can be saved in bot_settings.json:
+    State is a plain dict so it can be saved in the Store:
         {'buys': {symbol: 'YYYY-MM-DD'}, 'day_trades': ['YYYY-MM-DD', ...]}
     """
 

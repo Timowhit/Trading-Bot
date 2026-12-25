@@ -7,9 +7,7 @@ The single place where findings are described and classified. The work to fix on
 
 ## 1. Unresolved defects
 
-### QA-018: A crash just after a trade can lose its day-trade count
-
-- **Defect.** Read in the code, not reproduced: day trades and symbols sold by a stop-loss are saved just after the trade, not with it. A crash in that moment leaves the trade in the journal, but the bot could miscount day trades or buy the stock again the same day. **Task:** CLD-022.
+None at the moment.
 
 ## 2. Improvements to check
 

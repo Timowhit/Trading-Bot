@@ -41,8 +41,7 @@ Each has a recommendation. Claude continues with other work until it is answered
 
 ### 4.1 Fixes (before real money)
 
-- [ ] **CLD-007** — Cap the total invested and the overlap between holdings. QQQ, SPY and VOO hold many of the same companies, so three "separate" positions can act like one large one. | Owner: Claude | Status: Not Started | Priority: P1 | Start: Now
-- [ ] **CLD-022** — Save the day-trade count and the "sold by a stop-loss today" list together with the trade, so a crash cannot leave them out of date. | Owner: Claude | Status: Not Started | Priority: P1 | Start: Now | Refs: QA-018, `tradingbot/day_state.py`, `tests/test_trade_atomicity.py`
+- [ ] **CLD-007** — Cap the total invested and the overlap between holdings. QQQ, SPY and VOO hold many of the same companies, so three "separate" positions can act like one large one. | Owner: Claude | Status: Not Started | Priority: P1 | Start: when the owner approves the limits
 - [ ] **CLD-019** — The real-order connection to Robinhood Agentic Trading, which trades from a separate account. Built in pull request #18, switched off in code and tested only against a simulated Robinhood. Still to do: turn it on and check the first real answers, only if Robinhood confirms in writing that a program without AI may use it. Paper stays the default. | Owner: Claude | Status: Blocked (waiting for ENG-008) | Priority: P0 | Refs: SHR-003 (archived), `notes/future/2026-12-24-real-order-connections.md`
 
 ### 4.2 Running reliably

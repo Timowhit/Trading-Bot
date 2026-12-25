@@ -32,7 +32,6 @@ from .strategy import STRATEGIES, make_strategy
 
 MAX_FAILED_CHECKS = 5  # in a row, before the bot stops and its connection is checked again
 NO_ORDER_CONNECTION = 'Trading your real account is not available yet: no approved order connection is set up.'
-STATE_PDT_LIVE = 'pdt:LIVE'  # paper day trades must not count against the real account, or the reverse
 
 
 class ConnectionLost(RuntimeError):
@@ -49,7 +48,7 @@ class Session:
     strategy: object
     executor: object
     day: DayState
-    pdt_guard: PDTGuard
+    clock: object
     loss_guard: DailyLossGuard
     settings_ok: bool = True  # False while the settings file can't be read
     iteration: int = 0
@@ -256,14 +255,31 @@ class BotRunner:
             self.state['trade_log'] = []
             self.state.pop('paper', None)
 
-    def _pdt_state(self, settings, mode):
-        return self.store.get_json(STATE_PDT_LIVE) if mode == 'LIVE' else settings.get('pdt_state')
+    def _pdt_guard(self, settings, clock, mode):
+        """
+        The day trades saved so far. Read each time, so a trade that is undone is not counted.
+        Paper day trades must not count against the real account, or the reverse.
+        """
+        saved = self.store.get_json(f'pdt:{mode}')
+        if saved is None and mode == 'PAPER':
+            saved = settings.get('pdt_state')  # where they were kept before 2026-12-25
+        return PDTGuard(clock, saved, enabled=settings.get('pdt_guard', True))
 
-    def _save_pdt_state(self, guard, mode):
-        if mode == 'LIVE':
-            self.store.set_json(STATE_PDT_LIVE, guard.to_state())
-        else:
-            self.settings.update(pdt_state=guard.to_state())
+    def _risk_recorder(self, settings, clock, mode):
+        """What the risk rules must remember about a fill, saved in the same transaction as the trade."""
+
+        def on_fill(fill, now):
+            today = now.date()
+            guard = self._pdt_guard(settings, clock, mode)
+            if fill.side == 'BUY':
+                guard.record_buy(fill.symbol, today)
+            else:
+                guard.record_sell(fill.symbol, today)
+                if fill.reason.startswith('Stop-loss'):
+                    DayState(self.store, mode).add_stopped_out(fill.symbol, today)
+            self.store.set_json(f'pdt:{mode}', guard.to_state())
+
+        return on_fill
 
     def _wait(self, seconds, step=1):
         """Sleep in small steps so a stop request is noticed quickly."""
@@ -309,9 +325,9 @@ class BotRunner:
             log('=' * 60)
             self.set(running=False)
 
-    def _make_executor(self, mode):
+    def _make_executor(self, mode, on_fill):
         if mode == 'PAPER':
-            return PaperExecutor(self.paper, self.paper_lock)
+            return PaperExecutor(self.paper, self.paper_lock, on_fill)
 
         def on_problem(message):
             self.log(f'⚠️ {message}')
@@ -325,6 +341,7 @@ class BotRunner:
             self.paper_lock,
             on_problem=on_problem,
             on_event=self.record_event,
+            on_fill=on_fill,
             log=self.log,
         )
 
@@ -334,7 +351,7 @@ class BotRunner:
         if problem:  # the settings file was edited by hand while the bot ran
             raise RuntimeError(problem)
         stocks = stocks_from(settings)
-        executor = self._make_executor(mode)
+        executor = self._make_executor(mode, self._risk_recorder(settings, clock, mode))
         with self.paper_lock:
             still_held = set(executor.book.positions) | {o['symbol'] for o in executor.book.orders}
         watched = stocks + sorted(still_held - set(stocks))
@@ -346,7 +363,7 @@ class BotRunner:
             strategy=make_strategy(settings, watched),
             executor=executor,
             day=day,
-            pdt_guard=PDTGuard(clock, self._pdt_state(settings, mode), enabled=settings.get('pdt_guard', True)),
+            clock=clock,
             loss_guard=DailyLossGuard(settings.get('max_daily_loss_pct', 0.0), day.date, day.start_equity),
         )
 
@@ -361,7 +378,7 @@ class BotRunner:
             self.log(f'  SMA window: {window} | buffer: {buffer}')
         self.log(
             f'Stop-loss: {settings.get("stop_loss_pct")} | Take-profit: {settings.get("take_profit_pct")} | '
-            f'Daily loss limit: {settings.get("max_daily_loss_pct")} | PDT guard: {run.pdt_guard.enabled}'
+            f'Daily loss limit: {settings.get("max_daily_loss_pct")} | PDT guard: {settings.get("pdt_guard", True)}'
         )
         self.record_event('start', summary)
 
@@ -387,7 +404,7 @@ class BotRunner:
             return self._loop(run, clock)
         finally:
             now = MarketClock.now()
-            self._record_fills(run.executor.close(now), run, now)
+            self._report_fills(run.executor.close(now), run)
             self.record_event('stop')
 
     def _settings_changed(self, run):
@@ -424,7 +441,7 @@ class BotRunner:
             if change:
                 return change == 'changed'
             now = MarketClock.now()
-            self._record_fills(run.executor.settle(now), run, now)
+            self._report_fills(run.executor.settle(now), run)
 
             market = clock.status()
             self.set(market=market)
@@ -512,9 +529,9 @@ class BotRunner:
         except Exception as e:
             self.log(f'Daily summary failed: {e}')
 
-    def _record_fills(self, fills, run, now):
-        """Dashboard log, notification and day-trade count for fills. The executor has already journaled them."""
-        mode, today = run.executor.mode, now.date()
+    def _report_fills(self, fills, run):
+        """Dashboard log and notification for fills. The executor has already saved them."""
+        mode = run.executor.mode
         for fill in fills:
             icon = '🟢' if fill.side == 'BUY' else '🔴'
             result = '' if fill.pnl is None else f' P/L ${fill.pnl:+,.2f}'
@@ -524,13 +541,6 @@ class BotRunner:
                 'trade',
                 *trade_message(fill.side, fill.symbol, fill.shares, fill.price, fill.reason, pnl=fill.pnl, mode=mode),
             )
-            if fill.side == 'BUY':
-                run.pdt_guard.record_buy(fill.symbol, today)
-            else:
-                run.pdt_guard.record_sell(fill.symbol, today)
-                if fill.reason.startswith('Stop-loss'):
-                    run.day.add_stopped_out(fill.symbol, today)
-            self._save_pdt_state(run.pdt_guard, mode)
 
     def _value_prices(self, book, prices):
         """
@@ -633,7 +643,8 @@ class BotRunner:
                 # PDT guard: don't let a same-day sell flag the account
                 # (judged on the real account's equity, as Robinhood would)
                 if decision.action == 'SELL':
-                    allowed, pdt_message = run.pdt_guard.sell_allowed(stock, equity, today)
+                    guard = self._pdt_guard(settings, run.clock, executor.mode)
+                    allowed, pdt_message = guard.sell_allowed(stock, equity, today)
                     if not allowed:
                         log(f'  ⚠️ {pdt_message}')
                         decision.action, decision.reason = None, pdt_message
@@ -647,7 +658,7 @@ class BotRunner:
                         log(f'  {decision.action} skipped: {e}')
                         decisions[stock] = str(e)
                         continue
-                    self._record_fills(fills, run, now_et)
+                    self._report_fills(fills, run)
                 elif held > 0:
                     log(f'  Holding {held:g} shares')
 
@@ -670,13 +681,14 @@ class BotRunner:
             cash=cash,
             equity=equity,
         )
+        guard = self._pdt_guard(settings, run.clock, executor.mode)
         self.set(
             triggers=triggers,
             decisions=decisions,
             pdt={
-                'day_trades_in_window': run.pdt_guard.day_trades_in_window(today),
+                'day_trades_in_window': guard.day_trades_in_window(today),
                 'limit': 3,
-                'applies': run.pdt_guard.enabled and equity < 25_000,
+                'applies': guard.enabled and equity < 25_000,
             },
             last_tick=now_et.isoformat(timespec='seconds'),
         )
