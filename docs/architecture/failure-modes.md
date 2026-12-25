@@ -30,6 +30,9 @@ Tests are in `tests/test_failure_modes.py` unless named.
 | The bot crashes or keeps failing | It is started again after a growing wait, never over a halt | `test_autopilot_starts_the_bot_after_a_restart_and_a_crash`, `test_autopilot_never_overrides_a_halt` in `tests/test_automation.py` |
 | Settings that would break or misdirect the loop | Refused with a message | `test_settings_that_would_break_the_loop_are_refused` |
 | Any sequence of paper fills | Cash plus cost of positions equals starting cash plus realized profit | `test_paper_money_reconciles_after_every_fill` |
+| The program dies between a trade and its journal entry | Neither is saved; a real fill is booked once at the next look | `test_a_crash_between_the_trade_and_its_record_leaves_neither` in `tests/test_trade_atomicity.py` |
+| The database refuses a write during a trade | The whole trade is undone, also in the running bot | `test_a_failed_journal_write_undoes_the_paper_trade`, `test_a_real_fill_that_could_not_be_saved_is_booked_once_on_the_next_look` in `tests/test_trade_atomicity.py` |
+| Resetting the paper portfolio fails half way | The old portfolio and its history stay | `test_a_failed_paper_reset_keeps_the_old_portfolio_and_its_history` in `tests/test_trade_atomicity.py` |
 | Clocks change | The market still opens at 9:30 Eastern | `test_market_opens_at_930_eastern_on_both_sides_of_a_clock_change` |
 | The saved login has expired | The bot does not start and says why | `test_login_failure_stops_with_error` in `tests/test_bot_runner.py` |
 | One of two saved logins has expired | The other is tried after a restart | `test_redeploy_tries_every_saved_session` in `tests/test_saved_session.py` |
@@ -45,7 +48,7 @@ Read in the code, not covered by a test. Do not describe these as safe.
 
 | Gap | Consequence |
 |---|---|
-| The paper portfolio is saved before the journal row | A crash or database error between the two leaves a position with no trade in the journal |
+| Day trades and symbols sold by a stop-loss are saved just after the trade (QA-018) | A crash in that moment can miscount day trades or allow buying the stock again the same day |
 | Swing mode checks exits only at the daily decision | A fall during the day is not acted on until then |
 
 ## Real orders

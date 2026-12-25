@@ -1,6 +1,7 @@
 """
 Order execution: turns the engine's decisions into fills.
 
+Both save a fill and its journal entry together (book_fill).
 PaperExecutor fills at once in the simulated portfolio. LiveExecutor places real
 orders and only counts shares once the brokerage reports them filled. The bot loop uses
 either one the same way:
@@ -45,6 +46,22 @@ class Fill:
     reason: str
     pnl: float = None
     avg_cost: float = None
+
+
+def book_fill(book, mode, side, symbol, shares, price, reason, now, already_paid=False):
+    """
+    Move the shares and cash in `book` and write the trade to the journal in one transaction, so
+    neither is ever saved without the other. The caller holds the book's lock. Returns the Fill;
+    raises InsufficientFunds, ValueError or sqlite3.Error with nothing changed.
+    """
+    pnl = avg_cost = None
+    with book.atomic():
+        if side == 'BUY':
+            book.buy(symbol, shares, price, already_paid)
+        else:
+            pnl, avg_cost = book.sell(symbol, shares, price)
+        book.store.record_trade(now, symbol, side, shares, price, reason, mode, pnl=pnl, avg_cost=avg_cost)
+    return Fill(side, symbol, shares, price, reason, pnl, avg_cost)
 
 
 class OrderConnection(Protocol):
@@ -101,15 +118,13 @@ class PaperExecutor:
     def buy(self, symbol, shares, limit, reason, now):
         try:
             with self.lock:
-                self.book.buy(symbol, shares, limit)
+                return [book_fill(self.book, self.mode, 'BUY', symbol, shares, limit, reason, now)]
         except InsufficientFunds as e:
             raise OrderNotPlaced(f'Not enough paper cash: {e}') from e
-        return [Fill('BUY', symbol, shares, limit, reason)]
 
     def sell(self, symbol, shares, limit, reason, now):
         with self.lock:
-            pnl, avg_cost = self.book.sell(symbol, shares, limit)
-        return [Fill('SELL', symbol, shares, limit, reason, pnl, avg_cost)]
+            return [book_fill(self.book, self.mode, 'SELL', symbol, shares, limit, reason, now)]
 
 
 class LiveExecutor:
@@ -269,7 +284,7 @@ class LiveExecutor:
         status = self.connection.status(order['id'])
         if status is None:
             raise RuntimeError('no answer from the brokerage')
-        fill = self._apply(order, status)
+        fill = self._apply(order, status, now)
         complete = status['state'] != 'filled' or order['filled'] >= order['shares']
         caught_up = order['filled'] >= status['filled']
         if status['state'] in DONE_STATES and complete and caught_up:
@@ -281,7 +296,7 @@ class LiveExecutor:
             try:
                 self.connection.cancel(order['id'])
             except Exception as e:
-                # The fill above is already in the book, so it must still be returned and journaled
+                # The fill above is already in the book, so it must still be returned and reported
                 self.log(f'⚠️ Could not cancel the {order["symbol"]} order, trying again soon: {e}')
                 self.unchecked.add(order['symbol'])
         return fill
@@ -299,18 +314,25 @@ class LiveExecutor:
             self._remove(order)
         return False
 
-    def _apply(self, order, status):
-        """Book the shares filled since the last look, at the price they really cost."""
+    def _apply(self, order, status, now):
+        """Book and journal the shares filled since the last look, at the price they really cost."""
         new = status['filled'] - order['filled']
         if new <= 0 or status['average_price'] is None:
             return None
         cost = status['filled'] * status['average_price']
         price = (cost - order['cost']) / new
-        with self.lock:
-            # The progress and the position are saved by one write, so a crash can't count a fill twice
+        # The order's progress is saved with the position and the trade, so after a crash or a failed
+        # write the fill is still to be booked, exactly once
+        with self.lock, self.book.atomic():
             order['filled'], order['cost'] = status['filled'], cost
-            if order['side'] == 'BUY':
-                self.book.buy(order['symbol'], new, price, already_paid=True)
-                return Fill('BUY', order['symbol'], new, price, order['reason'])
-            pnl, avg_cost = self.book.sell(order['symbol'], new, price)
-            return Fill('SELL', order['symbol'], new, price, order['reason'], pnl, avg_cost)
+            return book_fill(
+                self.book,
+                self.mode,
+                order['side'],
+                order['symbol'],
+                new,
+                price,
+                order['reason'],
+                now,
+                already_paid=True,
+            )

@@ -19,8 +19,11 @@ After five failed checks in a row the bot stops, forgets the cached login and le
 | Halt, automation on or off, trading mode | `bot_settings.json` (protected keys) |
 | Day's starting equity, symbols sold by a stop-loss, daily swing decision | `kv` row `day:PAPER` or `day:LIVE` |
 | Paper positions; real positions and open orders | `kv` rows `paper_portfolio`, `live_portfolio` |
+| Every trade | table `trades`, saved together with the positions |
 | Day trades | setting `pdt_state` (paper), `kv` row `pdt:LIVE` |
 | Starts, stops, halts, switches, orders | table `events` |
+
+A trade, the cash and shares it moves and, for a real order, how much of it is filled are one database transaction (`book_fill` in `tradingbot/execution.py`, `PaperPortfolio.atomic`, `Store.transaction`). If the program dies or a write fails part way, none of it is saved and the bot's own copy goes back too: a paper trade did not happen, and a real fill is booked at the next look at the order. Never save one of them on its own. Day trades and stop-loss symbols are saved just after the trade, so a crash at that moment can still lose them (QA-018).
 
 Resume clears the day's starting equity, so the loss limit counts again from that moment.
 
@@ -60,7 +63,7 @@ Real orders go through Robinhood Agentic Trading (owner's decision, SHR-003, 202
 `LiveExecutor` in `tradingbot/execution.py`:
 
 1. Saves the order in the book, then sends a limit order that is good for the day.
-2. Counts shares only when the brokerage reports them filled, at the reported price. The order's progress and the position are saved in one write.
+2. Counts shares only when the brokerage reports them filled, at the reported price. The order's progress, the position and the journal entry are saved together.
 3. Cancels an order that hasn't filled after 60 seconds, and every open order when the bot stops.
 
 | When this happens | The bot does this |
@@ -68,6 +71,7 @@ Real orders go through Robinhood Agentic Trading (owner's decision, SHR-003, 202
 | Order refused | Tells the user, waits 15 minutes before that symbol |
 | No reply to an order | Never resends. Looks it up by its key; drops it only when a successful lookup after 3 minutes finds nothing |
 | Crash after sending | Same, at the next start |
+| Crash or failed write while booking a fill | Nothing is saved; the fill is booked once at the next look |
 | Any order can't be checked | No new positions until it can |
 | Quote missing or over 5 minutes old, or stock halted | No buy |
 | A held stock has no price | No new positions; values it at the last saved price, so a loss isn't hidden |
@@ -84,4 +88,4 @@ Real orders go through Robinhood Agentic Trading (owner's decision, SHR-003, 202
 - If the user sells shares the bot bought, the book doesn't notice.
 - One copy of the bot per account: two would not know about each other's orders.
 
-Tests: `tests/test_execution.py`, `tests/test_automation.py`, `tests/test_failure_modes.py`, `tests/test_rh_agent.py`.
+Tests: `tests/test_execution.py`, `tests/test_automation.py`, `tests/test_failure_modes.py`, `tests/test_trade_atomicity.py`, `tests/test_rh_agent.py`.

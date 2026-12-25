@@ -11,9 +11,9 @@ The single place where findings are described and classified. The work to fix on
 
 - **Defect, P1.** Read in the code. After a daily loss limit the backtest resumes the next day, while the bot stays halted until someone presses Resume. The backtest also ignores the day-trade guard, and it starts with stop-loss and the daily loss limit off while the bot uses 5% for both. **Task:** CLD-005.
 
-### QA-014: A crash can lose the record of a trade
+### QA-018: A crash just after a trade can lose its day-trade count
 
-- **Defect, P1.** Read in the code: a trade changes the paper portfolio first and is written to the journal after, so a crash in between leaves shares with no trade record. **Task:** CLD-017.
+- **Defect.** Read in the code, not reproduced: day trades and symbols sold by a stop-loss are saved just after the trade, not with it. A crash in that moment leaves the trade in the journal, but the bot could miscount day trades or buy the stock again the same day. Not approved work yet; no task.
 
 ## 2. Improvements to check
 

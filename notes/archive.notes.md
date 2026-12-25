@@ -83,6 +83,13 @@ Permanent record. Open work lives in [actions.md](actions.md). Add new records a
 - QA-016: An old `ROBINHOOD_TOKEN` hides the login saved by Connect Robinhood (see CLD-020)
 - QA-015: A damaged secrets file removes the dashboard password (see CLD-018)
 - QA-017: The hosted bot's messages are missing from Render's log (see CLD-021)
+- QA-014: A crash can lose the record of a trade (see CLD-017)
+
+### CLD-017: Save a trade and the portfolio change together (QA-014)
+
+- **Source:** QA-014, found by reading the code. **Owner:** Claude. **Final status:** Fixed, 2026-12-25, in force once its pull request merges.
+- **Evidence:** `tests/test_trade_atomicity.py` kills the program between the two steps, for buys and sells, on paper and on a simulated real account, and makes the database refuse each write. Not tested against a real broker.
+- **Outcome:** the trade, the cash and shares, and a real order's progress are saved in one transaction or not at all. Resetting the paper portfolio is now all-or-nothing too. The day-trade count is still saved separately (QA-018).
 
 ## 2. Work finished before this list (moved from `Action.md`, 2026-12-24)
 

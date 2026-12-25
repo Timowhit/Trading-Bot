@@ -5,7 +5,7 @@ Covers strategies, decisions, risk rules, the loop, the paper portfolio and back
 ## Flow
 
 ```text
-broker prices -> strategy signal -> decide() -> PDT guard -> executor fill -> journal, notification, dashboard
+broker prices -> strategy signal -> decide() -> PDT guard -> executor fill and journal (saved together) -> notification, dashboard
                  BUY/SELL/HOLD/WAIT  sizing, exits            execution.py     Store
 ```
 

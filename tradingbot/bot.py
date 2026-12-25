@@ -513,24 +513,13 @@ class BotRunner:
             self.log(f'Daily summary failed: {e}')
 
     def _record_fills(self, fills, run, now):
-        """Journal, dashboard log, notification and day-trade count for shares that really changed hands."""
+        """Dashboard log, notification and day-trade count for fills. The executor has already journaled them."""
         mode, today = run.executor.mode, now.date()
         for fill in fills:
             icon = '🟢' if fill.side == 'BUY' else '🔴'
             result = '' if fill.pnl is None else f' P/L ${fill.pnl:+,.2f}'
             self.log(f'{icon} {fill.side}: {fill.symbol} - {fill.shares:g} @ ${fill.price} ({fill.reason}){result}')
             self.add_trade_log(fill.symbol, fill.side, fill.shares, fill.price)
-            self.store.record_trade(
-                now,
-                fill.symbol,
-                fill.side,
-                fill.shares,
-                fill.price,
-                fill.reason,
-                mode,
-                pnl=fill.pnl,
-                avg_cost=fill.avg_cost,
-            )
             self.notifier.notify(
                 'trade',
                 *trade_message(fill.side, fill.symbol, fill.shares, fill.price, fill.reason, pnl=fill.pnl, mode=mode),
