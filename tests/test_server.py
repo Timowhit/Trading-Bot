@@ -160,7 +160,7 @@ def test_program_serves_with_the_production_server(tmp_path):
         process.kill()
         output = process.communicate()[0].decode('utf-8')
     # Killed, so only what was written as it happened is here: a hosted bot's log must not wait in a buffer (QA-017)
-    assert 'AUTO_START_BOT is on' in output
+    assert 'Automatic start:' in output
 
 
 def test_second_copy_exits_before_its_bot_starts(tmp_path):
@@ -172,6 +172,6 @@ def test_second_copy_exits_before_its_bot_starts(tmp_path):
         finally:
             process.kill()
     assert process.returncode == 1
-    assert 'AUTO_START_BOT is on' not in output
+    assert 'Automatic start:' not in output
     assert 'already in use' in output
     assert 'Traceback' not in output

@@ -19,7 +19,7 @@ Bot state and controls, then the account being traded, then what the bot will do
 price between its buy and sell triggers), then what it did. In LIVE mode the Robinhood account takes the first,
 wide position and the equity chart moves into it.
 
-`#automationText` in the market line is empty and hidden until a script fills it.
+`#automationText` in the market line says whether the bot keeps itself running, and why it is not trading if something is wrong (`updateAutomation()`). It hides itself when empty.
 
 ## Shared pieces
 

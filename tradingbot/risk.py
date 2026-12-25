@@ -95,14 +95,14 @@ class PDTGuard:
 class DailyLossGuard:
     """Trips once equity is `max_loss_pct` below the first equity seen today."""
 
-    def __init__(self, max_loss_pct=0.0):
+    def __init__(self, max_loss_pct=0.0, day=None, start_equity=None):
         self.max_loss_pct = max_loss_pct
-        self.day = None
-        self.start_equity = None
+        self.day = day  # pass the saved day and start equity to carry on after a restart
+        self.start_equity = start_equity
 
     def check(self, equity, today):
         """(tripped, message)."""
-        if today != self.day:
+        if today != self.day or self.start_equity is None:
             self.day, self.start_equity = today, equity
         if not self.max_loss_pct or not self.start_equity:
             return False, None

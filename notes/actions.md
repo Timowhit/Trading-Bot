@@ -3,7 +3,7 @@
 Every open task, for everyone, lives here and nowhere else. Other files point to a task by ID and never keep its status. When a task is finished and verified it moves to [archive.notes.md](archive.notes.md) and is removed from this file.
 
 - Goals, plans and decisions: [notes.md](notes.md). QA findings: [tester_findings.md](tester_findings.md). Ideas nobody has approved: [future/](future/2026-12-24-ideas-backlog.md).
-- Last checked against the code: 2026-12-25 (commit `f06aa4e`, merged pull requests up to #21, plus #24 and #25).
+- Last checked against the code: 2026-12-25 (commit `4f784d0`, merged pull requests up to #22, plus #24 and #25).
 
 ## Legend
 
@@ -23,47 +23,43 @@ Each has a recommendation. Claude continues with other work until it is answered
 
 ## 2. Things only the owner can do
 
-- [ ] **ENG-007** — Get the hosted bot logged in again: open the dashboard, choose **Connect Robinhood**, approve on your phone, and press **Start**. If it says you are already logged in, restart the service in Render first (**Manual Deploy > Restart service**). Then, in Render under **Environment**, delete `ROBINHOOD_TOKEN`: it holds an old login that is no longer needed. Render's logs show Robinhood refusing the bot's login from at least 2026-12-17, so it could not trade, even on paper. | Owner: Engineer | Status: Not Started | Priority: P0 | Unblocks: ENG-005 | Refs: QA-011, QA-016
-- [ ] **ENG-008** — Ask Robinhood support this, and keep the written answer: "May I connect my own rule-based Python program, which does not use AI, to the Robinhood Trading MCP so it can place orders unattended in my MCP account?" Then tell Claude what they said. Robinhood's help page covers AI agents only and does not answer it. If the answer is no, the choice of connection reopens. | Owner: Engineer | Status: Not Started | Priority: P0 | Unblocks: CLD-019 | Refs: SHR-003 (archived)
+- [ ] **ENG-007** — Get the hosted bot logged in again: open the dashboard, choose **Connect Robinhood**, approve on your phone, and press **Start**. If it says you are already logged in, restart the service in Render first (**Manual Deploy > Restart service**). Then, in Render under **Environment**, delete `ROBINHOOD_TOKEN`: it holds an old login that is no longer needed. Render's logs show Robinhood refusing the bot's login from at least 2026-12-17, so it could not trade, even on paper. **Before you do:** Robinhood's [help page](https://robinhood.com/us/en/support/articles/third-party-connections/) says a trading API may be linked to an account only with its written authorization, and this login appears to fall under that even on paper, so connecting is the owner's risk to accept. | Owner: Engineer | Status: Not Started | Priority: P0 | Unblocks: ENG-005 | Refs: QA-011, QA-016
+- [ ] **ENG-008** — Ask Robinhood support this, and keep the written answer: "May I connect my own rule-based Python program, which does not use AI, to the Robinhood Trading MCP so it can place orders unattended in my MCP account?" Then tell Claude what they said. Robinhood's help page covers AI agents only and does not answer it. If the answer is no, the choice of connection reopens. | Owner: Engineer | Status: In Progress (on 2026-12-24 the support chat could not confirm it and the owner moved on to a person; no written answer recorded yet) | Priority: P0 | Unblocks: CLD-019 | Refs: SHR-003 (archived)
 - [ ] **ENG-001** — Pick a notification channel and send a test. Easiest: install the **ntfy** app, subscribe to a long random topic name, set `NOTIFY_NTFY_TOPIC` to that name in `.env` or on Render, restart, then **Settings > Notifications > Send test notification**. | Owner: Engineer | Status: Not Started | Priority: P1 | Refs: README "Notifications", QA-011 (a message would have reported it), old item A16
 - [ ] **ENG-002** — Test the strategies on real prices, which Claude cannot reach from its sandbox. Connect Robinhood (ENG-007) and open **Backtests**: the first test runs by itself. Tell Claude what it shows, or send a screenshot. | Owner: Engineer | Status: Not Started | Priority: P0 | Refs: old item A17
 - [ ] **ENG-003** — The redesign is merged: open every page once, switch light and dark, and use **Connect Robinhood** with your real login. | Owner: Engineer | Status: Not Started | Priority: P1 | Refs: old item A14
 - [ ] **ENG-004** — (Optional, only if you edit code yourself) install the developer tools: `pip install -r requirements-dev.txt` and `npm install`, then `scripts\check.bat` before committing. | Owner: Engineer | Status: Not Started | Priority: P2 | Refs: old item A18
-- [ ] **ENG-005** — Let the paper portfolio run for the trial agreed in SHR-002, and look at `/performance` weekly. | Owner: Engineer | Status: Blocked (waiting for ENG-007, SHR-002 and REQ-003) | Priority: P0
+- [ ] **ENG-005** — Let the paper portfolio run for the trial agreed in SHR-002, and look at `/performance` weekly. | Owner: Engineer | Status: Blocked (waiting for ENG-007 and SHR-002) | Priority: P0
 - [ ] **ENG-006** — Turn on real-account trading. Paper stays the default; only the owner makes this switch. | Owner: Engineer | Status: Blocked (waiting for SHR-002, CLD-019, ENG-005 and the P0 tasks) | Priority: P0
 
 ## 3. The owner's goals (in progress)
 
 - [ ] **REQ-001** — Bring the Wedding repository's standards here: `CLAUDE.md`, skills, architecture notes, tests and failure tests. `CLAUDE.md` and the failure tests are merged (#16); the rest is in review. | Owner: Claude | Status: In Progress (pull request #23) | Priority: P1
 - [ ] **REQ-002** — Improve the strategies with automatic, continuous backtesting driven by the owner's preferences, with a page for the results. | Owner: Claude | Status: Needs Verification (merged in pull request #21; not yet run on the owner's stocks, see ENG-002) | Priority: P1 | Refs: T1, T12 and P3 in the old backlog
-- [ ] **REQ-003** — Trade automatically from the chosen strategy: paper by default, real account as an option, recovering from errors and restarts. Also covers QA-004, QA-005 and QA-011, and the owner's rule on automatic strategy switches ([notes.md](notes.md) "Important decisions"). | Owner: Claude | Status: In Progress (pull request #22) | Priority: P0 | Refs: T7 in the old backlog
+- [ ] **REQ-003** — Trade automatically from the chosen strategy: paper by default, real account as an option, recovering from errors and restarts. It fixed QA-004, QA-005 and QA-011 (archived). Also covers the owner's rule on automatic strategy switches ([notes.md](notes.md) "Important decisions"). | Owner: Claude | Status: Needs Verification (merged in pull request #22 and tested against a simulated Robinhood; still to check on the hosted bot after ENG-007) | Priority: P0 | Refs: T7 in the old backlog
 
 ## 4. Claude can do alone
 
 ### 4.1 Fixes (before real money)
 
-- [ ] **CLD-001** — Compare the ways to place real orders (`robin_stocks`, Robinhood Agentic Trading, Alpaca and similar): official support, whether unattended scripts are allowed, paper mode, order types, cost and work needed. Write it up in `notes/future/`. | Owner: Claude | Status: In Progress (written; pull request #18 merges after #22) | Priority: P0
-- [ ] **CLD-002** — Retry the daily swing decision when it fails. One network error now skips the whole day, stop-loss included. | Owner: Claude | Status: In Progress (with REQ-003) | Priority: P0 | Refs: QA-001, `BotRunner.run` in `tradingbot/bot.py`
-- [ ] **CLD-003** — Do not value a holding at its purchase price when its quote is missing; use the last known price, so the daily loss limit still sees the loss. | Owner: Claude | Status: In Progress (with REQ-003) | Priority: P0 | Refs: QA-006, `PaperPortfolio.equity`
-- [ ] **CLD-004** — Keep paper and real equity history apart. | Owner: Claude | Status: In Progress (with REQ-003) | Priority: P0 | Refs: QA-007, `tradingbot/storage.py`
-- [ ] **CLD-005** — Make the backtest follow the bot's rules: the daily loss limit should halt it as it halts the bot, the day-trade guard should apply, and both should start from the same default limits. Add a cost for the gap between buying and selling prices. | Owner: Claude | Status: Not Started | Priority: P1 | Start: Now | Refs: QA-008
-- [ ] **CLD-007** — Cap the total invested and the overlap between holdings. QQQ, SPY and VOO hold many of the same companies, so three "separate" positions can act like one large one. | Owner: Claude | Status: Not Started | Priority: P1 | Start: after REQ-002 and REQ-003
-- [ ] **CLD-017** — Save a trade and the portfolio change together, so a crash cannot lose the record. | Owner: Claude | Status: Not Started | Priority: P0 | Start: after REQ-003 (same files) | Refs: QA-014
-- [ ] **CLD-019** — The real-order connection to Robinhood Agentic Trading, which trades from a separate account. Built in pull request #18, switched off in code and tested only against a simulated Robinhood. Still to do: turn it on and check the first real answers, only if Robinhood confirms in writing that a program without AI may use it. Paper stays the default. | Owner: Claude | Status: Blocked (waiting for ENG-008; pull request #18 merges after #22) | Priority: P0 | Refs: SHR-003 (archived), `notes/future/2026-12-24-real-order-connections.md` (pull request #18)
+- [ ] **CLD-005** — Make the backtest follow the bot's rules: the daily loss limit should halt it as it halts the bot, the day-trade guard should apply, and both should start from the same default limits. Add a cost for the gap between buying and selling prices. | Owner: Claude | Status: Not Started | Priority: P1 | Start: after REQ-002 (same file) | Refs: QA-008
+- [ ] **CLD-007** — Cap the total invested and the overlap between holdings. QQQ, SPY and VOO hold many of the same companies, so three "separate" positions can act like one large one. | Owner: Claude | Status: Not Started | Priority: P1 | Start: after CLD-005
+- [ ] **CLD-017** — Save a trade and the portfolio change together, so a crash cannot lose the record. | Owner: Claude | Status: Not Started | Priority: P0 | Start: Now | Refs: QA-014
+- [ ] **CLD-019** — The real-order connection to Robinhood Agentic Trading, which trades from a separate account. Built in pull request #18, switched off in code and tested only against a simulated Robinhood. Still to do: turn it on and check the first real answers, only if Robinhood confirms in writing that a program without AI may use it. Paper stays the default. | Owner: Claude | Status: Blocked (waiting for ENG-008) | Priority: P0 | Refs: SHR-003 (archived), `notes/future/2026-12-24-real-order-connections.md`
 
 ### 4.2 Running reliably
 
 - [ ] **CLD-008** — Serve the dashboard with a production web server instead of Flask's development server. It must stay a single process, or two copies of the bot would trade. | Owner: Claude | Status: Needs Verification (merged in #19 and live on Render since 2026-12-25; still to be run once on Windows) | Priority: P1 | Refs: `Trading_Bot_Dashboard.py`, `render.yaml`
-- [ ] **CLD-009** — Log every settings change, start, stop, halt and mode switch, with a page to read it. | Owner: Claude | Status: Not Started | Priority: P1 | Start: after REQ-003
-- [ ] **CLD-010** — Warn before the Robinhood login expires, and show the login's age. | Owner: Claude | Status: Not Started | Priority: P1 | Start: after REQ-003
-- [ ] **CLD-011** — Replace `print` with proper logging: levels, and a file that does not grow forever. | Owner: Claude | Status: Not Started | Priority: P2 | Start: after REQ-001 to REQ-003 (touches most files)
+- [ ] **CLD-009** — Log every settings change, start, stop, halt and mode switch, with a page to read it. | Owner: Claude | Status: Not Started | Priority: P1 | Start: Now
+- [ ] **CLD-010** — Warn before the Robinhood login expires, and show the login's age. | Owner: Claude | Status: Not Started | Priority: P1 | Start: Now
+- [ ] **CLD-011** — Replace `print` with proper logging: levels, and a file that does not grow forever. | Owner: Claude | Status: Not Started | Priority: P2 | Start: after REQ-001 (touches most files)
 
 ### 4.3 Pages
 
 The new look (REQ-004) is merged. Tasks that touch files changed by an open pull request wait for it.
 
-- [ ] **CLD-012** — Performance page: compare the bot with SPY, add a daily profit calendar, and show how long each trade was held. | Owner: Claude | Status: Not Started | Priority: P1 | Start: after REQ-003 (same files)
+- [ ] **CLD-012** — Performance page: compare the bot with SPY, add a daily profit calendar, and show how long each trade was held. | Owner: Claude | Status: Not Started | Priority: P1 | Start: Now
 - [ ] **CLD-013** — A page per symbol: price chart, buy and sell points, and the distance to the next signal. | Owner: Claude | Status: Not Started | Priority: P2 | Start: Now
-- [ ] **CLD-014** — Check symbols when they are added to the watchlist (exists, tradable). | Owner: Claude | Status: Not Started | Priority: P2 | Start: after REQ-003
+- [ ] **CLD-014** — Check symbols when they are added to the watchlist (exists, tradable). | Owner: Claude | Status: Not Started | Priority: P2 | Start: Now
 - [ ] **CLD-015** — Show what will change before a preset is applied. | Owner: Claude | Status: Not Started | Priority: P2 | Start: Now
-- [ ] **CLD-016** — Refresh the README. It still says live order calls are commented out in a function that no longer exists. | Owner: Claude | Status: Not Started | Priority: P2 | Start: after REQ-001 to REQ-003
+- [ ] **CLD-016** — Refresh the README. It still says live order calls are commented out in a function that no longer exists. | Owner: Claude | Status: Not Started | Priority: P2 | Start: after REQ-001

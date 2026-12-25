@@ -4,6 +4,7 @@ SQLite storage for everything that should survive a restart:
 - trades:  every bot decision that became an order (paper or live), with the reason
 - equity:  portfolio value over time (for the performance page)
 - prices:  recent prices per symbol (so the SMA warms up instantly after a restart)
+- events:  what the bot was told to do and the orders it sent (the audit trail)
 - backtest_runs: every automatic strategy test, newest KEEP_BACKTESTS kept
 - kv:      small JSON blobs, e.g. the paper portfolio
 
@@ -39,6 +40,21 @@ CREATE TABLE IF NOT EXISTS equity (
     mode    TEXT NOT NULL
 );
 
+-- Apart from `equity`, whose key is the time alone: a real-account row would replace a paper one
+CREATE TABLE IF NOT EXISTS equity_live (
+    ts      TEXT PRIMARY KEY,
+    equity  REAL NOT NULL,
+    cash    REAL NOT NULL,
+    mode    TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS events (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts      TEXT NOT NULL,
+    kind    TEXT NOT NULL,          -- start / stop / halt / resume / mode / order / cancel / refused
+    detail  TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS prices (
     ts      TEXT NOT NULL,
     symbol  TEXT NOT NULL,
@@ -60,6 +76,11 @@ CREATE TABLE IF NOT EXISTS kv (
 
 
 KEEP_BACKTESTS = 250  # about a year of trading days
+PAPER_DAY_KEY = 'day:PAPER'
+
+
+def _equity_table(mode):
+    return 'equity_live' if mode == 'LIVE' else 'equity'
 
 
 def _iso(moment):
@@ -80,7 +101,7 @@ class Store:
             self._db.execute('PRAGMA journal_mode=WAL')
             self._db.executescript(SCHEMA)
             self._db.commit()
-        self._last_equity_ts = None
+        self._last_equity_ts = {}  # mode -> time of its last snapshot
 
     @classmethod
     def next_to(cls, settings_file):
@@ -127,22 +148,31 @@ class Store:
     # ---------------- equity ----------------
     def record_equity(self, moment, equity, cash, mode='PAPER', min_interval_seconds=60):
         """Store a snapshot, at most one per `min_interval_seconds`."""
-        if self._last_equity_ts and (moment - self._last_equity_ts).total_seconds() < min_interval_seconds:
+        last = self._last_equity_ts.get(mode)
+        if last and (moment - last).total_seconds() < min_interval_seconds:
             return False
         self._write(
-            'INSERT OR REPLACE INTO equity (ts, equity, cash, mode) VALUES (?, ?, ?, ?)',
+            f'INSERT OR REPLACE INTO {_equity_table(mode)} (ts, equity, cash, mode) VALUES (?, ?, ?, ?)',
             (_iso(moment), float(equity), float(cash), mode),
         )
-        self._last_equity_ts = moment
+        self._last_equity_ts[mode] = moment
         return True
 
     def equity_curve(self, mode='PAPER', since=None):
         """Oldest first."""
-        sql, params = 'SELECT ts, equity, cash FROM equity WHERE mode = ?', [mode]
+        sql, params = f'SELECT ts, equity, cash FROM {_equity_table(mode)} WHERE mode = ?', [mode]
         if since:
             sql += ' AND ts >= ?'
             params.append(_iso(since))
         return self._read(sql + ' ORDER BY ts', params)
+
+    # ---------------- events ----------------
+    def record_event(self, moment, kind, detail=''):
+        self._write('INSERT INTO events (ts, kind, detail) VALUES (?, ?, ?)', (_iso(moment), kind, detail))
+
+    def events(self, limit=100):
+        """Newest first."""
+        return self._read('SELECT ts, kind, detail FROM events ORDER BY id DESC LIMIT ?', (int(limit),))
 
     # ---------------- prices ----------------
     def record_price(self, moment, symbol, price):
@@ -233,8 +263,9 @@ class Store:
         with self._lock:
             self._db.execute("DELETE FROM trades WHERE mode = 'PAPER'")
             self._db.execute("DELETE FROM equity WHERE mode = 'PAPER'")
+            self._db.execute('DELETE FROM kv WHERE key = ?', (PAPER_DAY_KEY,))  # its loss limit baseline
             self._db.commit()
-        self._last_equity_ts = None
+        self._last_equity_ts.pop('PAPER', None)
 
     def close(self):
         with self._lock:
