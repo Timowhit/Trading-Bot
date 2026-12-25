@@ -1,5 +1,7 @@
 /* exported killSwitch, refreshData, resumeTrading, startBot, stopBot */
 // Functions above are called from data-click/data-submit/data-change in the page (static/js/actions.js).
+/* global drawEquity, el */
+// Those come from static/js/charts.js.
 
 /* ============================================================
    JAVASCRIPT - Dashboard functionality
@@ -8,6 +10,7 @@
 // Auto-refresh settings
 const autoRefresh = true;
 const refreshInterval = 30000; // 30 seconds
+const chartInterval = 300000; // 5 minutes: the curve moves slowly and is a bigger download
 
 /**
  * Format a number as currency (e.g., $1,234.56)
@@ -48,11 +51,31 @@ function getSignalClass(signal) {
 async function fetchStatus() {
     try {
         const response = await fetch('/api/status');
-        const data = await response.json();
-        updateDashboard(data);
+        if (response.status === 401) {
+            showNotice('status', 'You were logged out. Log in again to see current numbers.');
+            return;
+        }
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        updateDashboard(await response.json());
+        showNotice('status', '');
     } catch (e) {
         console.error('Error fetching status:', e);
+        showNotice(
+            'status',
+            "Can't reach the bot. The numbers below may be out of date. Trying again every 30 seconds."
+        );
     }
+}
+
+// One line per problem (status or account refresh), so clearing one doesn't hide the other
+const notices = { status: '', account: '' };
+
+function showNotice(source, message) {
+    notices[source] = message;
+    const banner = document.getElementById('staleBanner');
+    const text = [notices.status, notices.account].filter(Boolean).join(' ');
+    if (banner.textContent !== text) banner.textContent = text;
+    banner.hidden = !text;
 }
 
 /**
@@ -64,29 +87,20 @@ function updateDashboard(data) {
     const startBtn = document.getElementById('startBtn');
     const stopBtn = document.getElementById('stopBtn');
 
-    if (data.running) {
-        badge.textContent = 'RUNNING';
-        badge.className = 'status-badge status-running';
-        startBtn.disabled = true;
-        stopBtn.disabled = false;
-    } else if (data.halted) {
-        badge.textContent = 'HALTED';
-        badge.className = 'status-badge status-halted';
-        startBtn.disabled = true;
-        stopBtn.disabled = true;
-    } else {
-        badge.textContent = 'STOPPED';
-        badge.className = 'status-badge status-stopped';
-        startBtn.disabled = false;
-        stopBtn.disabled = true;
-    }
+    const status = data.running ? 'running' : data.halted ? 'halted' : 'stopped';
+    // Announced by screen readers, so it's only rewritten when it changes
+    if (badge.textContent !== `Bot is ${status}`) badge.textContent = `Bot is ${status}`;
+    startBtn.disabled = status !== 'stopped';
+    stopBtn.disabled = status !== 'running';
 
+    updateMode(data.mode);
     updateMarketLine(data);
     updatePaperCard(data.paper);
 
     // Update summary cards
-    document.getElementById('equity').textContent = formatMoney(data.equity);
-    document.getElementById('cash').textContent = formatMoney(data.cash);
+    const hasAccount = !!data.last_update; // before the first refresh the zeros aren't real balances
+    document.getElementById('equity').textContent = hasAccount ? formatMoney(data.equity) : '–';
+    document.getElementById('cash').textContent = hasAccount ? formatMoney(data.cash) : '–';
 
     // Count active positions (stocks + options)
     let posCount = 0;
@@ -94,7 +108,7 @@ function updateDashboard(data) {
         posCount = Object.values(data.holdings_info).filter((h) => h.quantity > 0).length;
     }
     posCount += (data.options || []).length;
-    document.getElementById('positionCount').textContent = posCount;
+    document.getElementById('positionCount').textContent = hasAccount ? posCount : '–';
 
     // Update tables
     updateHoldingsTable(data);
@@ -102,21 +116,39 @@ function updateDashboard(data) {
     updateTradeLog(data.trade_log || []);
 
     // Update timestamp
-    document.getElementById('lastUpdate').textContent = data.last_update || 'Never';
+    document.getElementById('lastUpdate').textContent = data.last_update || 'never';
 }
 
 /**
- * Mode badge, market status, PDT counter, last tick and halt banner
+ * Paper or real account: badge, sentence, and the page accent (theme.css, [data-mode])
  */
-function updateMarketLine(data) {
-    const mode = document.getElementById('modeBadge');
-    const live = data.mode === 'LIVE';
-    mode.textContent = live ? 'LIVE' : 'PAPER';
-    mode.className = 'mode-badge ' + (live ? 'mode-live' : 'mode-paper');
-    mode.title = live
+function updateMode(mode) {
+    const live = mode === 'LIVE';
+    document.documentElement.dataset.mode = live ? 'LIVE' : 'PAPER';
+    const badge = document.getElementById('modeBadge');
+    badge.textContent = live ? 'Real account' : 'Paper';
+    badge.className = 'mode-badge ' + (live ? 'mode-live' : 'mode-paper');
+    badge.title = live
         ? 'Real orders are being placed with Robinhood.'
         : 'Orders are simulated and logged only. No real trades are placed.';
+    document.getElementById('modeLine').textContent = live
+        ? 'The bot trades your real Robinhood account.'
+        : 'The bot trades paper money. No orders reach Robinhood.';
 
+    // The equity curve belongs to the account being traded, so it moves to that card
+    const chart = document.getElementById('equityChart');
+    const card = document.querySelector(live ? '.account--real' : '.account--paper');
+    if (chart.parentElement !== card) {
+        card.append(chart);
+        chart.setAttribute('aria-label', (live ? 'Robinhood account' : 'Paper portfolio') + ' value over time');
+        fetchEquityCurve();
+    }
+}
+
+/**
+ * Market status, PDT counter, last tick and halt banner
+ */
+function updateMarketLine(data) {
     const m = data.market || {};
     document.getElementById('marketDot').className = 'market-dot ' + (m.open ? 'open' : 'closed');
     let text;
@@ -151,10 +183,8 @@ function updateMarketLine(data) {
     if (data.halted) {
         document.getElementById('haltReason').textContent =
             `${data.halted.reason} (${new Date(data.halted.at).toLocaleString()})`;
-        banner.style.display = 'block';
-    } else {
-        banner.style.display = 'none';
     }
+    banner.hidden = !data.halted;
     document.getElementById('killBtn').disabled = !!data.halted;
 }
 
@@ -203,7 +233,34 @@ function signalHint(data, stock) {
 }
 
 /**
- * Render the holdings table
+ * Price track for one stock: buy zone, hold zone, sell zone and a marker at the current price.
+ * Only strategies with price triggers (SMA, Bollinger) have one.
+ */
+function drawBand(svg, price, buyBelow, sellAbove) {
+    const width = 190;
+    const barY = 6;
+    const barHeight = 6;
+    // The hold zone fills the middle; a price far outside it sits at the end of the track
+    const left = 60;
+    const right = width - 60;
+    const at = left + ((price - buyBelow) / (sellAbove - buyBelow)) * (right - left);
+    const x = Math.max(4, Math.min(width - 4, at));
+    svg.setAttribute('viewBox', `0 0 ${width} 34`);
+    svg.setAttribute('role', 'img');
+    svg.setAttribute(
+        'aria-label',
+        `Price ${formatMoney(price)}, buy trigger ${formatMoney(buyBelow)}, sell trigger ${formatMoney(sellAbove)}`
+    );
+    el('rect', { x: 0, y: barY, width: left - 2, height: barHeight, class: 'band__buy' }, svg);
+    el('rect', { x: left, y: barY, width: right - left, height: barHeight, class: 'band__hold' }, svg);
+    el('rect', { x: right + 2, y: barY, width: width - right - 2, height: barHeight, class: 'band__sell' }, svg);
+    el('rect', { x: x - 4, y: 1, width: 8, height: 16, rx: 2, class: 'band__price' }, svg);
+    el('text', { x: left, y: 31, 'text-anchor': 'middle' }, svg, formatMoney(buyBelow));
+    el('text', { x: right, y: 31, 'text-anchor': 'middle' }, svg, formatMoney(sellAbove));
+}
+
+/**
+ * Render the watchlist: what the bot sees for each stock, then what the real account holds
  */
 function updateHoldingsTable(data) {
     const container = document.getElementById('holdingsTable');
@@ -213,51 +270,72 @@ function updateHoldingsTable(data) {
     const stocks = Object.keys(holdings).filter((s) => holdings[s].quantity > 0 || holdings[s].configured);
 
     if (stocks.length === 0) {
-        container.innerHTML = '<div class="empty-state">No holdings</div>';
+        container.innerHTML =
+            '<p class="empty-state">Prices and signals appear here once Robinhood is connected. Choose the stocks to watch in <a href="/settings">Settings</a>.</p>';
         return;
     }
 
-    // Build table HTML
-    let html = `<table>
-        <thead>
-            <tr>
-                <th>Symbol</th>
-                <th>Shares</th>
-                <th>Avg Price</th>
-                <th>Current</th>
-                <th>Equity</th>
-                <th>P/L %</th>
-                <th>Signal</th>
-                <th>Indicator</th>
-                <th>Ratio</th>
-            </tr>
-        </thead>
-        <tbody>`;
-
-    stocks.forEach((stock) => {
+    const rows = stocks.map((stock) => {
         const info = holdings[stock] || {};
-        const price = data.prices ? data.prices[stock] : 0;
-        const signal = data.signals ? data.signals[stock] : '';
-        const sma = data.sma_values ? data.sma_values[stock] : 0;
-        const indicator = ((data.triggers || {})[stock] || {}).indicator || (sma ? 'SMA ' + formatMoney(sma) : '-');
-        const ratio = data.ratios ? data.ratios[stock] : 1;
+        const price = (data.prices || {})[stock];
+        const signal = (data.signals || {})[stock] || '';
+        const sma = (data.sma_values || {})[stock];
+        const trigger = (data.triggers || {})[stock] || {};
+        const indicator = trigger.indicator || (sma ? 'SMA ' + formatMoney(sma) : '–');
+        const ratio = (data.ratios || {})[stock];
+        const held = info.quantity > 0;
         const pctClass = info.percent_change >= 0 ? 'positive' : 'negative';
 
-        html += `<tr>
-            <td><strong>${stock}</strong></td>
-            <td>${info.quantity || 0}</td>
-            <td>${formatMoney(info.avg_price)}</td>
-            <td>${formatMoney(price)}</td>
-            <td>${formatMoney(info.equity)}</td>
-            <td class="${pctClass}">${formatPercent(info.percent_change)}</td>
-            <td class="${getSignalClass(signal)}">${signal || '-'}<span class="signal-hint">${escapeHtml(signalHint(data, stock))}</span></td>
-            <td>${escapeHtml(indicator)}</td>
-            <td>${ratio ? ratio.toFixed(4) : '-'}</td>
+        return `<tr>
+            <td class="symbol">${escapeHtml(stock)}</td>
+            <td class="num" data-label="Price">${price ? formatMoney(price) : '–'}</td>
+            <td class="cell-wide" data-label="Buy and sell triggers">${
+                hasBand(price, trigger) ? `<svg class="band" data-stock="${escapeHtml(stock)}"></svg>` : '–'
+            }</td>
+            <td class="cell-wide" data-label="Signal"><span class="${getSignalClass(signal)}">${escapeHtml(signalWord(signal))}</span><span class="signal-hint">${escapeHtml(signalHint(data, stock))}</span></td>
+            <td data-label="Indicator">${escapeHtml(indicator)}</td>
+            <td class="num" data-label="Price / average">${ratio ? ratio.toFixed(4) : '–'}</td>
+            <td class="num ${held ? '' : 'cell-empty'}" data-label="Shares held">${held ? escapeHtml(info.quantity) : '–'}</td>
+            <td class="num ${held ? '' : 'cell-empty'}" data-label="Average cost">${held ? formatMoney(info.avg_price) : '–'}</td>
+            <td class="num ${held ? '' : 'cell-empty'}" data-label="Value">${held ? formatMoney(info.equity) : '–'}</td>
+            <td class="num ${held ? pctClass : 'cell-empty'}" data-label="P/L">${held ? formatPercent(info.percent_change) : '–'}</td>
         </tr>`;
     });
 
-    html += '</tbody></table>';
-    container.innerHTML = html;
+    container.innerHTML = `<div class="table-wrap" role="region" aria-label="Watchlist table" tabindex="0"><table>
+        <thead>
+            <tr>
+                <td colspan="6"></td>
+                <th colspan="4" scope="colgroup" class="group num">In your Robinhood account</th>
+            </tr>
+            <tr>
+                <th scope="col">Stock</th>
+                <th scope="col" class="num">Price</th>
+                <th scope="col">Buy and sell triggers</th>
+                <th scope="col">Signal</th>
+                <th scope="col">Indicator</th>
+                <th scope="col" class="num">Price / average</th>
+                <th scope="col" class="num">Shares</th>
+                <th scope="col" class="num">Average cost</th>
+                <th scope="col" class="num">Value</th>
+                <th scope="col" class="num">P/L</th>
+            </tr>
+        </thead>
+        <tbody>${rows.join('')}</tbody>
+    </table></div>`;
+
+    container.querySelectorAll('.band').forEach((svg) => {
+        const { buy_below: buyBelow, sell_above: sellAbove } = data.triggers[svg.dataset.stock];
+        drawBand(svg, data.prices[svg.dataset.stock], buyBelow, sellAbove);
+    });
+}
+
+function hasBand(price, trigger) {
+    return price > 0 && trigger.buy_below > 0 && trigger.sell_above > trigger.buy_below;
+}
+
+function signalWord(signal) {
+    return signal ? signal[0].toUpperCase() + signal.slice(1).toLowerCase() : '–';
 }
 
 /**
@@ -267,68 +345,89 @@ function updateOptionsTable(options) {
     const container = document.getElementById('optionsTable');
 
     if (!options || options.length === 0) {
-        container.innerHTML = '<div class="empty-state">No options positions</div>';
+        container.innerHTML = '<p class="empty-state">No options positions</p>';
         return;
     }
 
-    let html = `<table>
-        <thead>
-            <tr>
-                <th>Symbol</th>
-                <th>Type</th>
-                <th>Strike</th>
-                <th>Expiration</th>
-                <th>Qty</th>
-                <th>Avg Price</th>
-                <th>Current</th>
-                <th>Value</th>
-                <th>P/L %</th>
-            </tr>
-        </thead>
-        <tbody>`;
-
-    options.forEach((opt) => {
+    const rows = options.map((opt) => {
         const pctClass = opt.percent_change >= 0 ? 'positive' : 'negative';
-        const typeClass = opt.type === 'CALL' ? 'signal-buy' : 'signal-sell';
-
-        html += `<tr>
-            <td><strong>${opt.symbol}</strong></td>
-            <td class="${typeClass}">${opt.type}</td>
-            <td>${formatMoney(opt.strike)}</td>
-            <td>${opt.expiration}</td>
-            <td>${opt.quantity}</td>
-            <td>${formatMoney(opt.avg_price)}</td>
-            <td>${formatMoney(opt.current_price)}</td>
-            <td>${formatMoney(opt.equity)}</td>
-            <td class="${pctClass}">${formatPercent(opt.percent_change)}</td>
+        return `<tr>
+            <td class="symbol">${escapeHtml(opt.symbol)}</td>
+            <td data-label="Contract">${escapeHtml(signalWord(opt.type))} ${formatMoney(opt.strike)}</td>
+            <td class="nowrap" data-label="Expires">${escapeHtml(opt.expiration)}</td>
+            <td class="num" data-label="Quantity">${escapeHtml(opt.quantity)}</td>
+            <td class="num" data-label="Average price">${formatMoney(opt.avg_price)}</td>
+            <td class="num" data-label="Price">${formatMoney(opt.current_price)}</td>
+            <td class="num" data-label="Value">${formatMoney(opt.equity)}</td>
+            <td class="num ${pctClass}" data-label="P/L">${formatPercent(opt.percent_change)}</td>
         </tr>`;
     });
 
-    html += '</tbody></table>';
-    container.innerHTML = html;
+    container.innerHTML = `<div class="table-wrap" role="region" aria-label="Options table" tabindex="0"><table>
+        <thead>
+            <tr>
+                <th scope="col">Stock</th>
+                <th scope="col">Contract</th>
+                <th scope="col">Expires</th>
+                <th scope="col" class="num">Quantity</th>
+                <th scope="col" class="num">Avg price</th>
+                <th scope="col" class="num">Price</th>
+                <th scope="col" class="num">Value</th>
+                <th scope="col" class="num">P/L</th>
+            </tr>
+        </thead>
+        <tbody>${rows.join('')}</tbody>
+    </table></div>`;
 }
 
 /**
- * Render the trade log
+ * Render the latest trades (since the app started; the journal has all of them)
  */
 function updateTradeLog(logs) {
     const container = document.getElementById('tradeLog');
 
     if (!logs || logs.length === 0) {
-        container.innerHTML = '<div class="empty-state">No trades yet</div>';
+        container.innerHTML = '<p class="empty-state">No trades since the app started</p>';
         return;
     }
 
-    let html = '';
-    logs.forEach((log) => {
-        const logClass = log.action === 'BUY' ? 'log-buy' : 'log-sell';
-        html += `<div class="log-entry ${logClass}">
-            <span><strong>${escapeHtml(log.stock)}</strong> ${escapeHtml(log.action)} ${escapeHtml(log.shares)} @ ${formatMoney(log.price)}</span>
+    container.innerHTML = logs
+        .map(
+            (log) => `<div class="log-entry">
+            <span class="${getSignalClass(log.action)}">${escapeHtml(signalWord(log.action))}</span>
+            <span><span class="symbol">${escapeHtml(log.stock)}</span> ${escapeHtml(log.shares)} at ${formatMoney(log.price)}</span>
             <span class="log-time">${escapeHtml(log.time)}</span>
-        </div>`;
-    });
+        </div>`
+        )
+        .join('');
+}
 
-    container.innerHTML = html;
+/**
+ * Paper equity curve, the same data as the performance page
+ */
+let equityHistory = null;
+
+async function fetchEquityCurve() {
+    try {
+        const response = await fetch('/api/performance?days=0');
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        const data = await response.json();
+        equityHistory = {
+            points: data.equity_curve,
+            baseline: data.mode === 'LIVE' ? null : data.stats.starting_value
+        };
+        drawCurve();
+    } catch (e) {
+        console.error('Error fetching the equity curve:', e);
+    }
+}
+
+function drawCurve() {
+    if (!equityHistory) return;
+    const svg = document.getElementById('equityChart');
+    // An empty chart would only repeat the line above it
+    svg.classList.toggle('chart--empty', equityHistory.points.length < 2);
+    if (equityHistory.points.length >= 2) drawEquity(svg, equityHistory.points, equityHistory.baseline);
 }
 
 /**
@@ -350,7 +449,7 @@ async function startBot() {
 }
 
 /**
- * Stop the trading bot
+ * Stop the bot and keep it stopped until Resume
  */
 async function killSwitch() {
     if (!confirm('Kill switch: stop the bot and keep it stopped, even after restarts, until you press Resume?')) return;
@@ -402,7 +501,7 @@ async function stopBot() {
  * Manually refresh data from Robinhood
  */
 async function refreshData() {
-    const btn = document.querySelector('.btn-refresh');
+    const btn = document.getElementById('refreshBtn');
     btn.textContent = 'Refreshing…';
     btn.disabled = true;
 
@@ -411,17 +510,18 @@ async function refreshData() {
         const data = await response.json();
 
         if (response.status === 401 && data.needs_auth) {
-            // Show auth required message
-            showMfaError(data.error);
-        } else if (data.success === false) {
+            showConnectPrompt(true);
+        } else if (!response.ok || data.success === false) {
             console.error('Refresh failed:', data.error);
+            showNotice('account', "Couldn't load your Robinhood account. " + (data.error || 'Try Refresh again.'));
         } else {
-            // Success - update dashboard
+            showNotice('account', '');
+            showConnectPrompt(false);
             await fetchStatus();
-            hideMfaError();
         }
     } catch (e) {
         console.error('Error refreshing:', e);
+        showNotice('account', "Couldn't load your Robinhood account. Try Refresh again.");
     } finally {
         btn.textContent = 'Refresh';
         btn.disabled = false;
@@ -429,44 +529,30 @@ async function refreshData() {
 }
 
 /**
- * Show MFA required error banner
+ * Robinhood isn't connected: ask for that where the account's numbers would be
  */
-function showMfaError(_message) {
-    let banner = document.getElementById('mfaBanner');
-    if (!banner) {
-        banner = document.createElement('div');
-        banner.id = 'mfaBanner';
-        banner.className = 'connect-banner';
-        banner.innerHTML = `
-            <h2>Connect Robinhood to see your account</h2>
-            <p>You need to authenticate with Robinhood to view your portfolio.</p>
-            <a href="/auth-robinhood" class="connect-banner__button">Connect Robinhood</a>
-            <p class="connect-banner__note">You'll approve the login on your phone - no codes needed!</p>
-        `;
-        document.querySelector('.container').insertBefore(banner, document.querySelector('.grid'));
-    }
+function showConnectPrompt(show) {
+    document.getElementById('connectPrompt').hidden = !show;
+    if (show) showNotice('account', '');
 }
 
-/**
- * Hide MFA error banner
- */
-function hideMfaError() {
-    const banner = document.getElementById('mfaBanner');
-    if (banner) banner.remove();
-}
-
-/**
- * Logout and redirect to login page
- */
 // Initial load: show local status (market, badges, paper portfolio) right away,
 // then refresh account data from Robinhood
 fetchStatus();
 refreshData();
+fetchEquityCurve();
 
 // Auto-refresh every 30 seconds
 setInterval(() => {
     if (autoRefresh) fetchStatus();
 }, refreshInterval);
+setInterval(fetchEquityCurve, chartInterval);
+
+let resizeTimer;
+window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(drawCurve, 150);
+});
 
 // Register Service Worker for PWA
 if ('serviceWorker' in navigator) {

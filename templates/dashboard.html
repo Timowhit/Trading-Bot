@@ -3,7 +3,7 @@
 {% block nav %}dashboard{% endblock %}
 {% block head %}
     <!-- PWA Meta Tags -->
-    <meta name="theme-color" content="#2b6a62">
+    <meta name="theme-color" content="#1d5fae">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="TradingBot">
@@ -12,89 +12,89 @@
     <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}">
 {% endblock %}
 {% block body %}
-<div class="container">
-    <header class="page-header">
-        <h1>Dashboard</h1>
-        <div class="controls" role="toolbar" aria-label="Bot controls">
-            <!-- Status badge shows RUNNING, STOPPED or HALTED -->
-            <span id="statusBadge" class="status-badge status-stopped">STOPPED</span>
-            <!-- Control buttons -->
-            <button id="startBtn" class="btn btn-start" data-click="startBot">Start</button>
-            <button id="stopBtn" class="btn btn-stop" data-click="stopBot" disabled>Stop</button>
-            <button class="btn btn-refresh" data-click="refreshData">Refresh</button>
-            <button id="killBtn" class="btn btn-kill" data-click="killSwitch" title="Stop the bot and keep it stopped, even after restarts, until you resume">Kill switch</button>
-        </div>
-    </header>
-
-    <!-- Market status, PDT counter and last bot tick -->
-    <div class="market-line">
-        <span><span id="marketDot" class="market-dot closed"></span><span id="marketText">Market status loading…</span></span>
-        <span id="pdtText"></span>
-        <span id="tickText"></span>
+<header class="deck">
+    <div>
+        <!-- What the bot is doing now: running, stopped or halted -->
+        <h1 id="statusBadge" class="bot-state" aria-live="polite">Checking the bot…</h1>
+        <p class="market-line">
+            <span><span id="marketDot" class="market-dot closed"></span><span id="marketText">Checking the market…</span></span>
+            <span id="pdtText"></span>
+            <span id="tickText"></span>
+            <span id="automationText"></span>
+        </p>
     </div>
-
-    <!-- Shown when trading is halted (kill switch or daily loss limit) -->
-    <div id="haltBanner" class="halt-banner">
-        <strong>Trading halted.</strong> <span id="haltReason"></span>
-        <button class="btn btn-resume" data-click="resumeTrading">Resume</button>
+    <div class="controls" role="group" aria-label="Bot controls">
+        <button id="startBtn" class="btn btn-primary" data-click="startBot">Start</button>
+        <button id="stopBtn" class="btn btn-secondary" data-click="stopBot" disabled>Stop</button>
+        <button id="refreshBtn" class="btn btn-secondary" data-click="refreshData">Refresh</button>
+        <button id="killBtn" class="btn btn-kill" data-click="killSwitch" title="Stop the bot and keep it stopped, even after restarts, until you resume">Kill switch</button>
     </div>
+</header>
 
-    <!-- Summary cards row -->
-    <div class="grid">
-        <div class="card">
-            <h2>Portfolio value</h2>
-            <div class="big-number" id="equity">$0.00</div>
-            <div class="sub-text">Total Equity</div>
-        </div>
-        <div class="card">
-            <h2>Available cash</h2>
-            <div class="big-number" id="cash">$0.00</div>
-            <div class="sub-text">Ready to Trade</div>
-        </div>
-        <div class="card">
-            <h2>Positions</h2>
-            <div class="big-number" id="positionCount">0</div>
-            <div class="sub-text">Active Holdings</div>
-        </div>
-        <div class="card">
-            <h2>Paper portfolio</h2>
-            <div class="big-number" id="paperEquity">–</div>
-            <div class="sub-text" id="paperSub">Starts when the bot first runs</div>
-        </div>
-    </div>
-
-    <!-- Holdings table -->
-    <div class="grid">
-        <div class="card full-width">
-            <h2>Stock holdings</h2>
-            <div id="holdingsTable">
-                <div class="empty-state">Click "Refresh" to load data</div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Options table -->
-    <div class="grid">
-        <div class="card full-width">
-            <h2>Options positions</h2>
-            <div id="optionsTable">
-                <div class="empty-state">No options positions</div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Trade log -->
-    <div class="grid">
-        <div class="card">
-            <h2>Trade log</h2>
-            <div id="tradeLog" class="trade-log">
-                <div class="empty-state">No trades yet</div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Last update timestamp -->
-    <div class="last-update">Last updated: <span id="lastUpdate">Never</span></div>
+<!-- Shown when trading is halted (kill switch or daily loss limit) -->
+<div id="haltBanner" class="notice notice--halt" hidden>
+    <p><strong>Trading halted.</strong> <span id="haltReason"></span></p>
+    <button class="btn btn-primary" data-click="resumeTrading">Resume</button>
 </div>
+
+<!-- Shown when the numbers on the page may be out of date -->
+<div id="staleBanner" class="notice" role="status" hidden></div>
+
+<section class="accounts" aria-label="Accounts">
+    <p id="modeLine" class="mode-line">
+        {% if trading_mode == 'LIVE' %}The bot trades your real Robinhood account.{% else %}The bot trades paper money. No orders reach Robinhood.{% endif %}
+    </p>
+
+    <article class="card account account--paper">
+        <h2>Paper portfolio</h2>
+        <p class="big-number" id="paperEquity">–</p>
+        <p class="sub-text" id="paperSub">Starts when the bot first runs</p>
+        <svg id="equityChart" class="chart" role="img" aria-label="Paper portfolio value over time"></svg>
+    </article>
+
+    <article class="card account account--real">
+        <h2>Robinhood account</h2>
+        <div id="connectPrompt" class="connect" hidden>
+            <p>Connect Robinhood to load prices and your balance. You approve the login on your phone.</p>
+            <a href="/auth-robinhood" class="btn btn-primary">Connect Robinhood</a>
+        </div>
+        <div id="realFigures">
+            <p class="big-number" id="equity">–</p>
+            <dl class="figures">
+                <div><dt>Cash available</dt><dd id="cash">–</dd></div>
+                <div><dt>Open positions</dt><dd id="positionCount">–</dd></div>
+            </dl>
+        </div>
+    </article>
+</section>
+
+<section class="card">
+    <h2>Watchlist</h2>
+    <div id="holdingsTable">
+        <p class="empty-state">Loading…</p>
+    </div>
+</section>
+
+<div class="pair">
+    <section class="card">
+        <div class="card-head">
+            <h2>Latest trades</h2>
+            <a href="/journal">Open journal</a>
+        </div>
+        <div id="tradeLog" class="trade-log">
+            <p class="empty-state">No trades since the app started</p>
+        </div>
+    </section>
+
+    <section class="card">
+        <h2>Options positions</h2>
+        <div id="optionsTable">
+            <p class="empty-state">No options positions</p>
+        </div>
+    </section>
+</div>
+
+<p class="last-update">Account data last updated: <span id="lastUpdate">never</span></p>
 {% endblock %}
-{% block scripts %}<script src="{{ asset('js/dashboard.js') }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ asset('js/charts.js') }}"></script>
+<script src="{{ asset('js/dashboard.js') }}"></script>{% endblock %}
