@@ -30,6 +30,7 @@ EVENTS = {
     'halt': 'notify_halts',
     'error': 'notify_errors',
     'daily_summary': 'notify_daily_summary',
+    'strategy': 'notify_strategy',
     'test': None,  # always sent
 }
 

@@ -20,9 +20,13 @@
 - Applying a preset changes only `PRESET_KEYS`.
 - The running bot reads its settings at start, so a change applies at the next start. The halt is separate: it takes effect at once.
 
+## Secrets
+
+`SecretStore` treats a missing file as a new install. A file that exists but cannot be used raises `SecretsFileError` and is never overwritten: read as empty, it would look like "no password set". The error names the file, never its contents.
+
 ## Database
 
-- Tables: `trades`, `equity`, `prices`, `kv`. All SQL is in `tradingbot/storage.py`, with `?` parameters.
+- Tables: `trades`, `equity`, `prices`, `backtest_runs` (newest 250 kept), `kv`. All SQL is in `tradingbot/storage.py`, with `?` parameters.
 - The schema runs with `CREATE TABLE IF NOT EXISTS` at every start. That does not add a column to a table that exists: a new column needs a guarded `ALTER TABLE` and a test that opens an old database with rows in it.
 - Never drop, rename or rewrite a column or journal row. Only an explicit paper reset deletes trades, and only paper ones.
 - Timestamps are ISO text with a timezone. Naive datetimes are refused.

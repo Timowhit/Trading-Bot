@@ -17,8 +17,10 @@ Files it creates (never commit them):
 Cloud mode turns on when the host sets PORT (Render, Railway, ...). See README.md.
 """
 
+import errno
 import os
 import secrets
+import sys
 import threading
 import time
 import webbrowser
@@ -28,6 +30,7 @@ import robin_stocks.robinhood.authentication as rh_auth_module
 import robin_stocks.robinhood.helper as rh_helper
 from dotenv import load_dotenv
 
+from tradingbot.autotest import StrategyTester
 from tradingbot.bot import BotRunner
 from tradingbot.broker import RobinhoodBroker
 from tradingbot.credentials import credentials_exist
@@ -37,11 +40,12 @@ from tradingbot.paper import PaperPortfolio
 from tradingbot.presets import MarketRegimeDetector
 from tradingbot.rh_auth import RobinhoodLogin
 from tradingbot.rh_session import RobinhoodSession, default_token_path
-from tradingbot.secret_store import SecretStore
+from tradingbot.secret_store import SecretsFileError, SecretStore
 from tradingbot.settings import SettingsFile
 from tradingbot.storage import Store
 from tradingbot.web import Services, create_app
 from tradingbot.web import auth as web_auth
+from tradingbot.web.server import open_server
 from tradingbot.web_security import LoginRateLimiter
 
 # Values in .env are read literally (passwords may contain $)
@@ -65,6 +69,31 @@ if _settings_dir:
 
 # Sensitive values live in a separate owner-only file, never in bot_settings.json
 SECRETS = SecretStore.next_to(SETTINGS_FILE)
+
+
+def _secrets_file_help(problem):
+    """What to tell the owner when the secrets file can't be used: what happened and how to recover."""
+    if IS_CLOUD:
+        fix = (
+            'Set the SECRETS_FILE environment variable to a new file name in the same folder and deploy again.\n'
+            '   Check that DASHBOARD_PASSWORD is set, then use Connect Robinhood to log in again.'
+        )
+    else:
+        fix = (
+            'Restore the file from a backup, or rename it and start again. After renaming it the dashboard has\n'
+            '   no password: set one straight away at /setup-password, then use Connect Robinhood to log in again.'
+        )
+    return (
+        f'❌ The dashboard did not start: {problem}.\n'
+        '   This file holds your dashboard password, so opening without it could let anyone in.\n'
+        f'   {fix}'
+    )
+
+
+try:
+    SECRETS.check()
+except SecretsFileError as e:
+    sys.exit(_secrets_file_help(e))
 _moved_secrets = SECRETS.migrate_from_settings(SETTINGS_FILE)
 if _moved_secrets:
     print(f'🔒 Moved {len(_moved_secrets)} sensitive value(s) out of {SETTINGS_FILE} into the secret store')
@@ -112,6 +141,8 @@ NOTIFIER = Notifier(channels_from_env(), settings_loader=SETTINGS.load)
 BROKER = RobinhoodBroker(rh)
 RUNNER = BotRunner(BROKER, SETTINGS, STORE, PAPER, paper_lock, _bot_login_check, mode=TRADING_MODE, notifier=NOTIFIER)
 MARKET_REGIME = MarketRegimeDetector(BROKER, _bot_login_check)
+# Re-tests the strategy after every trading day; the thread starts with the server
+TESTER = StrategyTester(BROKER, SETTINGS, STORE, _bot_login_check, notifier=NOTIFIER)
 
 SERVICES = Services(
     is_cloud=IS_CLOUD,
@@ -127,6 +158,7 @@ SERVICES = Services(
     rh_login=RH_LOGIN,
     login_limiter=LoginRateLimiter(max_failures=5, window_seconds=15 * 60),
     env_file_path=ENV_FILE_PATH,
+    tester=TESTER,
     notifier=NOTIFIER,
     trading_mode=TRADING_MODE,
 )
@@ -159,7 +191,7 @@ def open_browser():
     Open the dashboard in the default web browser.
 
     Runs in a background thread with a short delay to give
-    the Flask server time to start.
+    the server time to start.
     Only runs in local mode, not cloud.
     """
     if IS_CLOUD:
@@ -253,6 +285,19 @@ if __name__ == '__main__':
 
     print('=' * 60)
 
+    # Open the port before anything can trade: a second copy started by mistake stops here.
+    # Locally, listen on this computer only; set HOST=0.0.0.0 to allow other devices
+    # on your network. Cloud hosts need 0.0.0.0.
+    host = os.getenv('HOST', '0.0.0.0' if IS_CLOUD else '127.0.0.1')
+    try:
+        server = open_server(app, host, PORT, is_cloud=IS_CLOUD)
+    except OSError as e:
+        if e.errno == errno.EADDRINUSE:
+            print(f'❌ Port {PORT} is already in use. The bot may already be running in another window.')
+        else:
+            print(f'❌ Could not open {host}:{PORT}: {e}')
+        sys.exit(1)
+
     # Start browser opener in background thread (local mode only)
     if not IS_CLOUD:
         browser_thread = threading.Thread(target=open_browser, daemon=True)
@@ -265,8 +310,6 @@ if __name__ == '__main__':
         if not started:
             print(f'   Not started: {message}')
 
-    # Run Flask web server
-    # Locally, listen on this computer only; set HOST=0.0.0.0 to allow other devices
-    # on your network. Cloud hosts need 0.0.0.0. debug=False because we run our own threads.
-    host = os.getenv('HOST', '0.0.0.0' if IS_CLOUD else '127.0.0.1')
-    app.run(host=host, port=PORT, debug=False)
+    TESTER.start()
+
+    server.run()  # answers requests until Ctrl+C

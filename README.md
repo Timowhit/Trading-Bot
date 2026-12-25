@@ -44,7 +44,7 @@ pip install -r requirements.txt
 Or install packages individually:
 
 ```bash
-pip install flask robin-stocks python-dotenv pandas
+pip install flask waitress robin-stocks python-dotenv pandas
 ```
 
 ### Step 3: Run the Dashboard
@@ -137,6 +137,9 @@ Trading-Bot/
 │   ├── paper.py               #   simulated cash and positions for PAPER mode
 │   ├── storage.py             #   SQLite: trades, equity snapshots, recent prices
 │   ├── performance.py         #   return, win rate, drawdown, daily P/L
+│   ├── preferences.py         #   what you want: risk, holding time, strategies to consider
+│   ├── optimizer.py           #   walk-forward test of your strategy and its alternatives
+│   ├── autotest.py            #   runs that test after every trading day
 │   ├── backtest.py            #   replay history: python -m tradingbot.backtest
 │   ├── rh_auth.py             #   background Robinhood login (app approval / SMS code)
 │   ├── rh_session.py          #   saved Robinhood session: restore/verify without 2FA
@@ -363,6 +366,35 @@ python -m tradingbot.backtest --symbols QQQ SPY --swing
 python -m tradingbot.backtest --symbols QQQ SPY --swing --set swing_sma_days=50 --set swing_buffer=0.05
 ```
 
+### Continuous backtesting
+
+While the app runs and Robinhood is connected, it re-tests your strategy after every trading day, and
+again whenever you change your stocks, strategy, stop-loss or preferences. Results are on the
+**Backtests** page.
+
+- **Your preferences** steer it: risk (conservative, balanced, aggressive), how long to hold (days, weeks,
+  months), the largest fall you accept, and which strategies to consider.
+- **How it judges**: five years of daily prices are cut into quarters. Each quarter is traded with the setup
+  that did best in the two years *before* it, so the results come only from prices the choice had not seen.
+- **When it recommends a change**: only if all six checks pass. Enough trades, a profit, a fall within your
+  limit, better for your risk level than buying and holding, clearly better than your current strategy, and
+  as good in at least half the quarters.
+- **What happens then**: on paper money the bot switches by itself (`auto_apply_backtest`). With real money,
+  or if the change would replace intraday trading with one decision a day, it waits for you to press
+  **Use this strategy**.
+- **Limits**: tests use daily closes, so an intraday strategy can't be judged. Dividends and taxes are left
+  out. You pick the stocks today knowing how they did, which flatters every result. Random prices still
+  passed all the checks in about 1 of 8 trials, so treat a recommendation as a lead, not proof.
+
+| Setting | Default | |
+|---|---|---|
+| `auto_backtest` | `true` | test after every trading day and when the setup changes |
+| `auto_apply_backtest` | `true` | switch by itself on paper money |
+| `preferences` | balanced, weeks | `risk_tolerance`, `horizon`, `max_drawdown_pct`, `strategies` |
+
+Code: `tradingbot/preferences.py` (preferences → setups to test), `optimizer.py` (the test),
+`autotest.py` (when it runs, saving, applying), `web/backtests.py` (page and API).
+
 ## ⚠️ Important Notes
 
 ### Paper Trading Mode (Default)
@@ -401,6 +433,8 @@ after Thanksgiving, Christmas Eve). For an unscheduled closure, add the date to
 - Credentials are stored locally in `.env` (owner-only permissions); never commit it
 - The Robinhood session token, dashboard password hash and session key live in `.bot_secrets.json`
   (owner-only, gitignored), never in `bot_settings.json`
+- If `.bot_secrets.json` is damaged the dashboard refuses to start and says how to recover, because
+  reading it as empty would turn off your password
 - Dashboard passwords are stored as salted scrypt hashes; 5 failed logins lock that address out for 15 minutes
 - Requests from other websites are rejected (CSRF protection)
 - In the cloud, the dashboard stays locked until `DASHBOARD_PASSWORD` is set
@@ -434,11 +468,8 @@ pip install -r requirements.txt
 
 ### Port Already in Use
 
-If port 5000 is busy, modify the last line in `Trading_Bot_Dashboard.py`:
-
-```python
-app.run(host='0.0.0.0', port=5001, debug=False)  # Change 5000 to 5001
-```
+The bot may already be running in another window. Use that one, or close it first: only one copy
+should run at a time. If another program uses port 5000, close that program.
 
 ### Dashboard Won't Load
 

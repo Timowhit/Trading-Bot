@@ -22,10 +22,14 @@ Tests are in `tests/test_failure_modes.py` unless named.
 | Two threads change settings at once | Neither change is lost | `test_simultaneous_settings_updates_lose_nothing` |
 | Saving settings fails half way | The old file is intact | `test_failed_save_leaves_the_old_settings` |
 | The settings file is unreadable | The bot refuses to start; it does not fall back to defaults | `test_unreadable_settings_refuse_to_start` |
+| The secrets file is damaged at start | The dashboard refuses to start and says how to recover | `test_damaged_secrets_file_refuses_to_open_the_dashboard` |
+| The secrets file is damaged while running | Protected pages stay closed; the file is not overwritten | `test_secrets_file_damaged_while_running_keeps_the_dashboard_closed` |
 | Settings that would break or misdirect the loop | Refused with a message | `test_settings_that_would_break_the_loop_are_refused` |
 | Any sequence of paper fills | Cash plus cost of positions equals starting cash plus realized profit | `test_paper_money_reconciles_after_every_fill` |
 | Clocks change | The market still opens at 9:30 Eastern | `test_market_opens_at_930_eastern_on_both_sides_of_a_clock_change` |
 | The saved login has expired | The bot does not start and says why | `test_login_failure_stops_with_error` in `tests/test_bot_runner.py` |
+| A second copy of the program is started | It exits before its bot can trade | `test_second_copy_exits_before_its_bot_starts` in `tests/test_server.py` |
+| An automatic strategy test fails | Reported and retried later; settings unchanged | `test_failure_is_reported_and_retried_later` in `tests/test_autotest.py` |
 | A notification channel fails | Logged; other channels and the loop carry on | `test_failing_channel_is_logged_and_others_still_send` in `tests/test_notify.py` |
 | A test tries to reach a real service | The test fails | `test_tests_cannot_reach_a_real_service` |
 
@@ -39,7 +43,6 @@ Read in the code, not covered by a test. Do not describe these as safe.
 | The "no re-entry after a stop-loss" block is only in memory | A restart can buy the same falling stock again that day |
 | The paper portfolio is saved before the journal row | A crash or database error between the two leaves a position with no trade in the journal |
 | When a quote is missing, equity uses the position's average cost | The daily loss check can miss a real fall, or see one that did not happen |
-| An unreadable `.bot_secrets.json` counts as empty | In local mode the dashboard password is no longer asked for; in the cloud the dashboard locks, unless `DASHBOARD_PASSWORD` is set |
 | Swing mode checks exits only at the daily decision | A fall during the day is not acted on until then |
 
 ## Before live trading

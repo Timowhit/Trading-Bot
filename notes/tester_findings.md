@@ -33,10 +33,6 @@ The single place where findings are described and classified. The work to fix on
 
 - **Defect, P1.** Read in the code. After a daily loss limit the backtest resumes the next day, while the bot stays halted until someone presses Resume. The backtest also ignores the day-trade guard, and it starts with stop-loss and the daily loss limit off while the bot uses 5% for both. **Task:** CLD-005.
 
-### QA-009: Trades give the wrong reason
-
-- **Defect, P1.** Reproduced: an RSI buy is recorded as "Price below SMA band". **Task:** CLD-006.
-
 ### QA-011: An expired Robinhood login goes unnoticed and stops all trading
 
 - **Defect, P0.** Seen on the hosted bot, 2026-12-24. **Task:** REQ-003 (the bot), ENG-007 (reconnecting now).
@@ -51,6 +47,11 @@ The single place where findings are described and classified. The work to fix on
 ### QA-015: A damaged secrets file removes the dashboard password
 
 - **Defect, P1.** Reproduced that a half-written `.bot_secrets.json` reads as empty. In local mode the dashboard then stops asking for its password (read in the code); the hosted dashboard locks itself instead. **Task:** CLD-018.
+
+### QA-016: An old `ROBINHOOD_TOKEN` hides the login saved by Connect Robinhood
+
+- **Defect, P0.** Reproduced by a test. **Task:** CLD-020, ENG-007.
+- **Expected:** after a deploy or restart the bot uses the login saved by **Connect Robinhood**. **Actual:** it tried only the `ROBINHOOD_TOKEN` setting when that was present, so an expired token meant connecting again after every deploy. Render's log shows the hosted bot starting from that setting on 2026-12-24.
 
 ## 2. Improvements to check
 

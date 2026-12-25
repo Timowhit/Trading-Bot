@@ -17,6 +17,7 @@
 
 ## Render
 
+- The app is served by waitress (`tradingbot/web/server.py`) as one process with several threads. Never run several workers: each would run its own bot. The port opens before the bot starts.
 - `render.yaml` deploys the `Stock_market` branch on every push to it, so merging is deploying.
 - `AUTO_START_BOT` starts the loop after each deploy. A saved halt still wins.
 - Without a disk, settings, journal, halt state and the paper portfolio are lost on each restart.
