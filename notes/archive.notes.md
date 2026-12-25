@@ -28,6 +28,16 @@ Permanent record. Open work lives in [actions.md](actions.md). Add new records a
 - QA-012: A halt did not always stop trading at once
 - QA-013: Impossible settings and prices were accepted
 
+### Fixed by pull request #22: CLD-002, CLD-003, CLD-004 and the findings behind them
+
+- **Source:** the code review of 2026-12-24. **Owner:** Claude. **Final status:** Fixed, 2026-12-24, in force once pull request #22 merges. **Evidence:** regression tests in `tests/test_automation.py`, run by `scripts/check.sh`. Tested only against a simulated Robinhood.
+- QA-001 (CLD-002): One failed check skipped the whole day in swing mode. It is now retried.
+- QA-004 (REQ-003): A restart reset the daily loss limit and the block on re-buying after a stop-loss. Both are now saved.
+- QA-005 (REQ-003): Shares of a removed symbol were never sold. The bot now watches them until they are sold.
+- QA-006 (CLD-003): A missing quote hid a loss. The last known price is used, and no new position opens.
+- QA-007 (CLD-004): Paper and real equity records overwrote each other. They now have separate tables.
+- QA-011 (REQ-003): An expired Robinhood login went unnoticed. The bot now says so, and carries on after reconnecting. Reconnecting the hosted bot is still ENG-007.
+
 ### CLD-006: Record the true reason for each trade (QA-009)
 
 - **Source:** QA-009. **Owner:** Claude. **Final status:** Fixed in pull request #21, 2026-12-25.

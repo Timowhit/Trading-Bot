@@ -4,6 +4,7 @@ Flask app factory: create_app(services) builds the web app around the bot.
 Layout (same idea as an Express app with routers):
     auth.py     /login, /setup-password, require_auth decorator
     connect.py  Robinhood credentials setup and the Connect Robinhood flow
+    agent.py    signing in to Robinhood Agentic Trading, for real orders
     pages.py    HTML pages: dashboard, strategy, settings, journal, performance
     api.py      JSON endpoints under /api, plus /healthz
     backtests.py  Backtests page and its endpoints
@@ -108,8 +109,8 @@ def create_app(services, secret_key):
             'auth_enabled': is_auth_enabled(),
         }
 
-    from . import api, auth, backtests, connect, pages, pwa
+    from . import agent, api, auth, backtests, connect, pages, pwa
 
-    for module in (auth, connect, pages, api, backtests, pwa):
+    for module in (auth, connect, agent, pages, api, backtests, pwa):
         app.register_blueprint(module.bp)
     return app

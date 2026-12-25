@@ -3,7 +3,7 @@ Keeps sensitive values out of bot_settings.json.
 
 bot_settings.json is user-editable, sent to the browser by the settings page
 and (in this repo) tracked by git, so it must never hold the Robinhood session
-token, the dashboard password hash or the Flask session key. Those live in a
+token, the tokens for real orders, the dashboard password hash or the Flask session key. Those live in a
 separate file next to it, `.bot_secrets.json`, readable only by the owner.
 
 Old installs stored them in bot_settings.json; `migrate_from_settings()` moves
@@ -17,7 +17,7 @@ import json
 import os
 import threading
 
-SECRET_KEYS = ('rh_token', 'rh_token_saved_at', 'dashboard_password_hash', 'flask_secret_key')
+SECRET_KEYS = ('rh_token', 'rh_token_saved_at', 'dashboard_password_hash', 'flask_secret_key', 'rh_agent')
 
 _lock = threading.Lock()
 

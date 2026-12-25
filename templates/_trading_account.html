@@ -1,0 +1,39 @@
+{# Paper or real account switch. Behavior: static/js/trading_account.js; the server checks every rule again. #}
+<section class="card trading-account" aria-labelledby="tradingAccountTitle">
+    <h2 id="tradingAccountTitle">Trading account</h2>
+    <p id="tradingAccountNow" class="trading-account__now">Checking which account is in use…</p>
+
+    <p id="realAccountUnavailable" class="card-description" hidden>
+        Before the bot can trade your real account, connect Robinhood under Real orders.
+    </p>
+
+    <div id="realAccountForm" hidden>
+        <p class="card-description">
+            The bot trades with simulated money until you switch. With your real account it places real orders
+            with real money, by itself, and it can lose that money. It never sells more shares of a stock than it
+            bought itself.
+        </p>
+        <div class="form-group">
+            <label for="maxCapital">Most the bot may use ($)</label>
+            <input type="number" id="maxCapital" min="1" max="1000000" step="1" placeholder="500">
+        </div>
+        <div class="form-group">
+            <label for="realConfirm">Type REAL MONEY to confirm</label>
+            <input type="text" id="realConfirm" autocomplete="off">
+        </div>
+        <button type="button" class="btn btn-danger" data-click="useRealAccount">Switch to real account</button>
+    </div>
+
+    <div id="paperAccountForm" hidden>
+        <p class="card-description">
+            Switching back stops the bot from watching shares it already bought in your real account. Sell them first
+            if you don't want to hold them.
+        </p>
+        <button type="button" class="btn btn-secondary" data-click="usePaperAccount">Switch to paper trading</button>
+    </div>
+
+    <p id="tradingAccountMessage" class="trading-account__message" role="status"></p>
+
+    <h3>Recent activity</h3>
+    <ol id="activityList" class="trading-account__activity"></ol>
+</section>

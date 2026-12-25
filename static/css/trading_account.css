@@ -1,0 +1,29 @@
+.trading-account__now {
+    margin-bottom: 14px;
+    color: var(--text-strong);
+    font-weight: 600;
+}
+.trading-account__message:not(:empty) {
+    margin-top: 14px;
+}
+.trading-account h3 {
+    margin: 22px 0 8px;
+    font-size: 1rem;
+}
+.trading-account__activity {
+    padding-left: 0;
+    list-style: none;
+    color: var(--muted);
+    font-size: 0.9rem;
+}
+.trading-account__activity li + li {
+    margin-top: 6px;
+}
+.trading-account .btn-danger,
+.trading-account .btn-danger:hover {
+    background: var(--red);
+    color: var(--on-accent); /* readable on red in both themes */
+}
+.trading-account a {
+    color: var(--text-strong); /* readable in both themes */
+}
