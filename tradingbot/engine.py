@@ -24,7 +24,7 @@ def _strategy_label(settings):
     return STRATEGIES.get(name, name)
 
 
-def decide(signal, price, held_shares, avg_cost, cash, settings, allow_buy=True):
+def decide(signal, price, held_shares, avg_cost, cash, settings, allow_buy=True, room=None):
     """
     Args:
         signal: 'BUY' / 'SELL' / 'HOLD' / 'WAIT' from the strategy
@@ -35,6 +35,7 @@ def decide(signal, price, held_shares, avg_cost, cash, settings, allow_buy=True)
         settings: dict with max_cash_per_stock, min_shares_to_buy,
                   limit_offset_pct, stop_loss_pct, take_profit_pct
         allow_buy: False blocks new buys (e.g. same day as a stop-loss on this symbol)
+        room: risk.Room, the most a new position may cost; needed for every order that may be a buy
     """
     if price <= 0:
         return Decision(None, reason='No price')
@@ -62,8 +63,11 @@ def decide(signal, price, held_shares, avg_cost, cash, settings, allow_buy=True)
         if not allow_buy:
             return Decision(None, reason='Re-entry blocked until next trading day after a stop-loss')
         budget = cash * settings.get('max_cash_per_stock', 0.15)
-        shares = int(budget / price)
+        limited = room is not None and room.dollars < budget
+        shares = int((room.dollars if limited else budget) / price)
         if shares < settings.get('min_shares_to_buy', 1):
+            if limited:
+                return Decision(None, reason=f'{room.reason}: ${room.dollars:,.2f} left, too little to buy')
             return Decision(None, reason=f'Budget ${budget:,.2f} buys fewer than the minimum shares')
         return Decision('BUY', shares, limit_price(price, 'BUY', offset), f'{_strategy_label(settings)}: buy signal')
 

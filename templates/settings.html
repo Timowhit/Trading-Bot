@@ -445,7 +445,8 @@
         <div class="card">
             <h2>Risk management</h2>
             <p class="card-description">
-                Safety rules applied to every trade. Set a percentage to 0 to turn that rule off.
+                Safety rules applied to every trade. For the stop-loss, take-profit
+                and daily loss limit, 0 turns the rule off.
             </p>
 
             <div class="form-group">
@@ -467,6 +468,31 @@
                     <span class="input-suffix">% above avg cost</span>
                 </div>
                 <div class="help-text">Sells a position once it gains this much. 0 = only sell on the SMA signal.</div>
+            </div>
+
+            <div class="form-group">
+                <label for="maxInvestedPct">Most Invested in Total</label>
+                <div class="input-with-suffix">
+                    <input type="number" id="maxInvestedPct" step="5" min="5" max="100" value="80">
+                    <span class="input-suffix">% of equity</span>
+                </div>
+                <div class="help-text">
+                    The bot keeps the rest in cash. A buy that would go past this is made smaller or skipped.
+                    It never sells to get back under the limit. 100 = no limit.
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="maxSimilarPct">Most in Stocks That Move Together</label>
+                <div class="input-with-suffix">
+                    <input type="number" id="maxSimilarPct" step="5" min="5" max="100" value="50">
+                    <span class="input-suffix">% of equity</span>
+                </div>
+                <div class="help-text">
+                    Stocks whose daily price changes were at least 80% alike (a correlation of 0.8) over the last
+                    six months count as one group, such as QQQ, SPY and VOO. Stocks without enough history count
+                    as moving together. 100 = no limit.
+                </div>
             </div>
 
             <div class="form-group">

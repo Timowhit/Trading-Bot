@@ -28,7 +28,7 @@ prices the choice had not seen.
   setup changed since the test, and marks the run as applied and by whom.
 - **Automatic switching is for paper only** (owner's decision, 2026-12-24). It needs `trading_mode` to be exactly
   `paper` or unset, and never ends intraday trading by itself. Any other mode waits for the owner.
-- It never touches `stocks`, the trading mode, a halt or the daily loss limit. It can change the stop-loss
+- It never touches `stocks`, the trading mode, a halt, the daily loss limit or the investment limits. It can change the stop-loss
   and the share of cash per buy, and the page lists those before they are applied.
 
 ## Known limits

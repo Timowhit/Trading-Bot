@@ -20,13 +20,22 @@
 - Applying a preset changes only `PRESET_KEYS`.
 - The running bot re-reads its settings on every pass and starts a new session when one that affects trading changed (`trading_settings()`). A halt takes effect at once.
 
+## Activity record
+
+- `SettingsFile.on_change` reports every saved `update()` to `change_events()` in `tradingbot/activity.py`, which writes it as text for the `events` table: old and new value per setting. A halt and an account switch record themselves, with the reason or amount.
+- Give a new setting a name in `LABELS`; a test fails without one. A setting without a name is recorded by its key only, never its value, because the browser can send any key.
+- Pass who made the change as the first argument of `update()` when it was not the user on the Settings page.
+- A new kind of event needs a title in `KINDS`. The Activity page and the list on the Settings page both use it.
+- A record that can't be written never undoes a settings change or hides a halt. The exception is a real order: it is not sent if its record can't be written.
+- Not recorded: edits made to `bot_settings.json` by hand, and dashboard logins.
+
 ## Secrets
 
 `SecretStore` treats a missing file as a new install. A file that exists but cannot be used raises `SecretsFileError` and is never overwritten: read as empty, it would look like "no password set". The error names the file, never its contents.
 
 ## Database
 
-- Tables: `trades`, `equity` (paper), `equity_live`, `events` (what the bot was told to do and its orders), `prices`, `backtest_runs` (newest 250 kept), `kv`. All SQL is in `tradingbot/storage.py`, with `?` parameters.
+- Tables: `trades`, `equity` (paper), `equity_live`, `events` (the activity record, see below), `prices`, `backtest_runs` (newest 250 kept), `kv`. All SQL is in `tradingbot/storage.py`, with `?` parameters.
 - The schema runs with `CREATE TABLE IF NOT EXISTS` at every start. That does not add a column to a table that exists: a new column needs a guarded `ALTER TABLE` and a test that opens an old database with rows in it.
 - Never drop, rename or rewrite a column or journal row. Only an explicit paper reset deletes trades, and only paper ones.
 - Timestamps are ISO text with a timezone. Naive datetimes are refused.
@@ -39,4 +48,4 @@
 
 ## Tests
 
-`tests/test_storage_paper.py`, `tests/test_bot_runner.py` (settings), `tests/test_market_clock.py`, `tests/test_failure_modes.py`.
+`tests/test_activity.py`, `tests/test_storage_paper.py`, `tests/test_bot_runner.py` (settings), `tests/test_market_clock.py`, `tests/test_failure_modes.py`.

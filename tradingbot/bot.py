@@ -11,7 +11,7 @@ import datetime as dt
 import threading
 import time
 import traceback
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .day_state import DayState
 from .engine import decide
@@ -19,7 +19,7 @@ from .execution import LIVE_BOOK_KEY, LiveExecutor, OrderNotPlaced, PaperExecuto
 from .market_clock import ET, MarketClock
 from .notify import NullNotifier, daily_summary_message, trade_message
 from .paper import PaperPortfolio
-from .risk import DailyLossGuard, PDTGuard
+from .risk import SIMILAR_WINDOW_DAYS, DailyLossGuard, PDTGuard, buy_room
 from .settings import (
     is_swing,
     make_market_clock,
@@ -30,6 +30,7 @@ from .settings import (
 )
 from .strategy import STRATEGIES, make_strategy
 
+HISTORY_RETRY = dt.timedelta(minutes=10)  # wait before asking again for a stock's missing daily prices
 MAX_FAILED_CHECKS = 5  # in a row, before the bot stops and its connection is checked again
 NO_ORDER_CONNECTION = 'Trading your real account is not available yet: no approved order connection is set up.'
 
@@ -52,6 +53,7 @@ class Session:
     loss_guard: DailyLossGuard
     settings_ok: bool = True  # False while the settings file can't be read
     iteration: int = 0
+    closes: dict = field(default_factory=dict)  # symbol -> (day fetched, retry after, [(date, close)])
 
 
 def initial_state():
@@ -140,6 +142,13 @@ class BotRunner:
         return self.live if self.mode == 'LIVE' else self.paper
 
     def record_event(self, kind, detail=''):
+        """Add to the activity record. A failure is only logged: a halt must still be announced."""
+        try:
+            self._record_or_fail(kind, detail)
+        except Exception as e:
+            self.log(f'⚠️ Could not record "{kind}" in the activity log: {e}')
+
+    def _record_or_fail(self, kind, detail=''):
         self.store.record_event(MarketClock.now(), kind, detail)
 
     def order_problem(self):
@@ -301,6 +310,7 @@ class BotRunner:
                 log(f'ERROR: {error}')
                 self.set(error=error)
                 if error != self.reported_login_error:  # told once, not at every automatic retry
+                    self.record_event('problem', error)
                     self.notifier.notify('error', '⚠️ Bot could not start', error, priority='high')
                 self.reported_login_error = error
                 return
@@ -340,7 +350,7 @@ class BotRunner:
             self.live,
             self.paper_lock,
             on_problem=on_problem,
-            on_event=self.record_event,
+            on_event=self._record_or_fail,  # no real order without its record
             on_fill=on_fill,
             log=self.log,
         )
@@ -378,6 +388,7 @@ class BotRunner:
             self.log(f'  SMA window: {window} | buffer: {buffer}')
         self.log(
             f'Stop-loss: {settings.get("stop_loss_pct")} | Take-profit: {settings.get("take_profit_pct")} | '
+            f'Most invested: {settings.get("max_invested_pct")} | Moving together: {settings.get("max_similar_pct")} | '
             f'Daily loss limit: {settings.get("max_daily_loss_pct")} | PDT guard: {settings.get("pdt_guard", True)}'
         )
         self.record_event('start', summary)
@@ -400,12 +411,18 @@ class BotRunner:
             if recent:
                 run.strategy.seed_history(stock, recent)
                 self.log(f'  {stock}: warmed up with {len(recent)} saved prices')
+        why = 'Because of an error'
         try:
-            return self._loop(run, clock)
+            reload = self._loop(run, clock)
+            why = 'To start again with the changed settings' if reload else ''
+            return reload
+        except ConnectionLost:
+            why = 'Lost the connection to Robinhood'
+            raise
         finally:
             now = MarketClock.now()
             self._report_fills(run.executor.close(now), run)
-            self.record_event('stop')
+            self.record_event('stop', why)
 
     def _settings_changed(self, run):
         """'halted', 'changed' or None. Remembers when the file can't be read."""
@@ -551,6 +568,36 @@ class BotRunner:
             missing = [symbol for symbol in book.positions if not prices.get(symbol)]
         return {**prices, **self.store.last_prices(missing)}, missing
 
+    def _daily_closes(self, run, symbols, now):
+        """
+        {symbol: [(date, close)]} up to yesterday, fetched once a day. Empty for a stock whose
+        history can't be loaded: buy_room() then counts it as moving with everything else.
+        """
+        today = now.date()
+        for symbol in symbols:
+            day, retry_after, bars = run.closes.get(symbol, (None, None, []))
+            if day == today and (bars or now < retry_after):
+                continue
+            try:
+                bars = [bar for bar in self.broker.daily_bars(symbol, SIMILAR_WINDOW_DAYS + 1) if bar[0] < today]
+            except Exception as e:
+                self.log(f"  {symbol}: couldn't load daily history ({e})")
+                bars = []
+            run.closes[symbol] = (today, now + HISTORY_RETRY, bars)
+        return {symbol: run.closes[symbol][2] for symbol in symbols}
+
+    def _buy_room(self, run, symbol, equity, prices, now):
+        """What the investment limits leave for a new position, open real buy orders included."""
+        book = run.executor.book
+        with self.paper_lock:
+            invested = {s: p['shares'] * (prices.get(s) or p['avg_cost']) for s, p in book.positions.items()}
+            for order in book.orders:
+                if order['side'] == 'BUY':
+                    waiting = (order['shares'] - order['filled']) * order['limit']
+                    invested[order['symbol']] = invested.get(order['symbol'], 0) + waiting
+        closes = self._daily_closes(run, [symbol, *invested], now) if invested else {}
+        return buy_room(symbol, equity, invested, closes, run.settings)
+
     def _tick(self, run):
         """One pass over every stock. Returns False if trading was halted."""
         log = self.log
@@ -628,6 +675,8 @@ class BotRunner:
                     log(f'  {waiting}')
                     decisions[stock] = waiting
                     continue
+                buying = signal == 'BUY' and held <= 0
+                room = self._buy_room(run, stock, book_equity, value_prices, now_et) if buying else None
                 decision = decide(
                     signal,
                     price,
@@ -636,6 +685,7 @@ class BotRunner:
                     executor.available_cash(),
                     settings,
                     allow_buy=not run.day.was_stopped_out(stock, today),
+                    room=room,
                 )
                 if decision.action == 'BUY' and no_new_positions:
                     decision.action, decision.reason = None, no_new_positions

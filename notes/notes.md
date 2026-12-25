@@ -34,6 +34,7 @@ The order Claude proposes. Each step depends on the one before.
 
 Most recent first. The owner's words are quoted.
 
+- **2026-12-25, how much to invest (decision card):** at most 80% of the money in total, and 50% in stocks that move together. Built as CLD-007.
 - **2026-12-24, real money:** "Default to paper trading, but always add the option for real account use."
 - **2026-12-24, hosting (decision card, was SHR-001):** Render's paid Starter plan for the paper trial. The service is already on it.
 - **2026-12-24, automatic strategy switches (decision card, was SHR-004):** automatic on paper, ask the owner first on a real account.

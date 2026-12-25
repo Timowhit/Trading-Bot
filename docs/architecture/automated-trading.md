@@ -21,7 +21,7 @@ After five failed checks in a row the bot stops, forgets the cached login and le
 | Paper positions; real positions and open orders | `kv` rows `paper_portfolio`, `live_portfolio` |
 | Every trade | table `trades`, saved together with the positions |
 | Day trades | `kv` rows `pdt:PAPER`, `pdt:LIVE`. Until the first paper trade after an upgrade, the old setting `pdt_state` is read |
-| Starts, stops, halts, switches, orders | table `events` |
+| Settings changes, starts, stops, halts, switches, orders | table `events` |
 
 A trade, the cash and shares it moves, the day trade or stop-loss it must be remembered as and, for a real order, how much of it is filled are one database transaction (`book_fill` in `tradingbot/execution.py`, `PaperPortfolio.atomic`, `Store.transaction`). If the program dies or a write fails part way, none of it is saved and the bot's own copy goes back too: a paper trade did not happen, and a real fill is booked at the next look at the order. Never save one of them on its own. The day-trade guard and the day's state are read from the database each time, never kept in memory, so an undone trade leaves no trace in them.
 

@@ -131,6 +131,8 @@ function populateForm(settings) {
     const pct = (v, d) => +((v ?? d) * 100).toFixed(2);
     document.getElementById('stopLossPct').value = pct(settings.stop_loss_pct, 0.05);
     document.getElementById('takeProfitPct').value = pct(settings.take_profit_pct, 0);
+    document.getElementById('maxInvestedPct').value = pct(settings.max_invested_pct, 0.8);
+    document.getElementById('maxSimilarPct').value = pct(settings.max_similar_pct, 0.5);
     document.getElementById('maxDailyLossPct').value = pct(settings.max_daily_loss_pct, 0.05);
     document.getElementById('limitOffsetPct').value = pct(settings.limit_offset_pct, 0.001);
     document.getElementById('pdtGuard').checked = settings.pdt_guard !== false;
@@ -170,6 +172,8 @@ function getFormValues() {
         market_close_minute: parseInt(document.getElementById('marketCloseMinute').value),
         stop_loss_pct: (parseFloat(document.getElementById('stopLossPct').value) || 0) / 100,
         take_profit_pct: (parseFloat(document.getElementById('takeProfitPct').value) || 0) / 100,
+        max_invested_pct: (parseFloat(document.getElementById('maxInvestedPct').value) || 80) / 100,
+        max_similar_pct: (parseFloat(document.getElementById('maxSimilarPct').value) || 50) / 100,
         max_daily_loss_pct: (parseFloat(document.getElementById('maxDailyLossPct').value) || 0) / 100,
         limit_offset_pct: (parseFloat(document.getElementById('limitOffsetPct').value) || 0) / 100,
         pdt_guard: document.getElementById('pdtGuard').checked,

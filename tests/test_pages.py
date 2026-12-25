@@ -31,6 +31,7 @@ def test_every_template_compiles():
         '/backtests',
         '/journal',
         '/performance',
+        '/activity',
     ],
 )
 def test_page_renders(load_app, path):
@@ -74,6 +75,7 @@ def test_static_files_referenced_by_templates_are_served(load_app):
         '/backtests',
         '/journal',
         '/performance',
+        '/activity',
         '/?skip_strategy=1',
     ],
 )
@@ -103,6 +105,7 @@ PAGES = [
     '/settings',
     '/journal',
     '/performance',
+    '/activity',
     '/?skip_strategy=1',
 ]
 INLINE_HANDLER = re.compile(r'\son[a-z]+\s*=', re.I)
@@ -161,6 +164,7 @@ APP_PAGES = {
     '/backtests': 'Backtests',
     '/journal': 'Journal',
     '/performance': 'Performance',
+    '/activity': 'Activity',
     '/settings': 'Settings',
 }
 

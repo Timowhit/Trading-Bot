@@ -2,17 +2,6 @@
 // The paper or real account card (templates/_trading_account.html).
 
 const ACTIVITY_SHOWN = 10;
-const ACTIVITY_NAMES = {
-    start: 'Bot started',
-    stop: 'Bot stopped',
-    halt: 'Trading halted',
-    resume: 'Halt cleared',
-    mode: 'Account switched',
-    order: 'Order sent',
-    cancel: 'Order cancelled',
-    refused: 'Order refused',
-    connect: 'Real orders connection'
-};
 
 function showAccountMessage(text) {
     document.getElementById('tradingAccountMessage').textContent = text;
@@ -37,9 +26,8 @@ async function loadTradingAccount() {
         list.replaceChildren(
             ...activity.events.slice(0, ACTIVITY_SHOWN).map((event) => {
                 const item = document.createElement('li');
-                const name = ACTIVITY_NAMES[event.kind] || event.kind;
                 const when = new Date(event.ts).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
-                item.textContent = `${when}: ${name}${event.detail ? `. ${event.detail}` : ''}`;
+                item.textContent = `${when}: ${event.title}${event.detail ? `. ${event.detail}` : ''}`;
                 return item;
             })
         );

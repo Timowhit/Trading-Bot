@@ -7,6 +7,7 @@ import time
 
 from flask import Blueprint, Response, jsonify, request
 
+from ..activity import GROUPS, KINDS, present
 from ..day_state import DayState
 from ..market_clock import MarketClock
 from ..notify import DEFAULT_TOGGLES as NOTIFY_SETTINGS
@@ -18,6 +19,9 @@ from .auth import is_auth_enabled, require_auth
 from .context import S
 
 bp = Blueprint('api', __name__)
+
+ACTIVITY_PAGE = 50
+MAX_ACTIVITY_PAGE = 200
 
 
 @bp.route('/api/market-condition')
@@ -241,8 +245,16 @@ def set_trading_mode():
 @bp.route('/api/activity')
 @require_auth
 def api_activity():
-    """The latest starts, stops, halts, account switches and orders, newest first."""
-    return jsonify({'events': S.store.events(limit=50)})
+    """
+    The activity record, newest first: settings changes, starts, stops, halts, account switches
+    and real orders. ?group= filters, ?before=<id> continues after the last event shown.
+    """
+    group = request.args.get('group')
+    kinds = [kind for kind, (_, of) in KINDS.items() if of == group] if group in GROUPS else None
+    limit = max(1, min(request.args.get('limit', ACTIVITY_PAGE, type=int), MAX_ACTIVITY_PAGE))
+    before = request.args.get('before', type=int)
+    events = S.store.events(limit=limit + 1, kinds=kinds, before_id=before)  # one extra: is there more?
+    return jsonify({'events': [present(event) for event in events[:limit]], 'more': len(events) > limit})
 
 
 def _journal_filters():
@@ -335,6 +347,7 @@ def api_paper_reset():
     with S.paper_lock:
         S.paper.reset(starting, MarketClock.now())
     S.runner.clear_paper_view()
+    S.runner.record_event('reset', f'Started over with ${starting:,.2f}')
     return jsonify({'success': True, 'message': f'Paper portfolio reset to ${starting:,.2f}'})
 
 

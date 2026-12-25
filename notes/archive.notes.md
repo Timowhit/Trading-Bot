@@ -105,6 +105,18 @@ Permanent record. Open work lives in [actions.md](actions.md). Add new records a
 - **Evidence:** the crash and failed-save tests in `tests/test_automation.py`, on paper and on a simulated real account, failed before the fix. Not tested against a real broker.
 - **Outcome:** the day trade and the "sold by a stop-loss today" mark are saved with the trade or not at all. Paper day trades moved from the settings file to the database; the old ones still count.
 
+### CLD-009: A record of every change, with a page to read it
+
+- **Source:** the owner's list. **Owner:** Claude. **Final status:** Built, 2026-12-25, in force once its pull request merges.
+- **Evidence:** `tests/test_activity.py`; the page checked in a browser at desktop and phone width.
+- **Outcome:** the Activity page lists settings changes with old and new values, starts, stops with the reason, halts, account switches, Robinhood logins, paper resets and real orders. Hand edits of the settings file are not recorded.
+
+### CLD-007: Limits on the total invested and on similar stocks
+
+- **Source:** the owner's list; numbers chosen by the owner on 2026-12-25. **Owner:** Claude. **Final status:** Built, 2026-12-25, in force once its pull request merges.
+- **Evidence:** `tests/test_investment_limits.py`, and `test_backtest_and_bot_apply_the_investment_limits_alike` in `tests/test_backtest.py`. Replayed with four strategies (default settings, crossover at 20/50 days) on daily prices of the S&P 500, Nasdaq (1999 to 2018) and Google (2004 to 2013): at 25% of cash per buy the limits changed almost nothing. At 35% the largest fall was lower in all 8 comparisons (by 0.6 to 6.5 points) and the yearly return was lower in 5, higher in 2 and equal in 1 (from 0.4 points lower to 0.7 higher). Not tested on the owner's stocks.
+- **Outcome:** a buy is made smaller or skipped when it would pass 80% in total or 50% in stocks that move together. Both numbers are on the Settings page.
+
 ## 2. Work finished before this list (moved from `Action.md`, 2026-12-24)
 
 "Owner" items were ticked by the owner and not re-checked. `Action.md` itself is in git history at commit `f415a59`.
