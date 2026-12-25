@@ -8,6 +8,7 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 LOCAL_HOSTS = ('127.0.0.1', '::1', 'localhost')
+LISTEN_ANY = '0.0.0.0'  # the web server looks this up when it starts; it is an address on this machine
 
 
 class OutsideNetworkBlocked(AssertionError):
@@ -25,7 +26,7 @@ def no_outside_effects(monkeypatch):
         return real_connect(sock, address)
 
     def getaddrinfo(host, *args, **kwargs):
-        if host not in LOCAL_HOSTS:
+        if host not in (*LOCAL_HOSTS, LISTEN_ANY):
             raise OutsideNetworkBlocked(f'Test tried to look up {host}')
         return real_getaddrinfo(host, *args, **kwargs)
 
