@@ -3,7 +3,7 @@
 Every open task, for everyone, lives here and nowhere else. Other files point to a task by ID and never keep its status. When a task is finished and verified it moves to [archive.notes.md](archive.notes.md) and is removed from this file.
 
 - Goals, plans and decisions: [notes.md](notes.md). QA findings: [tester_findings.md](tester_findings.md). Ideas nobody has approved: [future/](future/2026-12-24-ideas-backlog.md).
-- Last checked against the code: 2026-12-25 (commit `8e4722e`, merged pull requests up to #25).
+- Last checked against the code: 2026-12-25 (commit `6372f8b`, merged pull requests up to #28).
 
 ## Legend
 
@@ -41,8 +41,7 @@ Each has a recommendation. Claude continues with other work until it is answered
 
 ### 4.1 Fixes (before real money)
 
-- [ ] **CLD-005** — Make the backtest follow the bot's rules: the daily loss limit should halt it as it halts the bot, the day-trade guard should apply, and both should start from the same default limits. Add a cost for the gap between buying and selling prices. | Owner: Claude | Status: In Progress (built and tested; archive once merged) | Priority: P1 | Refs: QA-008, `tradingbot/backtest.py`, `tests/test_backtest.py`
-- [ ] **CLD-007** — Cap the total invested and the overlap between holdings. QQQ, SPY and VOO hold many of the same companies, so three "separate" positions can act like one large one. | Owner: Claude | Status: Not Started | Priority: P1 | Start: after CLD-005
+- [ ] **CLD-007** — Cap the total invested and the overlap between holdings. QQQ, SPY and VOO hold many of the same companies, so three "separate" positions can act like one large one. | Owner: Claude | Status: Not Started | Priority: P1 | Start: when the owner approves the limits
 - [ ] **CLD-019** — The real-order connection to Robinhood Agentic Trading, which trades from a separate account. Built in pull request #18, switched off in code and tested only against a simulated Robinhood. Still to do: turn it on and check the first real answers, only if Robinhood confirms in writing that a program without AI may use it. Paper stays the default. | Owner: Claude | Status: Blocked (waiting for ENG-008) | Priority: P0 | Refs: SHR-003 (archived), `notes/future/2026-12-24-real-order-connections.md`
 
 ### 4.2 Running reliably

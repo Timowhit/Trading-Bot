@@ -1,6 +1,7 @@
 """The bot running unattended: starting itself, recovering, following settings, and trading a real account."""
 
 import datetime as dt
+import sqlite3
 import threading
 from pathlib import Path
 
@@ -145,6 +146,96 @@ def test_no_rebuying_after_a_stop_loss_even_after_a_restart(bot):
     b.restart()
     b.play(88, 88, 88, 80, 80)
     assert [t[1] for t in b.trades()] == ['BUY', 'SELL']
+
+
+class Killed(BaseException):
+    """The program dies: nothing in the bot catches this."""
+
+
+def kill_after_next_trade(b):
+    """Die in the first thing the bot does once a trade is in the journal: telling the owner."""
+
+    def notify(event, title, text, priority='default'):
+        if event == 'trade':
+            raise Killed
+
+    b.runner.notifier.notify = notify
+
+
+def three_day_trades():
+    return {'buys': {}, 'day_trades': [MarketClock.now().date().isoformat()] * 3}
+
+
+@pytest.fixture(params=['PAPER', 'LIVE'])
+def small_account(request, bot):
+    """A bot with every risk rule on, in an account under $25,000. Real orders fill at the next check."""
+    live = request.param == 'LIVE'
+    b = bot(pdt_guard=True, stop_loss_pct=0.05, max_daily_loss_pct=0.5, trading_mode=request.param.lower())
+    b.rh.cash = b.rh.equity = 10_000
+    if live:
+        b.runner.live.set_allocation(1_000)
+    b.fills = [b.rh.fill] if live else []
+    return b
+
+
+def test_a_crash_right_after_a_buy_still_counts_the_day_trade(small_account):
+    """QA-018: the sale would be the 4th day trade, so it must wait even if the bot died after buying."""
+    b = small_account
+    if b.settings.load()['trading_mode'] == 'live':
+        b.store.set_json('pdt:LIVE', three_day_trades())
+    else:
+        b.settings.update(pdt_state=three_day_trades())
+    kill_after_next_trade(b)
+    with pytest.raises(Killed):
+        b.play(100, 100, 100, 95, *b.fills, 95)
+    b.restart()
+    b.play(88, *b.fills, 88)
+    assert [t[1] for t in b.trades()] == ['BUY']
+
+
+def test_a_crash_right_after_a_stop_loss_is_remembered(small_account):
+    """QA-018: the day trade is counted, and the stock is not bought again today."""
+    b = small_account
+    b.play(100, 100, 100, 95, *b.fills, 95)
+    kill_after_next_trade(b)
+    with pytest.raises(Killed):
+        b.play(88, *b.fills, 88)
+    b.restart()
+    b.play(88, 88, 88, 80, *b.fills, 80, *b.fills, 80)
+    assert [t[1] for t in b.trades()] == ['BUY', 'SELL']
+    assert b.runner.snapshot()['pdt']['day_trades_in_window'] == 1
+
+
+@pytest.mark.parametrize('record', ['pdt:PAPER', 'day:PAPER'])
+def test_a_trade_is_undone_when_its_risk_record_cannot_be_saved(bot, monkeypatch, record):
+    b = bot(pdt_guard=True, stop_loss_pct=0.05)
+    b.play(100, 100, 100, 95)
+    before = b.runner.paper.cash
+    save = b.store.set_json
+
+    def full_disk(key, value):
+        if key == record:
+            raise sqlite3.OperationalError('database or disk is full')
+        save(key, value)
+
+    monkeypatch.setattr(b.store, 'set_json', full_disk)
+    b.play(88)
+    assert [t[1] for t in b.trades()] == ['BUY'] and b.runner.paper.cash == before
+    monkeypatch.undo()
+    b.play(88, 88, 88, 80, 80)  # sold once it can be saved, and not bought again
+    assert [t[1] for t in b.trades()] == ['BUY', 'SELL']
+    assert b.runner.snapshot()['pdt']['day_trades_in_window'] == 1
+
+
+def test_day_trades_saved_by_an_older_version_still_count(bot):
+    """Paper day trades used to be kept in the settings file."""
+    b = bot(pdt_guard=True, stop_loss_pct=0.05, pdt_state=three_day_trades())
+    b.rh.cash = b.rh.equity = 10_000
+    b.play(100, 100, 100, 95, 88)
+    assert [t[1] for t in b.trades()] == ['BUY']
+    b.restart()
+    b.play(88, 88)
+    assert [t[1] for t in b.trades()] == ['BUY']
 
 
 def test_resetting_the_paper_portfolio_forgets_the_day(bot):

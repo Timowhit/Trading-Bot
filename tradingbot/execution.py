@@ -1,7 +1,7 @@
 """
 Order execution: turns the engine's decisions into fills.
 
-Both save a fill and its journal entry together (book_fill).
+Both save a fill, its journal entry and what `on_fill` records together (book_fill).
 PaperExecutor fills at once in the simulated portfolio. LiveExecutor places real
 orders and only counts shares once the brokerage reports them filled. The bot loop uses
 either one the same way:
@@ -48,11 +48,12 @@ class Fill:
     avg_cost: float = None
 
 
-def book_fill(book, mode, side, symbol, shares, price, reason, now, already_paid=False):
+def book_fill(book, mode, side, symbol, shares, price, reason, now, on_fill, already_paid=False):
     """
-    Move the shares and cash in `book` and write the trade to the journal in one transaction, so
-    neither is ever saved without the other. The caller holds the book's lock. Returns the Fill;
-    raises InsufficientFunds, ValueError or sqlite3.Error with nothing changed.
+    Move the shares and cash in `book`, write the trade to the journal and call on_fill(fill, now)
+    in one transaction, so none is ever saved without the others. on_fill may only write to the
+    store. The caller holds the book's lock. Returns the Fill; raises InsufficientFunds, ValueError
+    or sqlite3.Error with nothing changed.
     """
     pnl = avg_cost = None
     with book.atomic():
@@ -61,7 +62,9 @@ def book_fill(book, mode, side, symbol, shares, price, reason, now, already_paid
         else:
             pnl, avg_cost = book.sell(symbol, shares, price)
         book.store.record_trade(now, symbol, side, shares, price, reason, mode, pnl=pnl, avg_cost=avg_cost)
-    return Fill(side, symbol, shares, price, reason, pnl, avg_cost)
+        fill = Fill(side, symbol, shares, price, reason, pnl, avg_cost)
+        on_fill(fill, now)
+    return fill
 
 
 class OrderConnection(Protocol):
@@ -95,9 +98,10 @@ class OrderConnection(Protocol):
 class PaperExecutor:
     mode = 'PAPER'
 
-    def __init__(self, book, lock):
+    def __init__(self, book, lock, on_fill=lambda fill, now: None):
         self.book = book
         self.lock = lock
+        self.on_fill = on_fill
 
     def begin(self, account_cash):
         pass
@@ -118,13 +122,13 @@ class PaperExecutor:
     def buy(self, symbol, shares, limit, reason, now):
         try:
             with self.lock:
-                return [book_fill(self.book, self.mode, 'BUY', symbol, shares, limit, reason, now)]
+                return [book_fill(self.book, self.mode, 'BUY', symbol, shares, limit, reason, now, self.on_fill)]
         except InsufficientFunds as e:
             raise OrderNotPlaced(f'Not enough paper cash: {e}') from e
 
     def sell(self, symbol, shares, limit, reason, now):
         with self.lock:
-            return [book_fill(self.book, self.mode, 'SELL', symbol, shares, limit, reason, now)]
+            return [book_fill(self.book, self.mode, 'SELL', symbol, shares, limit, reason, now, self.on_fill)]
 
 
 class LiveExecutor:
@@ -137,6 +141,7 @@ class LiveExecutor:
         lock: guards `book` (the web app reads it)
         on_problem: called with a message the user should see
         on_event: called with (kind, detail) for the activity record
+        on_fill: see book_fill
 
     An order is saved in the book before it is sent, so after a crash or a lost reply the
     bot looks it up instead of sending it twice.
@@ -153,6 +158,7 @@ class LiveExecutor:
         lock,
         on_problem=lambda message: None,
         on_event=lambda kind, detail: None,
+        on_fill=lambda fill, now: None,
         log=print,
     ):
         self.broker = broker
@@ -162,6 +168,7 @@ class LiveExecutor:
         self.lock = lock
         self.on_problem = on_problem
         self.on_event = on_event
+        self.on_fill = on_fill
         self.log = log
         self.account_cash = 0.0
         self.unchecked = set()  # symbols whose open order couldn't be read last time
@@ -334,5 +341,6 @@ class LiveExecutor:
                 price,
                 order['reason'],
                 now,
+                self.on_fill,
                 already_paid=True,
             )

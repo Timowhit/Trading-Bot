@@ -4,7 +4,7 @@
 
 | File | Holds | Rules |
 |---|---|---|
-| `bot_settings.json` | Stocks, strategy, risk limits, halt state, day-trade history | Sent to the browser, so no secrets. Replaced in one step |
+| `bot_settings.json` | Stocks, strategy, risk limits, halt state | Sent to the browser, so no secrets. Replaced in one step |
 | `.bot_secrets.json` | Robinhood session, password hash, session key | Owner-only permissions. Never sent, logged or committed |
 | `bot_data.sqlite3` | Trades, equity, recent prices, paper portfolio | One connection behind one lock (`Store`) |
 | `.env` | Robinhood credentials in local mode | Written by the setup page with owner-only permissions |
