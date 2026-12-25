@@ -28,6 +28,12 @@ Permanent record. Open work lives in [actions.md](actions.md). Add new records a
 - QA-012: A halt did not always stop trading at once
 - QA-013: Impossible settings and prices were accepted
 
+### CLD-006: Record the true reason for each trade (QA-009)
+
+- **Source:** QA-009. **Owner:** Claude. **Final status:** Fixed in pull request #21, 2026-12-25.
+- **Evidence:** `test_reason_names_the_strategy_that_signalled` in `tests/test_risk_engine.py`.
+- **Outcome:** the journal names the strategy behind each signal. Trades already in the journal keep their old text.
+
 ## 2. Work finished before this list (moved from `Action.md`, 2026-12-24)
 
 "Owner" items were ticked by the owner and not re-checked. `Action.md` itself is in git history at commit `f415a59`.
