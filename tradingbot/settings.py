@@ -60,6 +60,8 @@ def default_settings():
         'limit_offset_pct': 0.001,  # Limit orders 0.1% through the market (min 1 cent)
         'stop_loss_pct': 0.05,  # Sell if a position falls 5% below its avg cost (0 = off)
         'take_profit_pct': 0.0,  # Sell if a position rises this much above avg cost (0 = off)
+        'max_invested_pct': 0.8,  # At most 80% of the portfolio in stocks, the rest stays cash
+        'max_similar_pct': 0.5,  # At most 50% in stocks that move together (tradingbot/risk.py)
         'max_daily_loss_pct': 0.05,  # Halt trading if equity drops 5% in a day (0 = off)
         'pdt_guard': True,  # Block the 4th day trade in 5 days on accounts under $25k
         'extra_market_holidays': [],  # Extra 'YYYY-MM-DD' dates the market is closed
@@ -219,10 +221,13 @@ def validate_risk_settings(settings):
         'take_profit_pct': (0, 5),
         'max_daily_loss_pct': (0, 0.5),
         'max_cash_per_stock': (0, 1),
+        'max_invested_pct': (0.05, 1),
+        'max_similar_pct': (0.05, 1),
     }
+    defaults = default_settings()
     for key, (low, high) in limits.items():
         try:
-            value = float(settings.get(key, 0))
+            value = float(settings.get(key, defaults[key]))
         except (TypeError, ValueError):
             return f'{key} must be a number'
         if not low <= value <= high:

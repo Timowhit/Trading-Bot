@@ -32,6 +32,8 @@ GROUPS = {'settings': 'Settings', 'bot': 'Starts, stops and halts', 'account': '
 
 MAX_VALUE_LENGTH = 60  # a longer text value is cut
 
+EMPTY = (None, '', [], {})  # all mean "nothing chosen"; the page sends {} the first time it saves
+
 # Recorded as their own event, or a side effect of another change
 NOT_DESCRIBED = PROTECTED_SETTINGS + ('strategy_source', 'strategy_applied_at', 'preset_applied_at', 'password_skipped')
 
@@ -87,6 +89,8 @@ LABELS = {
     'limit_offset_pct': ('Limit order offset', _percent),
     'stop_loss_pct': ('Stop-loss', _percent_or_off),
     'take_profit_pct': ('Take-profit', _percent_or_off),
+    'max_invested_pct': ('Most invested in total', _percent),
+    'max_similar_pct': ('Most in stocks that move together', _percent),
     'max_daily_loss_pct': ('Daily loss limit', _percent_or_off),
     'pdt_guard': ('Day-trade guard', _plain),
     'paper_starting_cash': ('Paper starting cash', _plain),
@@ -151,7 +155,7 @@ def describe_settings_change(before, after):
     lines = []
     for key in {**before, **after}:
         old, new = before.get(key), after.get(key)
-        if old == new or key in NOT_DESCRIBED:
+        if old == new or (old in EMPTY and new in EMPTY) or key in NOT_DESCRIBED:
             continue
         try:
             if key == 'stocks':

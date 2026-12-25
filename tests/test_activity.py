@@ -75,8 +75,10 @@ def test_saving_without_a_change_records_nothing():
 # ---------------- everything that must be recorded ----------------
 def test_a_settings_save_is_recorded_once_with_old_and_new_values(web):
     m, c = web
-    for _ in range(2):  # the page sends every field each time
-        assert c.post('/api/settings', json={'stop_loss_pct': 0.03, 'sma_window': 12}).get_json()['success']
+    for _ in range(2):  # the page sends every field each time, and an empty list of presets
+        assert c.post('/api/settings', json={'stop_loss_pct': 0.03, 'sma_window': 12, 'custom_presets': {}}).get_json()[
+            'success'
+        ]
     assert recorded(m) == [('settings', 'Stop-loss: 5% to 3%')]
 
 

@@ -13,7 +13,7 @@ broker prices -> strategy signal -> decide() -> PDT guard -> executor fill and j
 |---|---|---|
 | Strategies | `tradingbot/strategy.py` | Turn a price history into a signal. They never see cash, positions or the broker, and never place orders |
 | Decision | `tradingbot/engine.py` | `decide()`: exits first, then sizing. Returns a `Decision` with a reason in plain words |
-| Risk rules | `tradingbot/risk.py` | Limit price, stop-loss and take-profit, `PDTGuard`, `DailyLossGuard` |
+| Risk rules | `tradingbot/risk.py` | Limit price, stop-loss and take-profit, `PDTGuard`, `DailyLossGuard`, `buy_room` |
 | Loop | `tradingbot/bot.py` | `BotRunner`: one thread, one pass per interval (intraday) or per day (swing) |
 | Execution | `tradingbot/execution.py` | `PaperExecutor` fills at once; `LiveExecutor` tracks real orders (switched off). See [automated-trading.md](automated-trading.md) |
 | Day state | `tradingbot/day_state.py` | What must survive a restart until the day ends |
@@ -28,6 +28,9 @@ broker prices -> strategy signal -> decide() -> PDT guard -> executor fill and j
 - After a stop-loss, that symbol is not bought again the same day, even after a restart.
 - A price of zero or less means "no quote": no signal, no order.
 - Paper fills happen at the limit price, which is worse than the last price by `limit_offset_pct` (at least one cent). A backtest also charges half of `spread_pct` on every order (0.05% by default, an assumption); the paper portfolio does not.
+- At most `max_invested_pct` (80%) of the portfolio is invested, and at most `max_similar_pct` (50%) in stocks that move together (owner's decision, 2026-12-25). `buy_room()` works out what is left and `decide()` makes the buy smaller or skips it. The limits hold back buys only: rising prices can carry a holding past them, and nothing is sold for that.
+- Stocks move together when their daily returns had a correlation of at least 0.8 over the last 126 trading days, up to yesterday. A group includes stocks linked through another held one. Two stocks with fewer than 60 days in common, or whose prices can't be loaded, count as moving together, so missing data never allows a larger bet. One stock alone is a group too.
+- Open real buy orders count as invested. Each stock's daily prices are fetched once a day, only when there is a buy signal while something is held.
 - Shares are whole numbers. Percentages are fractions (0.05 is 5%).
 - The kill switch and the daily loss limit write `trading_halted`. `start()` refuses while it is set, and a halt in the middle of a pass stops the remaining symbols.
 - Swing mode decides once per trading day, `swing_decision_lead_minutes` before the close, using completed daily closes plus the current price. Today's partial bar is excluded.
@@ -39,6 +42,7 @@ Known differences, with those under "Known limits" in [continuous-backtesting.md
 | Difference | Effect |
 |---|---|
 | One price per bar instead of a check every `check_interval` seconds | Moves inside a bar are missed |
+| Similarity is judged on the bars in the test, not on six months of daily prices from the broker | A test of a few days of intraday bars treats all stocks as moving together, so it may buy less |
 | No slippage beyond the limit offset and the assumed spread, no partial fills, no taxes | Results are optimistic, most of all for frequent trading |
 
 Symbols chosen today for a test of past years already survived those years. Say so when reporting such a result.
@@ -53,4 +57,4 @@ Symbols chosen today for a test of past years already survived those years. Say 
 
 ## Tests
 
-`tests/test_strategies.py` (signals), `tests/test_risk_engine.py` (decisions, guards), `tests/test_swing.py` (parity and swing timing), `tests/test_backtest.py`, `tests/test_bot_runner.py`, `tests/test_journal_paper_loop.py` (the whole loop), `tests/test_failure_modes.py`.
+`tests/test_strategies.py` (signals), `tests/test_risk_engine.py` (decisions, guards), `tests/test_investment_limits.py`, `tests/test_swing.py` (parity and swing timing), `tests/test_backtest.py`, `tests/test_bot_runner.py`, `tests/test_journal_paper_loop.py` (the whole loop), `tests/test_failure_modes.py`.

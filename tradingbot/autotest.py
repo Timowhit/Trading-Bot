@@ -24,7 +24,7 @@ HISTORY_DAYS = 5 * TRADING_DAYS_PER_YEAR  # the most Robinhood gives for daily b
 CHECK_SECONDS = 300  # how often to look for a new day or changed settings
 RETRY_SECONDS = 1800  # wait after a failed run
 CLOSE_SETTLE = dt.timedelta(minutes=30)  # daily closes are final a little after the bell
-METHOD_VERSION = 2  # raise when optimizer.py or backtest.py changes its results, so saved runs are redone
+METHOD_VERSION = 3  # raise when optimizer.py or backtest.py changes its results, so saved runs are redone
 
 
 def settings_hash(settings):

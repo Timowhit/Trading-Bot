@@ -62,6 +62,8 @@ STRATEGY_KEYS = (
     'stop_loss_pct',
     'take_profit_pct',
     'max_cash_per_stock',
+    'max_invested_pct',
+    'max_similar_pct',
     'min_shares_to_buy',
     'limit_offset_pct',
 )

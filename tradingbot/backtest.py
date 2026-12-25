@@ -39,7 +39,7 @@ from collections import defaultdict
 from .engine import decide
 from .market_clock import ET
 from .performance import max_drawdown
-from .risk import DailyLossGuard, PDTGuard
+from .risk import SIMILAR_WINDOW_DAYS, DailyLossGuard, PDTGuard, buy_room
 from .settings import default_settings, make_market_clock
 from .strategy import STRATEGIES, make_strategy
 
@@ -52,6 +52,8 @@ BOT_KEYS = (
     'limit_offset_pct',
     'stop_loss_pct',
     'take_profit_pct',
+    'max_invested_pct',
+    'max_similar_pct',
     'max_daily_loss_pct',
     'pdt_guard',
     'extra_market_holidays',  # the day-trade guard counts trading days
@@ -133,6 +135,7 @@ def run_backtest(bars, settings=None, starting_cash=10_000.0):
     equity_curve = []
     halted = None
     day_trades_blocked = set()  # (symbol, day), as the bot asks again at every check
+    closes = defaultdict(list)  # symbol -> [(day, last price)] of earlier days
     stopped_out = {}  # symbol -> day of its last stop-loss
 
     def equity():
@@ -145,6 +148,10 @@ def run_backtest(bars, settings=None, starting_cash=10_000.0):
             first_price.setdefault(symbol, price)
         day = ts.astimezone(ET).date() if ts.tzinfo else ts.date()
         equity_now = equity()
+        for symbol, price in prices.items():
+            if closes[symbol] and closes[symbol][-1][0] == day:
+                closes[symbol].pop()
+            closes[symbol] = [*closes[symbol][-SIMILAR_WINDOW_DAYS - 1 :], (day, price)]
 
         if not halted:
             tripped, message = loss_guard.check(equity_now, day)
@@ -156,8 +163,20 @@ def run_backtest(bars, settings=None, starting_cash=10_000.0):
 
         for symbol, price in prices.items():
             signal = strategy.get_trade_signal(symbol, price)
+            room = None
+            if signal == 'BUY' and not shares[symbol]:
+                invested = {s: shares[s] * last_price[s] for s in symbols if shares[s]}
+                known = {s: [c for c in closes[s] if c[0] < day] for s in (symbol, *invested)} if invested else {}
+                room = buy_room(symbol, equity_now, invested, known, cfg)
             d = decide(
-                signal, price, shares[symbol], avg_cost[symbol], cash, cfg, allow_buy=stopped_out.get(symbol) != day
+                signal,
+                price,
+                shares[symbol],
+                avg_cost[symbol],
+                cash,
+                cfg,
+                allow_buy=stopped_out.get(symbol) != day,
+                room=room,
             )
             if d.action == 'BUY':
                 fill = d.limit * (1 + half_spread)
@@ -265,6 +284,7 @@ def format_report(result):
         f'  Trades:           {result["trades"]}  ({result["round_trips"]} round trips)',
         f'  Win rate:         {pct_plain(result["win_rate"])}',
         f'  Limits:           stop-loss {used["stop_loss_pct"]:.1%}, daily loss {used["max_daily_loss_pct"]:.1%}, '
+        f'invested {used["max_invested_pct"]:.0%}, moving together {used["max_similar_pct"]:.0%}, '
         f'day-trade guard {"on" if used["pdt_guard"] else "off"} (0% = off)',
         f'  Costs per order:  limit {used["limit_offset_pct"]:.3%} past the price, plus half of an assumed '
         f'{used["spread_pct"]:.3%} spread',

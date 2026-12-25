@@ -301,6 +301,8 @@ Edit `bot_settings.json` directly:
 | `trading_buffer` | 0.015 - 0.035 | Price deviation from SMA to trigger trades |
 | `sma_window` | 8 - 15 | Number of data points for SMA calculation |
 | `max_cash_per_stock` | 0.12 - 0.30 | Max portfolio % per single trade |
+| `max_invested_pct` | 0.8 | Most of the portfolio in stocks at once; the rest stays cash |
+| `max_similar_pct` | 0.5 | Most of the portfolio in stocks that move together, such as QQQ, SPY and VOO |
 | `min_shares_to_buy` | 1 | Minimum shares to execute a buy |
 | `check_interval` | 20 - 60 | Seconds between price checks |
 
@@ -424,7 +426,8 @@ python -m tradingbot.backtest --csv prices.csv
 python -m tradingbot.backtest --symbols QQQ --settings bot_settings.json
 ```
 
-A backtest starts from the bot's default limits (5% stop-loss, 5% daily loss limit, day-trade guard on)
+A backtest starts from the bot's default limits (5% stop-loss, 5% daily loss limit, 80% invested, 50% in
+stocks that move together, day-trade guard on)
 and obeys them as the bot does. After a daily loss limit it stops trading for the rest of the test, since
 the bot waits for you to press **Resume**; the report says when that happened. To see what a strategy does
 without a rule, turn it off: `--set max_daily_loss_pct=0` or `--set pdt_guard=false`.

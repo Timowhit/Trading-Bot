@@ -62,6 +62,8 @@ PLAIN = {
     'stop_loss_pct': 0,
     'max_daily_loss_pct': 0,
     'pdt_guard': False,
+    'max_invested_pct': 1,
+    'max_similar_pct': 1,
     'spread_pct': 0,
 }
 ROUND_TRIP = [100, 100, 100, 95, 105]  # fills the window, dips (buy), recovers (sell)
@@ -190,8 +192,11 @@ def rough_prices(seed, symbols=('A', 'B', 'C'), days=8, checks=60):
     return steps
 
 
-def play_bot(tmp_path, monkeypatch, steps, settings, cash):
-    """Run the real bot loop over `steps` on a fake broker. Returns (journal, settings afterwards)."""
+def play_bot(tmp_path, monkeypatch, steps, settings, cash, daily=False):
+    """
+    Run the real bot loop over `steps` on a fake broker. Returns (journal, settings afterwards).
+    daily: there is one step a day, and the broker offers the earlier ones as daily closes.
+    """
     position = {'step': 0}
 
     class ReplayClock(MarketClock):
@@ -207,6 +212,11 @@ def play_bot(tmp_path, monkeypatch, steps, settings, cash):
 
         def holdings(self, symbols):
             return dict.fromkeys(symbols, 0)
+
+        def daily_bars(self, symbol, days):
+            if not daily:
+                raise ConnectionError('no history')
+            return [(ts.date(), prices[symbol]) for ts, prices in steps[: position['step'] + 1]]
 
     def started():
         return runner.paper.initialized
@@ -250,6 +260,39 @@ def test_backtest_makes_exactly_the_trades_the_bot_makes(tmp_path, monkeypatch):
         seen['blocked'] += result['day_trades_blocked']
         seen['stop_loss'] += sum(t['reason'].startswith('Stop-loss') for t in result['trade_list'])
     assert all(seen.values()), seen  # each rule was really exercised
+
+
+def related_prices(seed, days=260):
+    """One check a day: A and B follow the same market closely, C goes its own way."""
+    rng = random.Random(seed)
+    price = dict.fromkeys('ABC', 100.0)
+    steps = []
+    for day in MarketClock().trading_days_back(dt.date(2026, 12, 11), days)[::-1]:
+        market = rng.gauss(0, 0.015)
+        moves = {'A': market, 'B': market + rng.gauss(0, 0.004), 'C': rng.gauss(0, 0.015)}
+        price = {s: round(p * (1 + moves[s]), 2) for s, p in price.items()}
+        steps.append((dt.datetime.combine(day, dt.time(12, 0), ET), price))  # open on half days too
+    return steps
+
+
+def test_backtest_and_bot_apply_the_investment_limits_alike(tmp_path, monkeypatch):
+    """Same trades day by day, with a limit on each buy so large that only the new limits hold it back."""
+    settings = {'sma_window': 5, 'trading_buffer': 0.01, 'max_cash_per_stock': 0.45, 'max_daily_loss_pct': 0}
+    smaller = 0
+    for seed in range(4):
+        steps = related_prices(seed)
+        folder = tmp_path / str(seed)
+        folder.mkdir()
+        journal, _ = play_bot(folder, monkeypatch, steps, settings, 10_000.0, daily=True)
+        bars = [(ts, s, p) for ts, prices in steps[:-1] for s, p in prices.items()]
+        limited = run_backtest(bars, {**settings, 'spread_pct': 0}, 10_000.0)['trade_list']
+        free = run_backtest(bars, {**settings, 'spread_pct': 0, 'max_invested_pct': 1, 'max_similar_pct': 1}, 10_000.0)
+        columns = ('symbol', 'side', 'shares', 'price')
+        assert [tuple(t[k] for k in columns) for t in reversed(journal)] == [
+            tuple(t[k] for k in columns) for t in limited
+        ], seed
+        smaller += limited != free['trade_list']
+    assert smaller == 4  # the limits were really exercised
 
 
 def test_cli_reads_the_owners_limits_and_switches(tmp_path, capsys):

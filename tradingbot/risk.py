@@ -6,11 +6,19 @@ Risk rules shared by the live bot loop and the backtester.
 - PDTGuard:         blocks the trade that would get a <$25k account flagged
                     as a Pattern Day Trader (4+ day trades in 5 trading days)
 - DailyLossGuard:   trips when equity falls a set % below the day's start
+- buy_room:         how much more may be invested, in total and in stocks that move together
 """
+
+import math
+from dataclasses import dataclass
 
 PDT_EQUITY_THRESHOLD = 25_000
 PDT_MAX_DAY_TRADES = 3  # a 4th within 5 trading days triggers the PDT flag
 PDT_WINDOW_DAYS = 5
+
+SIMILAR_CORRELATION = 0.8  # daily returns at least this alike count as moving together
+SIMILAR_WINDOW_DAYS = 126  # about six months of trading days
+MIN_SIMILAR_DAYS = 60  # with fewer days in common, two stocks are assumed to move together
 
 
 def limit_price(price, side, offset_pct):
@@ -37,6 +45,76 @@ def exit_reason(price, avg_cost, stop_loss_pct=0.0, take_profit_pct=0.0):
     if take_profit_pct and change >= take_profit_pct:
         return 'TAKE_PROFIT'
     return None
+
+
+@dataclass
+class Room:
+    """The most dollars a new position may cost, and the rule that sets it."""
+
+    dollars: float
+    reason: str
+
+
+def correlation(closes_a, closes_b):
+    """
+    How alike two stocks' daily returns were over the last SIMILAR_WINDOW_DAYS (1 = the same).
+
+    Args:
+        closes_a, closes_b: [(date, close)], oldest first
+
+    Returns:
+        -1 to 1, or None when there is too little shared history, or a price never moved
+    """
+    a, b = (dict(closes[-(SIMILAR_WINDOW_DAYS + 1) :]) for closes in (closes_a, closes_b))
+    days = sorted(a.keys() & b.keys())
+    if len(days) <= MIN_SIMILAR_DAYS:
+        return None
+    steps = list(zip(days, days[1:]))
+    returns_a = [a[day] / a[before] - 1 for before, day in steps]
+    returns_b = [b[day] / b[before] - 1 for before, day in steps]
+    mean_a, mean_b = sum(returns_a) / len(steps), sum(returns_b) / len(steps)
+    spread_a = math.sqrt(sum((x - mean_a) ** 2 for x in returns_a))
+    spread_b = math.sqrt(sum((y - mean_b) ** 2 for y in returns_b))
+    if not spread_a or not spread_b:
+        return None
+    return sum((x - mean_a) * (y - mean_b) for x, y in zip(returns_a, returns_b)) / (spread_a * spread_b)
+
+
+def moving_together(symbol, held, closes):
+    """
+    The held symbols in the same group as `symbol`: alike directly, or through another held one.
+    Stocks that can't be compared count as alike, so missing history never allows a larger bet.
+    """
+    group, rest, queue = [], [s for s in held if s != symbol], [symbol]
+    while queue:
+        current = queue.pop()
+        for other in list(rest):
+            alike = correlation(closes.get(current, []), closes.get(other, []))
+            if alike is None or alike >= SIMILAR_CORRELATION:
+                rest.remove(other)
+                group.append(other)
+                queue.append(other)
+    return group
+
+
+def buy_room(symbol, equity, invested, closes, settings):
+    """
+    How much a new position in `symbol` may cost. The limits hold back buys; they never sell.
+
+    Args:
+        equity: value of the portfolio the bot trades, cash included
+        invested: {symbol: dollars held, or on order}
+        closes: {symbol: [(date, close)]} up to yesterday, for `symbol` and everything invested in
+        settings: dict with max_invested_pct and max_similar_pct (0.8 = 80% of equity)
+    """
+    total, similar = settings['max_invested_pct'], settings['max_similar_pct']
+    in_total = equity * total - sum(invested.values())
+    group = moving_together(symbol, invested, closes)
+    in_group = equity * similar - sum(invested[s] for s in group)
+    if in_total <= in_group:
+        return Room(round(max(in_total, 0), 6), f'At most {total:.0%} of the money may be invested')
+    alike = f' with {", ".join(sorted(group))}' if group else ''
+    return Room(round(max(in_group, 0), 6), f'At most {similar:.0%} may be in stocks that move together{alike}')
 
 
 class PDTGuard:

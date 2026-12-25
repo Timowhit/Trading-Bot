@@ -41,7 +41,6 @@ Each has a recommendation. Claude continues with other work until it is answered
 
 ### 4.1 Fixes (before real money)
 
-- [ ] **CLD-007** — Cap the total invested at 80%, and holdings that move together (correlation of 0.8 or more over six months) at 50%. QQQ, SPY and VOO hold many of the same companies, so three "separate" positions can act like one large one. | Owner: Claude | Status: Not Started | Priority: P1 | Start: Now (limits approved 2026-12-25)
 - [ ] **CLD-019** — The real-order connection to Robinhood Agentic Trading, which trades from a separate account. Built in pull request #18, switched off in code and tested only against a simulated Robinhood. Still to do: turn it on and check the first real answers, only if Robinhood confirms in writing that a program without AI may use it. Paper stays the default. | Owner: Claude | Status: Blocked (waiting for ENG-008) | Priority: P0 | Refs: SHR-003 (archived), `notes/future/2026-12-24-real-order-connections.md`
 
 ### 4.2 Running reliably

@@ -7,7 +7,7 @@ Find what you are changing on the left, then check what else it reaches. Skip ro
 | Change | Also check |
 |---|---|
 | A strategy, or its parameters | `STRATEGIES` and `make_strategy()`; `default_settings()`, `STRATEGY_NUMBERS` and cross-field checks; `DEFAULTS` in `tradingbot/backtest.py`; the Settings page and its script; `get_status()` text on the dashboard; live-equals-backtest parity (`tests/test_swing.py`); README strategy table |
-| Sizing, stop-loss, take-profit, limit price | `decide()` is used by live, swing and backtest; journal `reason` text (the loop recognises a stop-loss by the `Stop-loss` prefix); the re-entry block; range checks; dashboard risk summary |
+| Sizing, investment limits, stop-loss, take-profit, limit price | `decide()` is used by live, swing and backtest; journal `reason` text (the loop recognises a stop-loss by the `Stop-loss` prefix); the re-entry block; range checks; dashboard risk summary |
 | Daily loss limit, kill switch, start, stop | `trading_halted` in settings; restarts and `AUTO_START_BOT`; swing mode; notifications; the dashboard's halted state; [failure-modes.md](failure-modes.md) |
 | The loop (`tradingbot/bot.py`) | Both timeframes; `/api/status` fields read by `static/js/dashboard.js`; locks; prices saved for warm-up; daily summary; behavior after an exception part way through |
 | Broker calls | Fakes in the tests; missing or partial answers; the market-regime detector; `/api/refresh`; request rate at the shortest `check_interval` |
