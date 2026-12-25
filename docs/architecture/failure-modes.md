@@ -67,4 +67,4 @@ Read in the code, not covered by a test. Do not describe these as safe.
 
 Tested only against a simulated Robinhood; the connection is switched off. Each case and its safe behavior is in [automated-trading.md](automated-trading.md), with tests in `tests/test_execution.py` and `tests/test_rh_agent.py`: lost reply, partial fill, refusal, an order still open when the bot stops, a restart with open orders, and an order that cannot be checked.
 
-One case is not handled: shares the bot bought and the owner sold outside it stay in the bot's book.
+Holdings that differ from Robinhood's, or can't be read, stop buying (`test_after_a_restart_missing_shares_stop_every_new_position`, `test_nothing_is_bought_while_holdings_cannot_be_read`). Shares the owner sold outside the bot stay in its book, and it has no way yet to correct that (CLD-023).

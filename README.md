@@ -456,15 +456,18 @@ switch** turn that off until you press Start again.
 ### Real account (planned)
 
 Paper trading is the only mode that works today. The connection for real orders, Robinhood Agentic Trading, is
-built and tested against a simulated Robinhood, but switched off: Robinhood's help pages describe it for AI
-agents and don't say whether a program without AI may use it. The regular Robinhood login only reads prices and
-your account, because Robinhood
-[doesn't allow](https://robinhood.com/us/en/support/articles/third-party-connections/) trading APIs without its
-written authorization.
+built and tested against a simulated Robinhood, but switched off until the [conditions for real
+orders](docs/architecture/automated-trading.md#before-real-orders) are met. Robinhood has confirmed in writing
+that a program like this one may use it for personal, noncommercial use. The regular Robinhood login only reads
+prices and your account, because Robinhood [doesn't
+allow](https://robinhood.com/us/en/support/articles/third-party-connections/) trading APIs without its written
+authorization.
 
 Once it is switched on, you connect it in Settings → **Real orders** and move money to the separate account
-Robinhood opens for the bot. Trading stays on paper until you use the switch under **Trading account**, which
-needs a dashboard password, a daily loss limit, the most money the bot may use, and typing `REAL MONEY`.
+Robinhood opens for the bot. A hosted dashboard's address (`https://<your dashboard>/robinhood-agent/callback`)
+must first be allowed by Robinhood support. Trading stays on paper until you use the switch under **Trading
+account**, which needs a dashboard password, a daily loss limit, the most money the bot may use, and typing
+`REAL MONEY`.
 
 How it works and fails: [docs/architecture/automated-trading.md](docs/architecture/automated-trading.md).
 

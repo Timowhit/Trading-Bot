@@ -301,3 +301,78 @@ def test_a_fill_is_still_reported_when_the_cancel_after_it_fails(live, rh):
     assert live.book.orders[0]['filled'] == 1  # still open, so it is checked and cancelled later
     with pytest.raises(OrderNotPlaced):
         live.buy('BBB', 1, 10.0, 'dip', later(CANCEL_AFTER_SECONDS))
+
+
+# ---------------- holdings compared with the brokerage ----------------
+def buy_and_fill(live, rh, symbol='AAA', shares=5):
+    live.buy(symbol, shares, 100.0, 'dip', NOW)
+    rh.fill()
+    live.settle(later(1))
+
+
+def restarted(live, store):
+    """The bot after a restart: nothing remembered except what it saved."""
+    book = PaperPortfolio(store, key=LIVE_BOOK_KEY)
+    problems = []
+    ex = LiveExecutor(live.broker, live.connection, lambda: True, book, threading.Lock(), on_problem=problems.append)
+    ex.problems = problems
+    ex.begin(account_cash=50_000)
+    return ex
+
+
+def test_after_a_restart_matching_holdings_allow_new_positions(live, rh, store):
+    buy_and_fill(live, rh)
+    ex = restarted(live, store)
+    ex.buy('BBB', 1, 10.0, 'dip', NOW)
+    assert len(rh.placed) == 2 and ex.problems == []
+
+
+def test_after_a_restart_missing_shares_stop_every_new_position(live, rh, store):
+    buy_and_fill(live, rh)
+    rh.outside = {'AAA': -2}  # sold in the Robinhood app while the bot was off
+    ex = restarted(live, store)
+    for _ in range(2):
+        with pytest.raises(OrderNotPlaced, match='say 5 AAA, but the brokerage shows 3'):
+            ex.buy('BBB', 1, 10.0, 'dip', NOW)
+    assert len(rh.placed) == 1 and len(ex.problems) == 1  # told once
+    rh.outside = {}
+    ex.buy('BBB', 1, 10.0, 'dip', NOW)
+    assert len(rh.placed) == 2
+
+
+def test_missing_shares_do_not_stop_a_sale(live, rh):
+    buy_and_fill(live, rh)
+    rh.outside = {'AAA': -2}
+    live.sell('AAA', 5, 90.0, 'Stop-loss', NOW)
+    assert rh.placed[-1]['side'] == 'SELL'
+
+
+def test_shares_the_bot_does_not_know_stop_buying_more_of_that_stock_only(live, rh):
+    rh.outside = {'AAA': 3}
+    with pytest.raises(OrderNotPlaced, match='buys no AAA'):
+        live.buy('AAA', 1, 10.0, 'dip', NOW)
+    live.buy('BBB', 1, 10.0, 'dip', NOW)
+    assert [o['symbol'] for o in rh.placed] == ['BBB']
+
+
+def test_nothing_is_bought_while_holdings_cannot_be_read(live, rh):
+    def fail():
+        raise ConnectionError('gone')
+
+    working, rh.positions = rh.positions, fail
+    with pytest.raises(OrderNotPlaced, match='could not be compared'):
+        live.buy('AAA', 1, 10.0, 'dip', NOW)
+    assert rh.placed == [] and live.book.orders == [] and len(live.problems) == 1
+    rh.positions = working
+    live.buy('AAA', 1, 10.0, 'dip', NOW)
+    assert len(rh.placed) == 1
+
+
+def test_fills_not_booked_yet_are_not_a_mismatch(live, rh):
+    buy_and_fill(live, rh)
+    live.sell('AAA', 5, 110.0, 'peak', NOW)
+    rh.fill()
+    live.buy('BBB', 1, 10.0, 'dip', NOW)  # AAA is already gone at the brokerage
+    rh.fill()
+    live.buy('CCC', 1, 10.0, 'dip', NOW)
+    assert len(rh.placed) == 4 and live.problems == []

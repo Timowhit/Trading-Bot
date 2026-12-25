@@ -39,11 +39,23 @@ Resume clears the day's starting equity, so the loss limit counts again from tha
 
 Real orders go through Robinhood Agentic Trading (owner's decision, SHR-003, 2026-12-24). `RobinhoodBroker` (robin_stocks) only reads: Robinhood [doesn't allow](https://robinhood.com/us/en/support/articles/third-party-connections/) trading APIs without written authorization.
 
-**It is switched off.** [Robinhood's help page](https://robinhood.com/us/en/support/articles/trading-with-your-agent/) lets external agents trade without confirming each order, but speaks only of AI agents. While `ROBINHOOD_ALLOWS_THIS_PROGRAM` in `tradingbot/rh_agent.py` is `False`, the bot can't sign in, call Robinhood's agent service or go live. Change it only when Robinhood has confirmed that a program without AI may connect and the owner approves the change.
+**It is switched off.** While `ROBINHOOD_ALLOWS_THIS_PROGRAM` in `tradingbot/rh_agent.py` is `False`, the bot can't sign in, call Robinhood's agent service or go live. Only the owner changes it.
+
+### Before real orders
+
+The owner's five conditions (SHR-002, 2026-12-25). Real orders stay off until all are met:
+
+1. Robinhood's written OK, including the hosted dashboard's redirect address. Robinhood said yes to the program on 2026-12-24, for personal, noncommercial use; the address is still open.
+2. A paper run on the hosted bot that matches the backtests.
+3. A kill-switch test, and no trade lost in a crash (QA-018, fixed).
+4. A first real order at a very small size, watched by the owner.
+5. After a restart or a lost connection, holdings are compared with Robinhood before any new position. Built: `LiveExecutor` does it before every buy.
+
+### How it connects
 
 - `rh_agent_login.py`: the owner signs in once in a browser (OAuth with PKCE). Tokens live in the secret store under `rh_agent`. A refresh token works once, so only one refresh runs at a time and the new token is saved at once.
 - `rh_agent.py`: `RobinhoodAgent` implements `OrderConnection` from `execution.py`. It trades only the one account Robinhood marks as tradable by agents.
-- `web/agent.py`: the Real orders card in Settings. A dashboard on the owner's computer finishes the sign-in by itself. A hosted one can't receive Robinhood's answer, so the owner pastes the address from the browser. Connecting never changes the trading mode.
+- `web/agent.py`: the Real orders card in Settings. Robinhood sends the browser back to the dashboard: `http://127.0.0.1` on the owner's computer, or a hosted dashboard's own `https` address, which Robinhood must first allow for the owner's account. A dashboard opened over the home network can't be reached that way, so there the owner pastes the address from the browser. Connecting never changes the trading mode.
 
 | When this happens | The connection does this |
 |---|---|
@@ -73,6 +85,9 @@ Real orders go through Robinhood Agentic Trading (owner's decision, SHR-003, 202
 | Crash after sending | Same, at the next start |
 | Crash or failed write while booking a fill | Nothing is saved; the fill is booked once at the next look |
 | Any order can't be checked | No new positions until it can |
+| The account holds fewer shares than the bot's book, in any stock | No new positions until they match; tells the user once. Sells still go out |
+| It holds more shares than the book of the stock to buy | That stock isn't bought: it could be a fill the bot never heard of |
+| Holdings can't be read | No buy; tells the user once |
 | Quote missing or over 5 minutes old, or stock halted | No buy |
 | A held stock has no price | No new positions; values it at the last saved price, so a loss isn't hidden |
 | Settings can't be read | No new positions; tells the user |
@@ -85,7 +100,7 @@ Real orders go through Robinhood Agentic Trading (owner's decision, SHR-003, 202
 - A sale that can't be checked with Robinhood first counts as refused, so a stop-loss waits 15 minutes.
 - After a halt the bot holds its positions and no longer checks their stop-loss.
 - In swing mode, stop-loss and take-profit are checked once a day.
-- If the user sells shares the bot bought, the book doesn't notice.
+- If the user sells shares the bot bought, the book keeps them and new positions stop. The bot can't correct its own book yet (CLD-023).
 - One copy of the bot per account: two would not know about each other's orders.
 
 Tests: `tests/test_execution.py`, `tests/test_automation.py`, `tests/test_failure_modes.py`, `tests/test_trade_atomicity.py`, `tests/test_rh_agent.py`.

@@ -21,7 +21,7 @@ The order Claude proposes. Each step depends on the one before.
 1. **Finish the goals in progress:** check REQ-002 and REQ-003 on the hosted bot (REQ-001 and REQ-004 are done). CLD-008 runs alongside.
 2. **Close the P0 fixes:** CLD-002, CLD-003, CLD-004 and CLD-017 are fixed (archived).
 3. **Collect evidence:** reconnect Robinhood (ENG-007), test on real prices (ENG-002), then run the paper trial (ENG-005) while the rest of the list is built.
-4. **Consider real money:** agree the bar (SHR-002), get Robinhood's answer (ENG-008) and turn on the connection (CLD-019); the owner then makes the switch (ENG-006).
+4. **Consider real money:** meet the [five conditions](../docs/architecture/automated-trading.md#before-real-orders) (ENG-005, ENG-008, CLD-024); the owner then makes the switch (ENG-006).
 5. **Consider selling it:** SHR-007, only once the bot has a record.
 
 ## 3. Current state (commit `6372f8b`, 2026-12-25)
@@ -34,6 +34,8 @@ The order Claude proposes. Each step depends on the one before.
 
 Most recent first. The owner's words are quoted.
 
+- **2026-12-25, before real orders (decision card, was SHR-002):** the owner approved five conditions, listed in [automated-trading.md](../docs/architecture/automated-trading.md#before-real-orders). They replace Claude's earlier proposal of 3 months and 30 trades.
+- **2026-12-24, Robinhood's written answer:** Robinhood Support emailed the owner that "a python program you run yourself can connect to the Trading MCP using your own Robinhood sign-in", with no separate approval, for personal, noncommercial use under its terms. A hosted program's redirect address must be allowed by Robinhood first (ENG-008). It replaces the support chat of the same day, which could not confirm this. It does not mention unattended orders. The owner keeps the email; it is not in this repository.
 - **2026-12-25, how much to invest (decision card):** at most 80% of the money in total, and 50% in stocks that move together. Built as CLD-007.
 - **2026-12-24, real money:** "Default to paper trading, but always add the option for real account use."
 - **2026-12-24, hosting (decision card, was SHR-001):** Render's paid Starter plan for the paper trial. The service is already on it.
@@ -47,4 +49,4 @@ Most recent first. The owner's words are quoted.
 
 ## 5. Outstanding questions
 
-The decisions waiting for the owner are the `SHR-` tasks in [actions.md](actions.md). SHR-002 matters most.
+The decisions waiting for the owner are the `SHR-` tasks in [actions.md](actions.md).

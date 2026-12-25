@@ -1,7 +1,7 @@
 # Ways to place real orders
 
 - **Decision (owner, 2026-12-24, SHR-003):** Robinhood Agentic Trading, built only if Robinhood confirms that a program without AI may use it. Until then real orders stay off. The recommendation below was Alpaca and is kept as the record of the advice given.
-- **Status:** Built and tested against a simulated Robinhood, and switched off. The owner pointed to [Robinhood's help page](https://robinhood.com/us/en/support/articles/trading-with-your-agent/), which lets external agents trade without confirming each order when approvals are off. It speaks only of AI agents. The owner then asked Robinhood's support chat, which is AI-powered: custom connections and unattended eligible orders are supported, but it "can't confirm permission for a non-AI Python client", and the page should not be treated as authorization for one. So the answer is not a yes, and the owner is deciding how to continue. How the connection works: `docs/architecture/automated-trading.md`.
+- **Status:** Built and tested against a simulated Robinhood, and switched off. The owner pointed to [Robinhood's help page](https://robinhood.com/us/en/support/articles/trading-with-your-agent/), which lets external agents trade without confirming each order when approvals are off. It speaks only of AI agents. The owner then asked Robinhood's support chat, which is AI-powered: custom connections and unattended eligible orders are supported, but it "can't confirm permission for a non-AI Python client", and the page should not be treated as authorization for one. A person at Robinhood Support then answered yes in writing the same day, for personal, noncommercial use; see `notes/notes.md`, "Important decisions". How the connection works: `docs/architecture/automated-trading.md`.
 - **Task:** CLD-001. **Date:** 2026-12-24. Services change, so check the linked pages again before opening an account.
 - **How it was checked:** public web pages, plus the source code of `robin-stocks` 3.4.0. No account was opened, no login was used and no order was placed.
 
@@ -79,7 +79,7 @@ Ask Robinhood support this and keep the answer: "May I connect my own rule-based
 
 ## Not confirmed
 
-- Robinhood's position on a program without AI using Agentic Trading.
+- Whether that answer also covers unattended orders, which it does not mention.
 - How Robinhood treats existing `robin_stocks` users in practice.
 - Order behavior on any of the three. That needs an account, so it was read, not tested.
 
