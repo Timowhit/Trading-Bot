@@ -492,6 +492,45 @@ def test_an_order_the_owner_declines_is_forgotten(bot, server):
     assert bot.book.orders == [] and bot.book.cash == 1000
 
 
+# ---------------- holdings ----------------
+def test_holdings_come_from_the_separate_account(bot, server):
+    server.move('AAA', 2.5)
+    server.move('BBB', 0)  # sold before; Robinhood still lists it
+    assert bot.agent.positions() == {'AAA': 2.5}
+    assert bot.sent('get_equity_positions') == [{'account_number': ACCOUNT}]
+
+
+@pytest.mark.parametrize(
+    'rows',
+    [
+        None,
+        [{'symbol': 'AAA'}],
+        [{'quantity': '1'}],
+        [{'symbol': 'AAA', 'quantity': 'NaN'}],
+        [{'symbol': 'AAA', 'quantity': '-1'}],
+        [{'symbol': 'AAA', 'quantity': '1'}] * 2,
+    ],
+)
+def test_no_buying_when_the_holdings_make_no_sense(bot, server, rows):
+    server.positions = rows
+    with pytest.raises(AgentError):
+        bot.agent.positions()
+    with pytest.raises(OrderNotPlaced):
+        bot.buy()
+    assert bot.sent() == []
+
+
+def test_holdings_are_compared_after_a_restart(bot, server):
+    bot.buy()
+    server.fill(server.orders[0], 2, 100.0)
+    bot.settle(seconds=1)
+    server.move('AAA', -1)  # sold in the Robinhood app
+    bot.restart()
+    with pytest.raises(OrderNotPlaced, match='No new positions until they match'):
+        bot.buy()
+    assert len(bot.sent()) == 1
+
+
 # ---------------- protocol ----------------
 def test_an_answer_that_never_ends_is_given_up(bot, server, monkeypatch):
     times = iter([0, 0, 0, 0] + [1000] * 50)
@@ -537,7 +576,7 @@ def test_the_app_ships_with_real_orders_closed(load_app):
     m, c, _ = load_app(password='correct-horse')
     login(c, 'correct-horse')
     status = c.get('/api/robinhood-agent').get_json()
-    assert status['connected'] is False and status['permitted'] is False and 'not confirmed' in status['message']
+    assert status['connected'] is False and status['permitted'] is False and 'switched off' in status['message']
     for action in ('connect', 'finish'):
         r = c.post(f'/api/robinhood-agent/{action}', json={'address': 'http://x/?code=1'})
         assert not r.get_json()['success']
@@ -560,9 +599,32 @@ def test_connecting_on_this_computer(web, server):
     assert c.get('/api/status').get_json()['live']['available'] is True
 
 
-def test_connecting_a_hosted_dashboard_by_pasting(web, server):
-    m, c, settings_file = web
+def test_connecting_a_hosted_dashboard(web, server):
+    m, c, _ = web
     m.SERVICES.is_cloud = True
+    r = c.post('/api/robinhood-agent/connect', json={}, base_url='http://bot.example.com')
+    assert r.status_code == 401  # the login belongs to the address it was made at
+    c.post('/api/login', json={'password': 'correct-horse'}, base_url='https://bot.example.com')
+    r = c.post('/api/robinhood-agent/connect', json={}, base_url='https://bot.example.com').get_json()
+    assert r['paste'] is False
+    back = returned(r['url'])
+    assert back.startswith('https://bot.example.com/robinhood-agent/callback?')
+    assert server.registrations[-1]['redirect_uris'] == ['https://bot.example.com/robinhood-agent/callback']
+    assert c.get(back, base_url='https://bot.example.com').location == '/settings#realOrders'
+    assert c.get('/api/robinhood-agent', base_url='https://bot.example.com').get_json()['connected'] is True
+
+
+def test_a_hosted_address_robinhood_does_not_allow_yet_is_named(web, server):
+    m, c, _ = web
+    m.SERVICES.is_cloud = True
+    server.register_status = 400
+    r = c.post('/api/robinhood-agent/connect', json={})
+    assert r.status_code == 502
+    assert 'allow this address: https://localhost/robinhood-agent/callback' in r.get_json()['message']
+
+
+def test_connecting_over_the_home_network_by_pasting(web, server):
+    m, c, settings_file = web
     r = c.post('/api/robinhood-agent/connect', json={}).get_json()
     assert r['paste'] is True
     assert c.post('/api/robinhood-agent/finish', json={'address': 'http://127.0.0.1/?code=x'}).status_code == 400

@@ -30,6 +30,7 @@ CANCEL_AFTER_SECONDS = 60  # a limit order that hasn't filled by then is priced 
 LOST_ORDER_SECONDS = 180  # how long an unanswered order may take to become visible
 RETRY_AFTER_SECONDS = 15 * 60  # wait before trying a symbol again after a rejection
 MAX_QUOTE_AGE_SECONDS = 5 * 60  # don't buy on an older quote than this
+SHARE_TOLERANCE = 1e-6  # rounding when comparing share counts
 MAX_LIVE_BUYS_PER_DAY = 20  # stops a faulty strategy from churning real money; sells are never capped
 
 DONE_STATES = ('filled', 'cancelled', 'canceled', 'rejected', 'failed', 'voided')
@@ -81,6 +82,9 @@ class OrderConnection(Protocol):
 
     def balances(self):
         """{'cash', 'equity'} of the account the orders trade in."""
+
+    def positions(self):
+        """{symbol: shares} held in that account. Raises when the list can't be read in full."""
 
     def place(self, key, side, symbol, shares, limit):
         """
@@ -174,6 +178,7 @@ class LiveExecutor:
         self.account_cash = 0.0
         self.unchecked = set()  # symbols whose open order couldn't be read last time
         self.retry_at = {}  # symbol -> when it may be traded again after a rejection
+        self.reported_holdings = None  # the last holdings problem the user was told about
 
     def begin(self, account_cash):
         self.account_cash = account_cash
@@ -209,6 +214,51 @@ class LiveExecutor:
         age = (now - dt.datetime.fromisoformat(updated.replace('Z', '+00:00'))).total_seconds()
         if age > MAX_QUOTE_AGE_SECONDS:
             raise OrderNotPlaced(f'The latest {symbol} quote is {age / 60:.0f} minutes old')
+        self._check_holdings(symbol)
+
+    def _check_holdings(self, symbol):
+        """
+        Compare the book with the brokerage before every buy, so also after a restart or a lost
+        connection. Missing shares stop every new position. Extra shares may be the user's own, but
+        in `symbol` they could also be a fill the bot never heard of, so they stop buying more of it.
+        """
+        try:
+            actual = self.connection.positions()
+        except Exception as e:
+            self._holdings_problem(f"The bot's holdings could not be compared with the brokerage: {e}")
+        problem = self._holdings_difference(actual, symbol)
+        if problem:
+            self._holdings_problem(problem)
+        self.reported_holdings = None
+
+    def _holdings_difference(self, actual, symbol):
+        """What doesn't match, or None. Shares in open orders may or may not have traded already."""
+        with self.lock:
+            booked = {s: p['shares'] for s, p in self.book.positions.items()}
+            open_shares = {'BUY': {}, 'SELL': {}}
+            for order in self.book.orders:
+                waiting = open_shares[order['side']]
+                waiting[order['symbol']] = waiting.get(order['symbol'], 0) + order['shares'] - order['filled']
+        for held, shares in sorted(booked.items()):
+            if actual.get(held, 0) < shares - open_shares['SELL'].get(held, 0) - SHARE_TOLERANCE:
+                return (
+                    f"The bot's records say {shares:g} {held}, but the brokerage shows {actual.get(held, 0):g}. "
+                    'No new positions until they match.'
+                )
+        expected = booked.get(symbol, 0) + open_shares['BUY'].get(symbol, 0)
+        if actual.get(symbol, 0) > expected + SHARE_TOLERANCE:
+            return (
+                f"The brokerage shows {actual[symbol]:g} {symbol}, but the bot's records say {expected:g}. "
+                f'The bot buys no {symbol} until they match.'
+            )
+        return None
+
+    def _holdings_problem(self, message):
+        """Refuse the buy. The user is told once, not at every try."""
+        if message != self.reported_holdings:
+            self.reported_holdings = message
+            self.on_problem(message)
+        raise OrderNotPlaced(message)
 
     def buy(self, symbol, shares, limit, reason, now):
         self._check_certain(symbol, now)

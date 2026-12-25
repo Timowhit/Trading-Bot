@@ -18,6 +18,7 @@ class FakeRobinhood:
         self.prices = prices or {}
         self.held = held or {}
         self.placed = []
+        self.outside = {}
         self.next_order = 'accept'
         self.lookups_fail = False
         self.quote_age_seconds = 0
@@ -53,6 +54,16 @@ class FakeRobinhood:
 
     def balances(self):
         return {'cash': self.cash, 'equity': self.equity}
+
+    def positions(self):
+        """What the orders filled so far leave, plus `outside`: changes made without the bot."""
+        if self.lookups_fail:
+            raise ConnectionError('positions failed')
+        held = dict(self.outside)
+        for order in self.placed:
+            change = order['filled'] if order['side'] == 'BUY' else -order['filled']
+            held[order['symbol']] = held.get(order['symbol'], 0) + change
+        return held
 
     def place(self, key, side, symbol, shares, limit):
         assert key not in [o['key'] for o in self.placed], 'the same order was sent twice'

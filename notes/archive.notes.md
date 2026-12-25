@@ -150,6 +150,12 @@ Permanent record. Open work lives in [actions.md](actions.md). Add new records a
 - **Evidence:** `tests/test_performance_page.py`; the page checked in a browser with made-up results, at desktop and phone width. Not run with real SPY prices, which need the Robinhood connection (ENG-007).
 - **Outcome:** a chart and a figure compare the bot with the same money in SPY, a calendar shows each day's profit, and a table lists closed trades with how long each was held.
 
+### SHR-002: What must be true before real orders
+
+- **Source:** the owner's decision card. **Owner:** Engineer and Claude. **Final status:** Decided, 2026-12-25.
+- **Outcome:** five conditions, kept in `docs/architecture/automated-trading.md` under "Before real orders". Still open: ENG-008 (1), ENG-005 (2), CLD-024 (3) and ENG-006 (4).
+- **Condition 5 is built:** the bot compares its holdings with Robinhood before every buy. **Evidence:** tests in `tests/test_execution.py` and `tests/test_rh_agent.py`, against a simulated Robinhood only.
+
 ### CLD-011: Proper logging instead of `print`
 
 - **Source:** the owner's list. **Owner:** Claude. **Final status:** Built, 2026-12-25, in force once its pull request merges.
