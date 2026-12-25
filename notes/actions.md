@@ -3,7 +3,7 @@
 Every open task, for everyone, lives here and nowhere else. Other files point to a task by ID and never keep its status. When a task is finished and verified it moves to [archive.notes.md](archive.notes.md) and is removed from this file.
 
 - Goals, plans and decisions: [notes.md](notes.md). QA findings: [tester_findings.md](tester_findings.md). Ideas nobody has approved: [future/](future/2026-12-24-ideas-backlog.md).
-- Last checked against the code: 2026-12-25 (commit `4f784d0`, merged pull requests up to #22, plus #24 and #25).
+- Last checked against the code: 2026-12-25 (commit `8e4722e`, merged pull requests up to #25).
 
 ## Legend
 
@@ -34,7 +34,6 @@ Each has a recommendation. Claude continues with other work until it is answered
 
 ## 3. The owner's goals (in progress)
 
-- [ ] **REQ-001** — Bring the Wedding repository's standards here: `CLAUDE.md`, skills, architecture notes, tests and failure tests. `CLAUDE.md` and the failure tests are merged (#16); the rest is in review. | Owner: Claude | Status: In Progress (pull request #23) | Priority: P1
 - [ ] **REQ-002** — Improve the strategies with automatic, continuous backtesting driven by the owner's preferences, with a page for the results. | Owner: Claude | Status: Needs Verification (merged in pull request #21; not yet run on the owner's stocks, see ENG-002) | Priority: P1 | Refs: T1, T12 and P3 in the old backlog
 - [ ] **REQ-003** — Trade automatically from the chosen strategy: paper by default, real account as an option, recovering from errors and restarts. It fixed QA-004, QA-005 and QA-011 (archived). Also covers the owner's rule on automatic strategy switches ([notes.md](notes.md) "Important decisions"). | Owner: Claude | Status: Needs Verification (merged in pull request #22 and tested against a simulated Robinhood; still to check on the hosted bot after ENG-007) | Priority: P0 | Refs: T7 in the old backlog
 
@@ -52,7 +51,7 @@ Each has a recommendation. Claude continues with other work until it is answered
 - [ ] **CLD-008** — Serve the dashboard with a production web server instead of Flask's development server. It must stay a single process, or two copies of the bot would trade. | Owner: Claude | Status: Needs Verification (merged in #19 and live on Render since 2026-12-25; still to be run once on Windows) | Priority: P1 | Refs: `Trading_Bot_Dashboard.py`, `render.yaml`
 - [ ] **CLD-009** — Log every settings change, start, stop, halt and mode switch, with a page to read it. | Owner: Claude | Status: Not Started | Priority: P1 | Start: Now
 - [ ] **CLD-010** — Warn before the Robinhood login expires, and show the login's age. | Owner: Claude | Status: Not Started | Priority: P1 | Start: Now
-- [ ] **CLD-011** — Replace `print` with proper logging: levels, and a file that does not grow forever. | Owner: Claude | Status: Not Started | Priority: P2 | Start: after REQ-001 (touches most files)
+- [ ] **CLD-011** — Replace `print` with proper logging: levels, and a file that does not grow forever. | Owner: Claude | Status: Not Started | Priority: P2 | Start: Now (touches most files)
 
 ### 4.3 Pages
 
@@ -62,4 +61,4 @@ The new look (REQ-004) is merged. Tasks that touch files changed by an open pull
 - [ ] **CLD-013** — A page per symbol: price chart, buy and sell points, and the distance to the next signal. | Owner: Claude | Status: Not Started | Priority: P2 | Start: Now
 - [ ] **CLD-014** — Check symbols when they are added to the watchlist (exists, tradable). | Owner: Claude | Status: Not Started | Priority: P2 | Start: Now
 - [ ] **CLD-015** — Show what will change before a preset is applied. | Owner: Claude | Status: Not Started | Priority: P2 | Start: Now
-- [ ] **CLD-016** — Refresh the README. It still says live order calls are commented out in a function that no longer exists. | Owner: Claude | Status: Not Started | Priority: P2 | Start: after REQ-001
+- [ ] **CLD-016** — Refresh the README. It still says live order calls are commented out in a function that no longer exists. | Owner: Claude | Status: Not Started | Priority: P2 | Start: Now
