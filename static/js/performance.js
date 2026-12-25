@@ -1,6 +1,6 @@
-/* exported load, resetPaper */
+/* exported load, resetPaper, earlierMonth, laterMonth */
 // Functions above are called from data-click/data-submit/data-change in the page (static/js/actions.js).
-/* global chartBox, drawEquity, el, emptyChart */
+/* global chartBox, drawEquity, drawSeries, el, emptyChart */
 // Those come from static/js/charts.js.
 
 const money = (v) =>
@@ -48,6 +48,166 @@ function drawDaily(svg, daily) {
         el('text', { x: b.width - b.right, y: b.height - 8, 'text-anchor': 'end' }, svg, days[days.length - 1]);
 }
 
+const signedPct = (v) => (v > 0 ? '+' : '') + pct(v);
+const COMPARED = [
+    ['bot', 'The bot'],
+    ['benchmark', 'SPY']
+];
+
+let comparison = null;
+function drawComparison() {
+    if (!comparison) return;
+    const at = (id) => document.getElementById(id);
+    const growth = (v) => signedPct(v - 1);
+    drawSeries(at('compareChart'), comparison.points, COMPARED, growth, at('compareLegend'), at('compareReadout'));
+}
+
+/** SPY prices may have to come from Robinhood first, so they load after everything else. */
+async function loadComparison(days) {
+    const text = document.getElementById('compareText');
+    let data;
+    try {
+        const res = await fetch('/api/performance/benchmark?days=' + days);
+        if (!res.ok) throw new Error(res.status);
+        data = await res.json();
+    } catch {
+        data = { comparison: null, message: "Couldn't load the comparison." };
+    }
+    if (days !== document.getElementById('days').value) return; // another period was chosen meanwhile
+    comparison = data.comparison;
+    document.getElementById('compare').hidden = !comparison;
+    if (!comparison) {
+        text.textContent = data.message;
+        setTile('againstSpy', '–');
+        document.getElementById('againstSpySub').textContent = '';
+        return;
+    }
+    const c = comparison;
+    const ahead = c.bot_return - c.benchmark_return;
+    const through = c.points.at(-1).day;
+    text.textContent =
+        `Through ${through}, the bot made ${signedPct(c.bot_return)} and the same money in SPY ` +
+        `${signedPct(c.benchmark_return)}, dividends left out. Largest fall at the end of a day: ` +
+        `the bot ${pct(c.bot_drawdown)}, SPY ${pct(c.benchmark_drawdown)}.`;
+    setTile('againstSpy', `${ahead > 0 ? '+' : ''}${(ahead * 100).toFixed(2)} pts`, signed(ahead));
+    document.getElementById('againstSpySub').textContent = `SPY ${signedPct(c.benchmark_return)}`;
+    drawComparison();
+}
+
+const WEEKDAYS_SHOWN = 5;
+let month = null; // 'YYYY-MM' on the calendar
+
+/** Whole dollars from $100 up, so an amount fits its cell on a phone. */
+function calendarAmount(v) {
+    const digits = Math.abs(v) >= 100 ? 0 : 2;
+    const text = Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+    return `${v > 0 ? '+' : v < 0 ? '-' : ''}$${text}`;
+}
+
+function drawCalendar() {
+    const daily = lastData.stats.daily_pnl;
+    const months = [...new Set(Object.keys(daily).map((day) => day.slice(0, 7)))].sort();
+    if (!months.includes(month)) month = months.at(-1) || null;
+    const at = months.indexOf(month);
+    document.getElementById('monthBefore').disabled = at <= 0;
+    document.getElementById('monthAfter').disabled = at < 0 || at === months.length - 1;
+    const body = document.getElementById('calendar');
+    body.replaceChildren();
+    if (!month) {
+        document.getElementById('monthName').textContent = 'No trading days recorded yet';
+        document.getElementById('monthTotal').textContent = '';
+        return;
+    }
+    const [year, number] = month.split('-').map(Number);
+    // Days are plain calendar dates, so they are handled in UTC, whatever the browser's time zone
+    document.getElementById('monthName').textContent = new Date(Date.UTC(year, number - 1, 1)).toLocaleDateString(
+        'en-US',
+        { timeZone: 'UTC', month: 'long', year: 'numeric' }
+    );
+    const shown = Object.keys(daily).filter((day) => day.startsWith(month));
+    const total = shown.reduce((sum, day) => sum + daily[day], 0);
+    document.getElementById('monthTotal').textContent =
+        `${calendarAmount(total)} over ${shown.length} day${shown.length === 1 ? '' : 's'}`;
+    let week = null;
+    const daysInMonth = new Date(Date.UTC(year, number, 0)).getUTCDate();
+    for (let day = 1; day <= daysInMonth; day++) {
+        const column = (new Date(Date.UTC(year, number - 1, day)).getUTCDay() + 6) % 7; // Monday = 0
+        if (column >= WEEKDAYS_SHOWN) continue;
+        if (!week || column === 0) {
+            week = body.insertRow();
+            for (let i = 0; i < WEEKDAYS_SHOWN; i++) week.insertCell();
+        }
+        const cell = week.cells[column];
+        const label = document.createElement('span');
+        label.className = 'calendar__day';
+        label.textContent = day;
+        cell.append(label);
+        const amount = daily[`${month}-${String(day).padStart(2, '0')}`];
+        if (amount != null) {
+            const value = document.createElement('span');
+            value.className = amount ? signed(amount) : '';
+            value.textContent = calendarAmount(amount);
+            value.title = money(amount);
+            cell.append(value);
+        }
+    }
+}
+
+function moveMonth(step) {
+    const months = [...new Set(Object.keys(lastData.stats.daily_pnl).map((day) => day.slice(0, 7)))].sort();
+    month = months[months.indexOf(month) + step] || month;
+    drawCalendar();
+}
+function earlierMonth() {
+    moveMonth(-1);
+}
+function laterMonth() {
+    moveMonth(1);
+}
+
+/** 'Less than a minute', '45 min', '3 h 5 min' or '4 days 2 h', counting nights and weekends. */
+function duration(seconds) {
+    if (seconds == null) return 'Unknown';
+    const minutes = Math.floor(seconds / 60);
+    const hours = Math.floor(minutes / 60);
+    const days = Math.floor(hours / 24);
+    if (!minutes) return 'Less than a minute';
+    if (!hours) return `${minutes} min`;
+    if (!days) return `${hours} h${minutes % 60 ? ` ${minutes % 60} min` : ''}`;
+    return `${days} day${days === 1 ? '' : 's'}${hours % 24 ? ` ${hours % 24} h` : ''}`;
+}
+
+const easternTime = (ts) =>
+    ts
+        ? new Date(ts).toLocaleString('en-US', {
+              timeZone: 'America/New_York',
+              month: 'short',
+              day: 'numeric',
+              year: 'numeric',
+              hour: 'numeric',
+              minute: '2-digit'
+          })
+        : 'Unknown';
+
+function showClosedTrades(data) {
+    const trades = data.closed_trades;
+    document.getElementById('closedNote').textContent =
+        data.closed_total > trades.length
+            ? `The newest ${trades.length} of ${data.closed_total}. Time held includes nights and weekends.`
+            : trades.length
+              ? 'Time held includes nights and weekends.'
+              : '';
+    document.getElementById('closedTrades').innerHTML = trades.length
+        ? trades
+              .map(
+                  (t) => `<tr><td><strong>${esc(t.symbol)}</strong></td><td>${esc(duration(t.held_seconds))}</td>
+            <td class="${signed(t.pnl)}">${money(t.pnl)}</td><td>${esc(easternTime(t.opened))}</td>
+            <td>${esc(easternTime(t.closed))}</td><td>${esc(t.shares)}</td></tr>`
+              )
+              .join('')
+        : '<tr><td colspan="6" class="empty">No closed trades in this period.</td></tr>';
+}
+
 function setTile(id, text, cls) {
     const node = document.getElementById(id);
     node.textContent = text;
@@ -59,6 +219,7 @@ function drawCharts() {
     if (!lastData) return;
     drawEquity(document.getElementById('equityChart'), lastData.equity_curve, lastData.stats.starting_value);
     drawDaily(document.getElementById('dailyChart'), lastData.stats.daily_pnl);
+    drawComparison();
 }
 
 async function load() {
@@ -93,6 +254,9 @@ async function load() {
 
     lastData = data;
     drawCharts();
+    drawCalendar();
+    showClosedTrades(data);
+    loadComparison(days);
 
     const positions = paper.positions || {};
     const symbols = [...new Set([...Object.keys(s.by_symbol), ...Object.keys(positions)])].sort();
@@ -104,7 +268,7 @@ async function load() {
                   return `<tr><td><strong>${esc(sym)}</strong></td><td>${r.trades}</td><td>${r.round_trips}</td>
             <td>${r.round_trips ? pct(r.wins / r.round_trips, 0) : '–'}</td>
             <td class="${signed(r.realized_pnl)}">${money(r.realized_pnl)}</td>
-            <td>${pos ? `${esc(pos.shares)} @ ${money(pos.avg_cost)}` : '–'}</td></tr>`;
+            <td>${pos ? `${esc(pos.shares)} @ ${money(pos.avg_cost)}${data.opened[sym] ? `, held ${duration((Date.now() - new Date(data.opened[sym])) / 1000)}` : ''}` : '–'}</td></tr>`;
               })
               .join('')
         : '<tr><td colspan="6" class="empty">No trades yet.</td></tr>';

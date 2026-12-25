@@ -1,4 +1,4 @@
-/* global el, chartBox */
+/* global drawSeries */
 /* exported runNow, applyRun, savePreferences */
 // Chart helpers come from static/js/charts.js.
 // Functions above are called from data-click/data-submit in the page (static/js/actions.js).
@@ -35,6 +35,7 @@ const SETTING_LABELS = {
 };
 
 const $ = (id) => document.getElementById(id);
+const dollars = (v) => `$${v.toFixed(2)}`;
 const pct = (v, digits = 1) => (v == null ? '–' : `${(v * 100).toFixed(digits)}%`);
 
 let page = null;
@@ -75,57 +76,8 @@ function outcomeRow(name, part) {
     ]);
 }
 
-let chart = null; // what the crosshair needs: points, x(), svg, line
-
 function drawGrowth(points) {
-    const svg = $('growthChart');
-    const { width, height, ...margin } = chartBox(svg);
-    const box = {
-        left: margin.left,
-        right: width - margin.right,
-        top: margin.top,
-        bottom: height - margin.bottom
-    };
-    const shown = SERIES.filter(([key]) => points[0][key] != null);
-    const values = points.flatMap((p) => shown.map(([key]) => p[key]));
-    const pad = (Math.max(...values) - Math.min(...values)) * 0.06 || 0.01;
-    const low = Math.min(...values) - pad;
-    const high = Math.max(...values) + pad;
-    const x = (i) => box.left + (i / (points.length - 1)) * (box.right - box.left);
-    const y = (v) => box.top + ((high - v) / (high - low)) * (box.bottom - box.top);
-    for (let i = 0; i <= 4; i++) {
-        const value = low + ((high - low) * i) / 4;
-        el('line', { x1: box.left, x2: box.right, y1: y(value), y2: y(value), class: 'grid' }, svg);
-        el('text', { x: box.left - 8, y: y(value) + 4, 'text-anchor': 'end' }, svg, `$${value.toFixed(2)}`);
-    }
-    for (const [key] of shown) {
-        const d = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p[key]).toFixed(1)}`).join('');
-        el('path', { d, class: `series series-${key}` }, svg);
-    }
-    el('text', { x: box.left, y: height - 8 }, svg, points[0].day);
-    el('text', { x: box.right, y: height - 8, 'text-anchor': 'end' }, svg, points.at(-1).day);
-    const line = el('line', { x1: 0, x2: 0, y1: box.top, y2: box.bottom, class: 'crosshair' }, svg);
-    $('legend').replaceChildren(
-        ...shown.map(([key, label]) => {
-            const li = document.createElement('li');
-            li.className = `series-${key}`;
-            li.textContent = label;
-            return li;
-        })
-    );
-    chart = { points, x, box, line, shown, index: points.length - 1 };
-    readAt(chart.index);
-}
-
-/** Move the crosshair to one day and show every line's value there. */
-function readAt(index) {
-    if (!chart) return;
-    chart.index = Math.max(0, Math.min(chart.points.length - 1, index));
-    const point = chart.points[chart.index];
-    chart.line.setAttribute('x1', chart.x(chart.index));
-    chart.line.setAttribute('x2', chart.x(chart.index));
-    $('readout').textContent =
-        `${point.day}: ` + chart.shown.map(([key, label]) => `${label} $${point[key].toFixed(2)}`).join(' · ');
+    drawSeries($('growthChart'), points, SERIES, dollars, $('legend'), $('readout'));
 }
 
 function showResults(run) {
@@ -291,18 +243,6 @@ async function savePreferences(event) {
     }
 }
 
-$('growthChart').addEventListener('pointermove', (event) => {
-    if (!chart) return;
-    const rect = $('growthChart').getBoundingClientRect();
-    const share = (event.clientX - rect.left - chart.box.left) / (chart.box.right - chart.box.left);
-    readAt(Math.round(share * (chart.points.length - 1)));
-});
-$('growthChart').addEventListener('keydown', (event) => {
-    const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-    if (!chart || !step) return;
-    event.preventDefault();
-    readAt(chart.index + step);
-});
 let resizeTimer;
 window.addEventListener('resize', () => {
     clearTimeout(resizeTimer);

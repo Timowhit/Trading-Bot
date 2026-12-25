@@ -1,5 +1,5 @@
-/* exported drawEquity */
-// SVG chart helpers shared by the dashboard and the performance page. Load before the page script.
+/* exported drawEquity, drawSeries */
+// SVG chart helpers shared by the dashboard, performance and backtests pages. Load before the page script.
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -64,4 +64,75 @@ function drawEquity(svg, points, baseline) {
         new Date(t).toLocaleDateString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric' });
     el('text', { x: b.left, y: b.height - 8 }, svg, fmt(times[0]));
     el('text', { x: b.width - b.right, y: b.height - 8, 'text-anchor': 'end' }, svg, fmt(times[times.length - 1]));
+}
+
+const seriesCharts = new WeakMap(); // svg -> what its crosshair needs
+
+/**
+ * Lines over the same days, with a legend and a crosshair that the pointer or arrow keys move.
+ * points: [{day, <key>: value}]; series: [[key, label]], colored by the class series-<key>.
+ */
+function drawSeries(svg, points, series, format, legend, readout) {
+    const { width, height, ...margin } = chartBox(svg);
+    const box = {
+        left: margin.left,
+        right: width - margin.right,
+        top: margin.top,
+        bottom: height - margin.bottom
+    };
+    const shown = series.filter(([key]) => points[0][key] != null);
+    const values = points.flatMap((p) => shown.map(([key]) => p[key]));
+    const pad = (Math.max(...values) - Math.min(...values)) * 0.06 || 0.01;
+    const low = Math.min(...values) - pad;
+    const high = Math.max(...values) + pad;
+    const x = (i) => box.left + (i / (points.length - 1)) * (box.right - box.left);
+    const y = (v) => box.top + ((high - v) / (high - low)) * (box.bottom - box.top);
+    for (let i = 0; i <= 4; i++) {
+        const value = low + ((high - low) * i) / 4;
+        el('line', { x1: box.left, x2: box.right, y1: y(value), y2: y(value), class: 'grid' }, svg);
+        el('text', { x: box.left - 8, y: y(value) + 4, 'text-anchor': 'end' }, svg, format(value));
+    }
+    for (const [key] of shown) {
+        const d = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p[key]).toFixed(1)}`).join('');
+        el('path', { d, class: `series series-${key}` }, svg);
+    }
+    el('text', { x: box.left, y: height - 8 }, svg, points[0].day);
+    el('text', { x: box.right, y: height - 8, 'text-anchor': 'end' }, svg, points.at(-1).day);
+    const line = el('line', { x1: 0, x2: 0, y1: box.top, y2: box.bottom, class: 'crosshair' }, svg);
+    legend.replaceChildren(
+        ...shown.map(([key, label]) => {
+            const li = document.createElement('li');
+            li.className = `series-${key}`;
+            li.textContent = label;
+            return li;
+        })
+    );
+    if (!seriesCharts.has(svg)) listenForReading(svg);
+    seriesCharts.set(svg, { points, x, box, line, shown, format, readout });
+    readSeriesAt(svg, points.length - 1);
+}
+
+/** Move the crosshair to one day and show every line's value there. */
+function readSeriesAt(svg, index) {
+    const chart = seriesCharts.get(svg);
+    chart.index = Math.max(0, Math.min(chart.points.length - 1, index));
+    const point = chart.points[chart.index];
+    chart.line.setAttribute('x1', chart.x(chart.index));
+    chart.line.setAttribute('x2', chart.x(chart.index));
+    chart.readout.textContent =
+        `${point.day}: ` + chart.shown.map(([key, label]) => `${label} ${chart.format(point[key])}`).join(' · ');
+}
+
+function listenForReading(svg) {
+    svg.addEventListener('pointermove', (event) => {
+        const { box, points } = seriesCharts.get(svg);
+        const share = (event.clientX - svg.getBoundingClientRect().left - box.left) / (box.right - box.left);
+        readSeriesAt(svg, Math.round(share * (points.length - 1)));
+    });
+    svg.addEventListener('keydown', (event) => {
+        const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+        if (!step) return;
+        event.preventDefault();
+        readSeriesAt(svg, seriesCharts.get(svg).index + step);
+    });
 }

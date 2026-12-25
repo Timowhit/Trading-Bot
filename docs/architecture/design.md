@@ -23,7 +23,7 @@ wide position and the equity chart moves into it.
 
 ## Shared pieces
 
-- `static/js/charts.js`: `drawEquity()`, `emptyChart()`, `chartBox()`, `el()`. Load it before the page script.
+- `static/js/charts.js`: `drawEquity()`, `drawSeries()` (several lines with a legend and a crosshair), `emptyChart()`, `chartBox()`, `el()`. Load it before the page script.
 - At 760px and below, dashboard table rows become labelled blocks. Each cell needs a `data-label`.
 - A `.table-wrap` that can scroll needs `role="region"`, an `aria-label` and `tabindex="0"`.
 

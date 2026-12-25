@@ -33,6 +33,7 @@ from dotenv import load_dotenv
 from tradingbot.activity import change_events
 from tradingbot.autopilot import Autopilot
 from tradingbot.autotest import StrategyTester
+from tradingbot.benchmark import Benchmark
 from tradingbot.bot import BotRunner
 from tradingbot.broker import RobinhoodBroker
 from tradingbot.credentials import credentials_exist
@@ -204,6 +205,7 @@ SERVICES = Services(
     rh_login=RH_LOGIN,
     login_limiter=LoginRateLimiter(max_failures=5, window_seconds=15 * 60),
     env_file_path=ENV_FILE_PATH,
+    benchmark=Benchmark(BROKER, STORE, _bot_login_check),
     tester=TESTER,
     notifier=NOTIFIER,
     autopilot=AUTOPILOT,
