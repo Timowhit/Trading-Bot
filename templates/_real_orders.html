@@ -1,0 +1,31 @@
+{# Connecting Robinhood Agentic Trading. Behavior: static/js/real_orders.js; routes: tradingbot/web/agent.py. #}
+<section class="card trading-account" id="realOrders" aria-labelledby="realOrdersTitle">
+    <h2 id="realOrdersTitle">Real orders</h2>
+    <p id="realOrdersNow" class="trading-account__now">Checking the connection…</p>
+    <p class="card-description">
+        Real orders go through Robinhood Agentic Trading. Robinhood opens a separate account for the bot, and the bot
+        can only trade the money you move there. Connecting doesn't start real trading: the bot stays on paper until
+        you switch below.
+    </p>
+
+    <button type="button" id="realOrdersConnect" class="btn btn-secondary" data-click="connectRealOrders" hidden>
+        Connect Robinhood
+    </button>
+    <div id="realOrdersPaste" hidden>
+        <p class="card-description">
+            <a id="realOrdersLink" target="_blank" rel="noopener noreferrer">Sign in at Robinhood</a> and approve the
+            connection. Your browser then shows a page that can't be opened. That is expected: copy its whole address
+            and paste it here within 15 minutes.
+        </p>
+        <div class="form-group">
+            <label for="realOrdersAddress">Address from your browser</label>
+            <input type="text" id="realOrdersAddress" autocomplete="off" spellcheck="false">
+        </div>
+        <button type="button" class="btn btn-secondary" data-click="finishRealOrders">Finish connecting</button>
+    </div>
+    <button type="button" id="realOrdersDisconnect" class="btn btn-secondary" data-click="disconnectRealOrders" hidden>
+        Disconnect
+    </button>
+
+    <p id="realOrdersMessage" class="trading-account__message" role="status"></p>
+</section>

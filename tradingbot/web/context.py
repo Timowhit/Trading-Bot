@@ -30,7 +30,13 @@ class Services:
     env_file_path: str  # local .env holding Robinhood credentials
     tester: Any  # tradingbot.autotest.StrategyTester
     notifier: Any = None  # tradingbot.notify.Notifier
-    trading_mode: str = 'PAPER'
+    autopilot: Any = None  # tradingbot.autopilot.Autopilot
+    rh_agent: Any = None  # tradingbot.rh_agent.RobinhoodAgent, real orders
+
+    @property
+    def trading_mode(self):
+        """'PAPER' or 'LIVE', following the user's switch."""
+        return self.runner.mode
 
 
 EXTENSION_KEY = 'tradingbot'

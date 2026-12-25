@@ -7,13 +7,14 @@ import time
 
 from flask import Blueprint, Response, jsonify, request
 
+from ..day_state import DayState
 from ..market_clock import MarketClock
 from ..notify import DEFAULT_TOGGLES as NOTIFY_SETTINGS
 from ..performance import summarize
 from ..presets import MARKET_PRESETS, preset_changes
 from ..secret_store import SECRET_KEYS
 from ..settings import PROTECTED_SETTINGS, make_market_clock, stocks_from, validate_risk_settings
-from .auth import require_auth
+from .auth import is_auth_enabled, require_auth
 from .context import S
 
 bp = Blueprint('api', __name__)
@@ -83,7 +84,12 @@ def get_status():
     settings = S.settings.load()
     data = S.runner.snapshot()
     data['mode'] = S.trading_mode
-    data['paper'] = paper_summary_now()
+    data['paper'] = book_summary_now(S.paper)
+    data['live'] = live_summary_now()
+    data['automation'] = {
+        'enabled': S.autopilot.enabled,
+        'retry_in_seconds': round(S.autopilot.retry_in()),
+    }
     data['market'] = make_market_clock(settings).status()
     data['halted'] = settings.get('trading_halted')
     data['timeframe'] = settings.get('timeframe', 'intraday')
@@ -122,15 +128,15 @@ def handle_settings():
 @bp.route('/api/bot/start', methods=['POST'])
 @require_auth
 def start_bot():
-    """Start the trading bot in a background thread if it isn't running."""
-    started, message = S.runner.start()
+    """Start the trading bot and keep it running, also after a restart or an error."""
+    started, message = S.autopilot.enable()
     return jsonify({'success': started, 'message': message})
 
 
 @bp.route('/api/bot/halt', methods=['POST'])
 @require_auth
 def halt_bot():
-    """Kill switch endpoint. Note: open Robinhood orders are not cancelled (live trading is off)."""
+    """Kill switch endpoint. The bot cancels its own open orders as it stops."""
     S.runner.halt('Kill switch pressed on the dashboard')
     return jsonify({'success': True, 'message': 'Trading halted'})
 
@@ -143,21 +149,100 @@ def resume_bot():
     return jsonify({'success': True, 'message': 'Halt cleared. You can start the bot again.'})
 
 
-def paper_summary_now():
+def book_summary_now(book):
     """
-    Paper portfolio valued at live prices while the bot runs; otherwise at the last
+    A portfolio valued at live prices while the bot runs; otherwise at the last
     saved price for each position (so a stopped bot still shows a sensible value).
     """
     with S.paper_lock:
-        if not S.paper.initialized:
+        if not book.initialized:
             return {'initialized': False}
-        symbols = list(S.paper.positions)
+        symbols = list(book.positions)
     prices = dict(S.runner.snapshot().get('prices') or {})
     missing = [s for s in symbols if not prices.get(s)]
     if missing:
         prices.update(S.store.last_prices(missing))
     with S.paper_lock:
-        return S.paper.summary(prices)
+        return book.summary(prices)
+
+
+def live_summary_now():
+    """What the bot has bought in the real account, and its orders still open there."""
+    summary = book_summary_now(S.runner.live)
+    summary['available'] = S.runner.order_problem() is None
+    with S.paper_lock:
+        summary['orders'] = [
+            {key: order[key] for key in ('side', 'symbol', 'shares', 'limit', 'filled', 'placed_at')}
+            for order in S.runner.live.orders
+        ]
+    return summary
+
+
+# Typed by the user to switch to the real account, so it can't happen by a stray click
+REAL_MONEY_CONFIRMATION = 'REAL MONEY'
+MAX_LIVE_CAPITAL = 1_000_000
+
+
+@bp.route('/api/trading-mode', methods=['POST'])
+@require_auth
+def set_trading_mode():
+    """
+    Choose paper or the real account: {"mode": "paper"} or
+    {"mode": "live", "confirm": "REAL MONEY", "max_capital": 500}. The only place that writes trading_mode.
+    """
+
+    def refuse(message, status=400):
+        return jsonify({'success': False, 'message': message}), status
+
+    data = request.get_json(silent=True)
+    mode = data.get('mode') if isinstance(data, dict) else None
+    if mode not in ('paper', 'live'):
+        return refuse('mode must be "paper" or "live"')
+    if S.runner.running:
+        return refuse('Stop the bot before switching accounts', 409)
+
+    if mode == 'paper':
+        S.settings.update(trading_mode='paper')
+        S.runner.record_event('mode', 'Paper trading')
+        held = ', '.join(S.runner.live.positions)
+        note = f' The bot no longer watches the shares it bought in your real account: {held}.' if held else ''
+        return jsonify({'success': True, 'message': f'Now trading on paper.{note}'})
+
+    problem = S.runner.order_problem()
+    if problem:
+        return refuse(problem, 409)
+    if not is_auth_enabled():
+        return refuse('Set a dashboard password before trading your real account', 403)
+    if data.get('confirm') != REAL_MONEY_CONFIRMATION:
+        return refuse(f'Type {REAL_MONEY_CONFIRMATION} to confirm')
+    try:
+        capital = float(data.get('max_capital'))
+    except (TypeError, ValueError):
+        return refuse('Enter how much real money the bot may use')
+    if not 1 <= capital <= MAX_LIVE_CAPITAL:
+        return refuse(f'The amount must be between $1 and ${MAX_LIVE_CAPITAL:,}')
+    if not S.settings.load().get('max_daily_loss_pct'):
+        return refuse('Set a daily loss limit in Settings before trading your real account')
+
+    with S.paper_lock:
+        if capital != S.runner.live.starting_cash:
+            S.runner.live.set_allocation(capital, MarketClock.now())
+            DayState(S.store, 'LIVE').forget_equity()  # the loss limit is measured on this amount
+    S.settings.update(trading_mode='live')
+    S.runner.record_event('mode', f'Real account, up to ${capital:,.2f}')
+    return jsonify(
+        {
+            'success': True,
+            'message': f'Now set to your real account, using up to ${capital:,.2f}. Press Start to begin trading.',
+        }
+    )
+
+
+@bp.route('/api/activity')
+@require_auth
+def api_activity():
+    """The latest starts, stops, halts, account switches and orders, newest first."""
+    return jsonify({'events': S.store.events(limit=50)})
 
 
 def _journal_filters():
@@ -215,8 +300,9 @@ def api_performance():
     curve = S.store.equity_curve(S.trading_mode, since=since)
     trades = S.store.trades(limit=100_000, mode=S.trading_mode, since=since)
     with S.paper_lock:
-        starting = S.paper.starting_cash if (S.paper.initialized and not since) else None
-    paper = paper_summary_now()
+        book = S.runner.book
+        starting = book.starting_cash if (book.initialized and not since) else None
+    summary = book_summary_now(book)
     stats = summarize(trades, curve, starting_cash=starting)
     # Keep the chart light: at most ~600 points
     step = max(1, len(curve) // 600)
@@ -227,7 +313,7 @@ def api_performance():
         {
             'mode': S.trading_mode,
             'stats': stats,
-            'paper': paper,
+            'paper': summary,
             'equity_curve': [{'ts': r['ts'], 'equity': r['equity']} for r in points],
         }
     )
@@ -261,8 +347,8 @@ def healthz():
 @bp.route('/api/bot/stop', methods=['POST'])
 @require_auth
 def stop_bot():
-    """Signal the bot to stop gracefully after its current step."""
-    sent, message = S.runner.stop()
+    """Stop the bot after its current step, and keep it stopped."""
+    sent, message = S.autopilot.disable()
     return jsonify({'success': sent, 'message': message})
 
 
@@ -309,7 +395,9 @@ def refresh_data():
         print('Fetching account profile...')
         try:
             account = S.broker.account()
-        except RuntimeError:
+        except Exception as e:
+            print(f'❌ Robinhood refused the account request: {e}')
+            S.rh_session.forget()  # probably expired: the next try checks, and Connect Robinhood works again
             return jsonify({'success': False, 'error': 'Failed to fetch account profile'}), 500
 
         configured_stocks = stocks_from(S.settings.load())

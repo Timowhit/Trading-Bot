@@ -1,9 +1,12 @@
 """
-Paper portfolio: simulated cash and positions, saved in the Store.
+The bot's own books: cash and positions, saved in the Store.
 
 In PAPER mode the bot trades against this instead of the real account, so the
 journal and performance pages show what the strategy *would* have done.
 Fills are assumed at the limit price.
+
+In LIVE mode a second book (its own `key`) records only what the bot bought in the
+real account, so it never sells shares the user bought themselves.
 """
 
 import datetime as dt
@@ -16,9 +19,10 @@ class InsufficientFunds(Exception):
 class PaperPortfolio:
     KEY = 'paper_portfolio'
 
-    def __init__(self, store):
+    def __init__(self, store, key=KEY):
         self.store = store
-        self._state = store.get_json(self.KEY) or {}
+        self.key = key
+        self._state = store.get_json(key) or {}
 
     # ---------------- state ----------------
     @property
@@ -26,7 +30,7 @@ class PaperPortfolio:
         return 'cash' in self._state
 
     def _save(self):
-        self.store.set_json(self.KEY, self._state)
+        self.store.set_json(self.key, self._state)
 
     def start(self, starting_cash, now=None):
         now = now or dt.datetime.now(dt.timezone.utc)
@@ -36,6 +40,15 @@ class PaperPortfolio:
             'started_at': now.isoformat(timespec='seconds'),
             'positions': {},
         }
+        self._save()
+
+    def set_allocation(self, amount, now=None):
+        """Change how much money this book may use, keeping its positions and results."""
+        if not self.initialized:
+            self.start(amount, now)
+            return
+        self._state['cash'] = self.cash + float(amount) - self.starting_cash
+        self._state['starting_cash'] = float(amount)
         self._save()
 
     def reset(self, starting_cash, now=None):
@@ -54,6 +67,23 @@ class PaperPortfolio:
     def positions(self):
         return self._state.get('positions', {})
 
+    @property
+    def orders(self):
+        """Real orders without a final outcome yet (LIVE only). Call save() after changing one."""
+        return self._state.setdefault('orders', [])
+
+    def save(self):
+        self._save()
+
+    def count_buy(self, day):
+        """Count a buy order placed on `day`."""
+        self._state['buys'] = {'day': day.isoformat(), 'count': self.buys_on(day) + 1}
+        self._save()
+
+    def buys_on(self, day):
+        buys = self._state.get('buys') or {}
+        return buys.get('count', 0) if buys.get('day') == day.isoformat() else 0
+
     def shares(self, symbol):
         return self.positions.get(symbol, {}).get('shares', 0.0)
 
@@ -68,9 +98,10 @@ class PaperPortfolio:
         return value
 
     # ---------------- trading ----------------
-    def buy(self, symbol, shares, price):
+    def buy(self, symbol, shares, price, already_paid=False):
+        """`already_paid`: record a fill that has happened in the real account, whatever the cash says."""
         cost = shares * price
-        if cost > self.cash + 1e-9:
+        if not already_paid and cost > self.cash + 1e-9:
             raise InsufficientFunds(f'Paper cash ${self.cash:,.2f} < ${cost:,.2f}')
         pos = self.positions.setdefault(symbol, {'shares': 0.0, 'avg_cost': 0.0})
         total = pos['shares'] + shares

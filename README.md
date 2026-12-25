@@ -23,7 +23,7 @@ A Python-based trading bot with a real-time web dashboard for monitoring and man
 
 ### Prerequisites
 
-- Python 3.8 or higher
+- Python 3.10 or higher
 - A Robinhood account
 - pip (Python package manager)
 
@@ -107,7 +107,8 @@ scripts/check.sh                      # Windows: scripts\check.bat
 ```
 
 `check` runs ruff, ESLint, Prettier and the tests; CI runs the same steps on every pull request.
-Conventions (layers, no inline code, tokens, accessibility) are in [Claude.md §0](Claude.md#0-conventions).
+CI also scans the dependencies and the git history for known vulnerabilities and secrets. The engineering rules
+are in [CLAUDE.md](CLAUDE.md), and how each system works is in [docs/architecture](docs/architecture/README.md).
 
 ## 📁 Project Structure
 
@@ -141,6 +142,8 @@ Trading-Bot/
 │   ├── autotest.py            #   runs that test after every trading day
 │   ├── backtest.py            #   replay history: python -m tradingbot.backtest
 │   ├── rh_auth.py             #   background Robinhood login (app approval / SMS code)
+│   ├── rh_agent.py            #   real orders through Robinhood Agentic Trading (switched off)
+│   ├── rh_agent_login.py      #   its sign-in and tokens
 │   ├── rh_session.py          #   saved Robinhood session: restore/verify without 2FA
 │   ├── secret_store.py        #   tokens/password hash in .bot_secrets.json
 │   └── web_security.py        #   login rate limit, cross-site request check
@@ -159,7 +162,9 @@ Trading-Bot/
 ├── requirements.txt           # Python dependencies (requirements-dev.txt adds pytest)
 ├── .env.example               # Every environment variable, documented
 ├── bot_settings.json          # Your settings (stocks, strategy, risk). No secrets.
-├── Claude.md                  # Project status, roadmap and ideas backlog
+├── CLAUDE.md                  # Engineering rules for every change
+├── docs/architecture/         # How each system works, what must hold, what happens when it fails
+├── .claude/                   # Claude Code skills (workflows) and edit hooks
 ├── notes/                     # actions.md (every open task), notes.md (goals, decisions), findings, archive, ideas
 └── README.md                  # This file
 ```
@@ -172,7 +177,6 @@ Created automatically when the app runs, and never committed:
 | `.bot_secrets.json` | Robinhood session token, dashboard password hash, session key |
 | `bot_data.sqlite3` | Trade journal, equity history, recent prices, paper portfolio |
 
-The restructure plan and its progress are in [Claude.md §3](Claude.md#3-plan).
 
 ## ☁️ Cloud Deployment (Render)
 
@@ -203,7 +207,7 @@ from PowerShell or Command Prompt (Git Bash can't take a hidden password).
 |---|---|---|
 | `FLASK_SECRET_KEY` | auto-generated | Keeps you logged in across deploys |
 | `SETTINGS_FILE` | `/var/data/bot_settings.json` | Stores settings on the persistent disk |
-| `AUTO_START_BOT` | `true` | Starts the trading loop after every restart or deploy |
+| `AUTO_START_BOT` | `true` | Starts the bot after a restart until you press Start or Stop once; after that, your last choice counts |
 | `PYTHON_VERSION` | `3.12.8` | Python version Render installs |
 
 **Plan:** the blueprint uses Render's paid **Starter** plan with a 1 GB disk. The free plan sleeps
@@ -240,7 +244,7 @@ The dashboard listens on this computer only. To open it from your phone on the s
 
 ### Dashboard Controls
 
-- **PAPER badge**: trades are simulated and logged only (live trading is off)
+- **PAPER / LIVE badge**: which account the bot trades (always paper today)
 - **▶ Start** - Start the trading bot
 - **■ Stop** - Stop the trading bot
 - **↻ Refresh** - Manually refresh portfolio data
@@ -401,8 +405,8 @@ Code: `tradingbot/preferences.py` (preferences → setups to test), `optimizer.p
 cash and positions saved in `bot_data.sqlite3`. A paper buy really "owns" the shares afterwards, so
 stop-losses, sells and P/L behave as they would with real orders. The paper portfolio starts with
 your real cash balance the first time the bot runs (or `paper_starting_cash` from
-`bot_settings.json`), and can be reset from the Performance page. Your real Robinhood holdings are
-shown on the dashboard but never traded.
+`bot_settings.json`), and can be reset from the Performance page. In this mode your real Robinhood
+holdings are shown on the dashboard but never traded.
 
 Before even considering live trading, backtest the strategy on real history:
 
@@ -428,7 +432,26 @@ without a rule, turn it off: `--set max_daily_loss_pct=0` or `--set pdt_guard=fa
 Each order also pays half of `spread_pct`, the gap between buying and selling prices. The default of
 0.0005 (0.05%) is an assumption for large, busy stocks; raise it for thinly traded ones.
 
-The live order calls are commented out in `run_trading_bot` in `Trading_Bot_Dashboard.py`.
+### Trading by itself
+
+Press **Start** once. The bot then keeps running: it starts again after a restart, a deploy, an error or
+a lost Robinhood connection, and picks up a changed strategy within a minute. **Stop** and the **kill
+switch** turn that off until you press Start again.
+
+### Real account (planned)
+
+Paper trading is the only mode that works today. The connection for real orders, Robinhood Agentic Trading, is
+built and tested against a simulated Robinhood, but switched off: Robinhood's help pages describe it for AI
+agents and don't say whether a program without AI may use it. The regular Robinhood login only reads prices and
+your account, because Robinhood
+[doesn't allow](https://robinhood.com/us/en/support/articles/third-party-connections/) trading APIs without its
+written authorization.
+
+Once it is switched on, you connect it in Settings → **Real orders** and move money to the separate account
+Robinhood opens for the bot. Trading stays on paper until you use the switch under **Trading account**, which
+needs a dashboard password, a daily loss limit, the most money the bot may use, and typing `REAL MONEY`.
+
+How it works and fails: [docs/architecture/automated-trading.md](docs/architecture/automated-trading.md).
 
 ### Market Hours
 
@@ -440,7 +463,7 @@ after Thanksgiving, Christmas Eve). For an unscheduled closure, add the date to
 ### Security
 
 - Credentials are stored locally in `.env` (owner-only permissions); never commit it
-- The Robinhood session token, dashboard password hash and session key live in `.bot_secrets.json`
+- The Robinhood session token, the tokens for real orders, dashboard password hash and session key live in `.bot_secrets.json`
   (owner-only, gitignored), never in `bot_settings.json`
 - If `.bot_secrets.json` is damaged the dashboard refuses to start and says how to recover, because
   reading it as empty would turn off your password
@@ -534,8 +557,12 @@ so a slow or broken channel never delays trading. The daily summary is sent only
 | `/api/market-condition` | GET | Detect current market condition |
 | `/api/apply-strategy` | POST | Apply a strategy preset |
 | `/api/presets` | GET | Get all available presets |
-| `/api/bot/start` | POST | Start the trading bot |
-| `/api/bot/stop` | POST | Stop the trading bot |
+| `/api/trading-mode` | POST | Switch between paper and the real account |
+| `/api/robinhood-agent` | GET | Connection for real orders and the account behind it |
+| `/api/robinhood-agent/connect`, `/finish`, `/disconnect` | POST | Connect or disconnect real orders |
+| `/api/activity` | GET | Recent starts, stops, halts, account switches and orders |
+| `/api/bot/start` | POST | Start the trading bot and keep it running |
+| `/api/bot/stop` | POST | Stop the trading bot and keep it stopped |
 | `/api/bot/halt` | POST | Kill switch: stop and stay stopped until resumed |
 | `/api/bot/resume` | POST | Clear a halt |
 | `/healthz` | GET | Health check (no login, no account data) |

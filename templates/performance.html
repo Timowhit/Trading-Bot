@@ -9,7 +9,7 @@
     <header class="page-header">
         <div>
             <h1>Performance</h1>
-            <p class="subtitle">How the paper portfolio has done: equity over time, daily P/L and per-stock results.</p>
+            <p class="subtitle">How {{ 'the bot has done in your real account' if mode == 'LIVE' else 'the paper portfolio has done' }}: equity over time, daily P/L and per-stock results.</p>
         </div>
     </header>
 
@@ -24,7 +24,7 @@
     </div>
 
     <div class="tiles">
-        <div class="tile"><div class="label">Paper equity</div><div class="value" id="equity">–</div><div class="sub" id="equitySub"></div></div>
+        <div class="tile"><div class="label">{{ 'Real money' if mode == 'LIVE' else 'Paper' }} equity</div><div class="value" id="equity">–</div><div class="sub" id="equitySub"></div></div>
         <div class="tile"><div class="label">Total return</div><div class="value" id="return">–</div><div class="sub" id="returnSub"></div></div>
         <div class="tile"><div class="label">Realized P/L</div><div class="value" id="realized">–</div><div class="sub" id="realizedSub"></div></div>
         <div class="tile"><div class="label">Win rate</div><div class="value" id="winRate">–</div><div class="sub" id="winSub"></div></div>
@@ -51,6 +51,7 @@
         </div>
     </div>
 
+    {% if mode != 'LIVE' %}
     <div class="card">
         <h2>Paper portfolio</h2>
         <p class="muted">Start the simulation over with fresh cash. This clears paper trades and equity history.
@@ -60,6 +61,7 @@
             <button class="btn btn-danger" data-click="resetPaper">Reset paper portfolio</button>
         </div>
     </div>
+    {% endif %}
 </div>
 {% endblock %}
 {% block scripts %}<script src="{{ asset('js/charts.js') }}"></script>
