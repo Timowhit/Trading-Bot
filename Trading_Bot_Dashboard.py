@@ -49,7 +49,7 @@ from tradingbot.price_history import PriceHistory
 from tradingbot.rh_agent import RobinhoodAgent
 from tradingbot.rh_agent_login import AgentLogin
 from tradingbot.rh_auth import RobinhoodLogin
-from tradingbot.rh_session import RobinhoodSession, default_token_path, limit_request_time
+from tradingbot.rh_session import LoginReminder, RobinhoodSession, default_token_path, limit_request_time
 from tradingbot.secret_store import SecretsFileError, SecretStore
 from tradingbot.settings import SettingsFile
 from tradingbot.storage import Store
@@ -134,7 +134,7 @@ log_robin_stocks(rh_helper, rh_auth_module)
 # Robinhood: saved-session restore (never triggers 2FA) and the Connect page's background login
 RH_SESSION = RobinhoodSession(rh, rh_helper, SECRETS, RH_TOKEN_PATH)
 RH_LOGIN = RobinhoodLogin(
-    rh.authentication.login, rh_auth_module, on_success=lambda: _on_robinhood_login()
+    rh.authentication.login, rh_auth_module, on_success=lambda: _on_robinhood_login(), on_failure=RH_SESSION.put_back
 )  # defined below
 
 
@@ -194,7 +194,12 @@ def _record_settings_change(before, after, changed_by):
 
 SETTINGS.on_change = _record_settings_change
 AUTO_START_BOT = os.getenv('AUTO_START_BOT', '').lower() in ('1', 'true', 'yes')
-AUTOPILOT = Autopilot(RUNNER, SETTINGS, enabled_by_default=AUTO_START_BOT)
+AUTOPILOT = Autopilot(
+    RUNNER,
+    SETTINGS,
+    enabled_by_default=AUTO_START_BOT,
+    login_reminder=LoginReminder(RH_SESSION, STORE, RUNNER.record_event, NOTIFIER),
+)
 MARKET_REGIME = MarketRegimeDetector(BROKER, _bot_login_check)
 # Re-tests the strategy after every trading day; the thread starts with the server
 TESTER = StrategyTester(BROKER, SETTINGS, STORE, _bot_login_check, notifier=NOTIFIER)

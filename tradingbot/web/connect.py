@@ -106,20 +106,27 @@ def auth_robinhood_page():
     return render_template('auth_robinhood.html')
 
 
-def _start_robinhood_login():
-    """Start (or report on) the background Robinhood login. Shared by both connect buttons."""
+def _start_robinhood_login(renew=False):
+    """
+    Start (or report on) the background Robinhood login. Shared by both connect buttons.
+
+    Args:
+        renew: replace a login that still works, before it ends
+    """
     username = os.getenv('ROBINHOOD_USERNAME')
     password = os.getenv('ROBINHOOD_PASSWORD')
     if not username or not password:
         return jsonify(
             {'success': False, 'error': 'ROBINHOOD_USERNAME and ROBINHOOD_PASSWORD environment variables are required'}
         ), 400
-    if S.rh_session.is_logged_in():
+    if not renew and S.rh_session.is_logged_in():
         return jsonify({'success': True, 'message': 'Already logged in to Robinhood'})
 
     log.info('Robinhood login started: waiting for approval in the Robinhood app or a code on the Connect page')
     # Optional authenticator-app (TOTP) code; SMS/email codes are entered on the page instead
-    S.rh_login.start(username, password, mfa_code=os.getenv('ROBINHOOD_MFA_CODE', '').strip() or None)
+    mfa_code = os.getenv('ROBINHOOD_MFA_CODE', '').strip() or None
+    prepare = {'prepare': S.rh_session.set_aside} if renew else {}
+    S.rh_login.start(username, password, mfa_code=mfa_code, **prepare)
     return jsonify({'success': False, 'pending': True, 'login': S.rh_login.status()})
 
 
@@ -128,9 +135,11 @@ def _start_robinhood_login():
 def api_auth_robinhood():
     """
     Start a Robinhood login in the background. The Connect page then polls
-    /api/auth-status until it succeeds, fails, or asks for a code.
+    /api/auth-status until it succeeds, fails, or asks for a code. {"renew": true} replaces
+    a login that still works.
     """
-    return _start_robinhood_login()
+    data = request.get_json(silent=True)
+    return _start_robinhood_login(renew=isinstance(data, dict) and data.get('renew') is True)
 
 
 @bp.route('/api/auth-robinhood-sms', methods=['POST'])
@@ -181,6 +190,7 @@ def api_auth_status():
             'logged_in': logged_in,
             'has_env_token': has_token,
             'has_saved_token': has_saved_token,
+            'session': S.rh_session.login_life() if logged_in else None,
             # Progress of a login started from the Connect page (pending / needs_code / success / failed)
             'login': login,
         }

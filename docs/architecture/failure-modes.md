@@ -43,6 +43,8 @@ Tests are in `tests/test_failure_modes.py` unless named.
 | Resetting the paper portfolio fails half way | The old portfolio and its history stay | `test_a_failed_paper_reset_keeps_the_old_portfolio_and_its_history` in `tests/test_trade_atomicity.py` |
 | Clocks change | The market still opens at 9:30 Eastern | `test_market_opens_at_930_eastern_on_both_sides_of_a_clock_change` |
 | The saved login has expired | The bot does not start and says why | `test_login_failure_stops_with_error` in `tests/test_bot_runner.py` |
+| The login is about to end | A warning on the dashboard and one message a day for 3 days, also across restarts | `test_reminder_once_a_day_in_the_last_days` in `tests/test_login_life.py` |
+| Renewing a working login fails or is not approved | The old login is used again | `test_a_failed_renewal_goes_back_to_the_old_login` in `tests/test_login_life.py` |
 | One of two saved logins has expired | The other is tried after a restart | `test_redeploy_tries_every_saved_session` in `tests/test_saved_session.py` |
 | The hosted program is killed | Everything it printed is already in the host's log | `test_program_serves_with_the_production_server` in `tests/test_server.py` |
 | The log file can't be written, or the disk is full | The bot carries on; the console still has every message | `test_a_folder_that_cannot_be_written_only_warns`, `test_a_full_disk_does_not_stop_the_caller` in `tests/test_logs.py` |

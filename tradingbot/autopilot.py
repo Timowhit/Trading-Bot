@@ -25,13 +25,15 @@ class Autopilot:
         runner: tradingbot.bot.BotRunner
         settings: tradingbot.settings.SettingsFile
         enabled_by_default: used until the user has pressed Start or Stop once (AUTO_START_BOT)
+        login_reminder: tradingbot.rh_session.LoginReminder, checked on the same rounds
         clock: injectable for tests
     """
 
-    def __init__(self, runner, settings, enabled_by_default=False, clock=time.monotonic):
+    def __init__(self, runner, settings, enabled_by_default=False, login_reminder=None, clock=time.monotonic):
         self.runner = runner
         self.settings = settings
         self.enabled_by_default = enabled_by_default
+        self.login_reminder = login_reminder
         self.clock = clock
         self.failures = 0
         self.last_start = None
@@ -106,4 +108,9 @@ class Autopilot:
                 self.check()
             except Exception as e:
                 log.warning(f'Automatic start failed, trying again soon: {e}')
+            try:
+                if self.login_reminder:
+                    self.login_reminder.check()
+            except Exception as e:
+                log.warning(f'Could not check when the Robinhood login ends: {e}')
             time.sleep(CHECK_SECONDS)

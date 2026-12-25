@@ -97,6 +97,7 @@ function updateDashboard(data) {
     updateMarketLine(data);
     updateAutomation(data);
     updatePaperCard(data.paper);
+    updateLogin(data.robinhood_login);
 
     // Update summary cards
     const hasAccount = !!data.last_update; // before the first refresh the zeros aren't real balances
@@ -544,6 +545,19 @@ async function refreshData() {
         btn.textContent = 'Refresh';
         btn.disabled = false;
     }
+}
+
+/**
+ * When the Robinhood login ends, and a warning a few days before
+ */
+function updateLogin(login) {
+    document.getElementById('loginEnds').hidden = !login;
+    document.getElementById('loginBanner').hidden = !login?.ends_soon;
+    if (!login) return;
+    document.getElementById('loginEndsDate').textContent = (login.exact ? '' : 'About ') + login.ends;
+    const text = `It lasts until ${login.exact ? '' : 'about '}${login.ends}. After that the bot can't trade.`;
+    const line = document.getElementById('loginBannerText');
+    if (line.textContent !== text) line.textContent = text; // announced by screen readers
 }
 
 /**
