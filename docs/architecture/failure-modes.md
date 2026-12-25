@@ -32,6 +32,8 @@ Tests are in `tests/test_failure_modes.py` unless named.
 | Any sequence of paper fills | Cash plus cost of positions equals starting cash plus realized profit | `test_paper_money_reconciles_after_every_fill` |
 | Clocks change | The market still opens at 9:30 Eastern | `test_market_opens_at_930_eastern_on_both_sides_of_a_clock_change` |
 | The saved login has expired | The bot does not start and says why | `test_login_failure_stops_with_error` in `tests/test_bot_runner.py` |
+| One of two saved logins has expired | The other is tried after a restart | `test_redeploy_tries_every_saved_session` in `tests/test_saved_session.py` |
+| The hosted program is killed | Everything it printed is already in the host's log | `test_program_serves_with_the_production_server` in `tests/test_server.py` |
 | A second copy of the program is started | It exits before its bot can trade | `test_second_copy_exits_before_its_bot_starts` in `tests/test_server.py` |
 | An automatic strategy test fails | Reported and retried later; settings unchanged | `test_failure_is_reported_and_retried_later` in `tests/test_autotest.py` |
 | A notification channel fails | Logged; other channels and the loop carry on | `test_failing_channel_is_logged_and_others_still_send` in `tests/test_notify.py` |

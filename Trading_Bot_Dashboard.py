@@ -241,6 +241,10 @@ def open_browser():
 if __name__ == '__main__':
     # This block runs when you execute: python trading_bot_dashboard.py
 
+    # A host's log is a pipe, which Python fills in large blocks: write each line as it happens instead
+    if sys.stdout is not None:
+        sys.stdout.reconfigure(line_buffering=True)
+
     # Print startup banner
     print('=' * 60)
     print('🤖 ROBINHOOD TRADING BOT WITH DASHBOARD')

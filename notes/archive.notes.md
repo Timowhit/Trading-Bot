@@ -50,6 +50,40 @@ Permanent record. Open work lives in [actions.md](actions.md). Add new records a
 - **Evidence:** `test_reason_names_the_strategy_that_signalled` in `tests/test_risk_engine.py`.
 - **Outcome:** the journal names the strategy behind each signal. Trades already in the journal keep their old text.
 
+### REQ-004: Redesign the look of the pages
+
+- **Source:** the owner's request, 2026-12-24. **Owner:** Claude. **Final status:** Merged in pull request #20, 2026-12-25.
+- **Evidence:** page tests in `tests/test_pages.py`. The owner's own look at every page is still open as ENG-003.
+- **Outcome:** `docs/architecture/design.md` describes the look.
+
+### CLD-020: Keep the Robinhood login after a restart (QA-016)
+
+- **Source:** an old `ROBINHOOD_TOKEN` setting hid the login saved by **Connect Robinhood**, so each deploy lost it. **Owner:** Claude. **Final status:** Fixed in pull request #24, merged 2026-12-25.
+- **Evidence:** `test_redeploy_tries_every_saved_session` in `tests/test_saved_session.py` failed before the fix. Not yet seen working with a real login: the owner has to reconnect first (ENG-007).
+
+### CLD-021: The hosted bot's messages were missing from Render's log (QA-017)
+
+- **Source:** a defect found in Render's log on 2026-12-25. After #19 no message from the bot appeared, only Render's own lines, so a login or trading problem could not be seen there. **Owner:** Claude. **Final status:** Fixed 2026-12-25, in the pull request that files this record.
+- **Cause:** Python holds back printed text when it goes to a host's log. Flask's development server happened to push it out; the new server does not.
+- **Evidence:** `test_program_serves_with_the_production_server` in `tests/test_server.py` failed before the fix, once it stopped inheriting `PYTHONUNBUFFERED`, which had hidden the problem. Check Render's log after the deploy.
+
+### CLD-001: Compare the ways to place real orders
+
+- **Owner:** Claude. **Final status:** Completed, merged with pull request #22 on 2026-12-25 (written in #18).
+- **Outcome:** `notes/future/2026-12-24-real-order-connections.md`. It led to the decision in SHR-003.
+
+### CLD-018: Refuse to start on a damaged secrets file (QA-015)
+
+- **Source:** QA-015. **Owner:** Claude. **Final status:** Fixed in pull request #25, merged 2026-12-25.
+- **Evidence:** the "secrets file" tests in `tests/test_failure_modes.py`, reported there as failing before the fix. Not run on Windows.
+- **Outcome:** the dashboard refuses to start when the secrets file is damaged, and the file is saved in one step.
+
+### Findings fixed after pull request #16
+
+- QA-016: An old `ROBINHOOD_TOKEN` hides the login saved by Connect Robinhood (see CLD-020)
+- QA-015: A damaged secrets file removes the dashboard password (see CLD-018)
+- QA-017: The hosted bot's messages are missing from Render's log (see CLD-021)
+
 ## 2. Work finished before this list (moved from `Action.md`, 2026-12-24)
 
 "Owner" items were ticked by the owner and not re-checked. `Action.md` itself is in git history at commit `f415a59`.
