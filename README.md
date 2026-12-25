@@ -431,6 +431,8 @@ after Thanksgiving, Christmas Eve). For an unscheduled closure, add the date to
 - Credentials are stored locally in `.env` (owner-only permissions); never commit it
 - The Robinhood session token, dashboard password hash and session key live in `.bot_secrets.json`
   (owner-only, gitignored), never in `bot_settings.json`
+- If `.bot_secrets.json` is damaged the dashboard refuses to start and says how to recover, because
+  reading it as empty would turn off your password
 - Dashboard passwords are stored as salted scrypt hashes; 5 failed logins lock that address out for 15 minutes
 - Requests from other websites are rejected (CSRF protection)
 - In the cloud, the dashboard stays locked until `DASHBOARD_PASSWORD` is set

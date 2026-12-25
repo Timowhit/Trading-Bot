@@ -52,7 +52,7 @@ Each has a recommendation. Claude continues with other work until it is answered
 - [ ] **CLD-017** — Save a trade and the portfolio change together, so a crash cannot lose the record. | Owner: Claude | Status: Not Started | Priority: P0 | Start: after REQ-003 (same files) | Refs: QA-014
 - [ ] **CLD-019** — The real-order connection to Robinhood Agentic Trading, which trades from a separate account. Built in pull request #18, switched off in code and tested only against a simulated Robinhood. Still to do: turn it on and check the first real answers, only if Robinhood confirms in writing that a program without AI may use it. Paper stays the default. | Owner: Claude | Status: Blocked (waiting for ENG-008; pull request #18 merges after #22) | Priority: P0 | Refs: SHR-003 (archived), `notes/future/2026-12-24-real-order-connections.md` (pull request #18)
 - [ ] **CLD-020** — After a restart, try every saved Robinhood login instead of only the `ROBINHOOD_TOKEN` setting. | Owner: Claude | Status: In Progress (fixed and tested; archive once merged) | Priority: P0 | Refs: QA-016, `tradingbot/rh_session.py`, `tests/test_saved_session.py`
-- [ ] **CLD-018** — Refuse to open the dashboard when the secrets file is damaged, instead of treating it as "no password set", and write that file safely. | Owner: Claude | Status: Not Started | Priority: P1 | Start: Now | Refs: QA-015, `tradingbot/secret_store.py`
+- [ ] **CLD-018** — Refuse to open the dashboard when the secrets file is damaged, instead of treating it as "no password set", and write that file safely. | Owner: Claude | Status: In Progress (built and tested; archive once merged) | Priority: P1 | Refs: QA-015, `tradingbot/secret_store.py`, `tests/test_failure_modes.py`
 
 ### 4.2 Running reliably
 
