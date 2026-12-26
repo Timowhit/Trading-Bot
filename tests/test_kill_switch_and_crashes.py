@@ -3,6 +3,7 @@ Condition 3 before real orders (docs/architecture/automated-trading.md): the kil
 orders, and no trade is lost in a crash. The whole bot runs, on paper and on a simulated real account.
 """
 
+import datetime as dt
 import json
 import os
 import subprocess
@@ -14,6 +15,7 @@ from test_app_security import load_app, login  # noqa: F401  (fixture)
 from test_automation import Bot
 
 from tradingbot.autopilot import Autopilot
+from tradingbot.execution import LOST_ORDER_SECONDS
 
 TESTS = os.path.dirname(os.path.abspath(__file__))
 KILL = 'Kill switch pressed'
@@ -261,3 +263,211 @@ def test_a_crash_right_after_the_kill_switch_stays_halted(tmp_path, mode):
     b = die(tmp_path, mode, 'halted')
     assert orders(b) == []
     assert_halted_for_good(b)
+
+
+# ---------------- a real order left open while the bot may not run (QA-021) ----------------
+@pytest.fixture
+def left_open(tmp_path):
+    """The bot died right after sending an order for 5 AAA, trading is halted, and the program is back."""
+    b = die(tmp_path, 'LIVE', 'order sent')
+    b.settings.update(trading_halted={'at': '2026-12-26T10:00:00', 'reason': KILL}, automation_enabled=False)
+    b.restart()
+    b.time = 0.0
+    b.pilot = Autopilot(b.runner, b.settings, clock=lambda: b.time)
+
+    def restart():
+        b.restart()
+        b.pilot = Autopilot(b.runner, b.settings, clock=lambda: b.time)
+
+    def look(after=0):
+        """One round of the background thread, `after` seconds later. No order may come out of it."""
+        b.time += after
+        b.pilot.check()
+        b.pilot.check_orders()
+        assert not b.runner.running and len(b.rh.placed) == 1
+        assert b.settings.load()['trading_halted']['reason'] == KILL
+
+    b.look, b.restart_program = look, restart
+    return b
+
+
+def told(b):
+    return [text for event, text in b.sent if event == 'error']
+
+
+@pytest.mark.parametrize('filled', [0, 2, 5])
+def test_a_halted_restart_cancels_the_order_a_crash_left_open(left_open, filled):
+    b = left_open
+    if filled:
+        b.rh.fill(shares=filled)
+    b.look()
+    [order] = b.rh.placed
+    assert order['state'] == ('filled' if filled == 5 else 'cancelled')
+    assert b.runner.live.orders == [] and b.runner.live.shares('AAA') == filled
+    assert b.runner.live.cash == pytest.approx(1_000 - filled * order['price'])
+    assert b.trades() == ([('LIVE', 'BUY', 'AAA', filled)] if filled else [])
+    assert [e['kind'] for e in b.store.events()].count('cancel') == (filled < 5)
+    [message] = told(b)
+    assert 'No real order is open' in message and 'BUY 5 AAA' in message
+    b.look(3600)
+    assert len(told(b)) == 1 and len(b.trades()) == bool(filled)  # nothing twice
+    assert_halted_for_good(b)
+
+
+def test_the_background_thread_looks_for_open_orders_also_when_the_settings_are_unreadable(left_open, monkeypatch):
+    b = left_open
+    b.rh.fill(shares=2)
+    (b.folder / 'bot_settings.json').write_text('{broken')
+
+    class OneRound(Exception):
+        pass
+
+    def end(seconds):
+        raise OneRound
+
+    monkeypatch.setattr('tradingbot.autopilot.time.sleep', end)
+    with pytest.raises(OneRound):
+        b.pilot._run()
+    assert b.rh.placed[0]['state'] == 'cancelled' and b.trades() == [('LIVE', 'BUY', 'AAA', 2)]
+
+
+def test_an_open_order_is_cancelled_after_a_switch_to_paper_too(left_open):
+    b = left_open
+    b.settings.update(trading_mode='paper')
+    b.look()
+    assert b.rh.placed[0]['state'] == 'cancelled' and b.runner.live.orders == []
+
+
+def test_a_cancel_that_fails_is_repeated_and_the_owner_is_told_once(left_open):
+    b = left_open
+    cancel, tries = b.rh.cancel, []
+
+    def broken(order_id):
+        tries.append(order_id)
+        raise ConnectionError('no route')
+
+    b.rh.cancel = broken
+    b.look()
+    assert tries and b.rh.placed[0]['state'] == 'confirmed' and b.runner.live.orders
+    [message] = told(b)
+    assert 'may still be open' in message and 'BUY 5 AAA' in message and 'no route' not in message
+    assert 'cancel' not in [e['kind'] for e in b.store.events()]  # not recorded as done
+    seen = len(tries)
+    b.look(1)
+    assert len(tries) == seen  # waits before asking again
+    b.look(3600)
+    assert len(tries) > seen and len(told(b)) == 1
+    b.rh.fill(shares=3)  # meanwhile part of it filled
+    b.rh.cancel = cancel
+    b.restart_program()  # and the program restarted once more
+    b.look()
+    assert b.rh.placed[0]['state'] == 'cancelled' and b.runner.live.orders == []
+    assert b.trades() == [('LIVE', 'BUY', 'AAA', 3)]
+
+
+def test_a_cancel_that_is_accepted_but_not_done_yet_is_not_taken_for_done(left_open):
+    b = left_open
+    b.rh.cancel = lambda order_id: None  # Robinhood's answer when a cancellation is only requested
+    b.look()
+    assert b.runner.live.orders and 'may still be open' in told(b)[0]
+    b.rh.fill()  # it filled before the cancellation got through
+    b.look(3600)
+    assert b.runner.live.orders == [] and b.trades() == [('LIVE', 'BUY', 'AAA', 5)]
+
+
+def test_an_order_that_cannot_be_looked_up_stays_on_record_until_it_can(left_open):
+    b = left_open
+    b.rh.lookups_fail = True
+    b.look()
+    b.look(3600)
+    assert b.runner.live.orders[0]['id'] is None and len(told(b)) == 1
+    b.rh.lookups_fail = False
+    b.look(3600)
+    assert b.rh.placed[0]['state'] == 'cancelled' and b.runner.live.orders == []
+    assert len(told(b)) == 2
+
+
+def test_an_order_with_an_unreadable_status_is_cancelled_anyway_but_kept_on_record(left_open):
+    b = left_open
+    b.runner.live.orders[0]['id'] = b.rh.placed[0]['id']
+    b.runner.live.save()
+    b.rh.lookups_fail = True
+    b.look()
+    assert b.rh.placed[0]['state'] == 'cancelled'
+    assert b.runner.live.orders and 'may still be open' in told(b)[0]  # not confirmed, so not forgotten
+    b.rh.lookups_fail = False
+    b.look(3600)
+    assert b.runner.live.orders == []
+
+
+def test_an_order_robinhood_never_got_is_forgotten_only_after_a_while(left_open):
+    b = left_open
+    [sent] = b.rh.placed
+    b.rh.placed = [{**sent, 'key': 'an order of the owner'}]
+    b.look()
+    assert b.runner.live.orders  # it may still show up
+    order = b.runner.live.orders[0]
+    placed = dt.datetime.fromisoformat(order['placed_at'])
+    order['placed_at'] = (placed - dt.timedelta(seconds=LOST_ORDER_SECONDS)).isoformat()
+    b.look(3600)
+    assert b.runner.live.orders == [] and b.trades() == []
+    assert b.rh.placed[0]['state'] == 'confirmed'  # the owner's own order is left alone
+
+
+def test_without_a_connection_nothing_is_asked_and_the_owner_is_told_why(left_open):
+    b = left_open
+    b.rh.problem = lambda: 'Connect Robinhood again.'
+    b.rh.find = b.rh.status = b.rh.cancel = lambda *args: pytest.fail('asked without a connection')
+    b.look()
+    assert b.runner.live.orders and told(b)[0].endswith('Reason: Connect Robinhood again.')
+
+
+def test_an_order_is_cancelled_even_if_the_activity_record_cannot_be_written(left_open, monkeypatch):
+    b = left_open
+
+    def full_disk(*args):
+        raise OSError('No space left on device')
+
+    monkeypatch.setattr(b.store, 'record_event', full_disk)
+    b.look()
+    assert b.rh.placed[0]['state'] == 'cancelled' and b.runner.live.orders == []
+
+
+def test_open_orders_are_never_handled_twice_at_once(left_open):
+    """Start and a second look are refused while orders are being cancelled, and the locks stay free."""
+    b = left_open
+    b.settings.update(trading_halted=None)
+    b.rh.fill(shares=2)
+    status, seen = b.rh.status, []
+
+    def look_around(order_id):
+        assert not b.runner.lock.locked() and not b.runner.paper_lock.locked() and not b.pilot.lock.locked()
+        seen.append(b.runner.start())
+        assert b.runner.clear_open_orders()
+        return status(order_id)
+
+    b.rh.status = look_around
+    b.pilot.check_orders()
+    assert seen and all(not started and 'cancelling' in message for started, message in seen)
+    assert b.trades() == [('LIVE', 'BUY', 'AAA', 2)] and b.runner.thread is None
+    b.rh.status = status
+    started, _ = b.runner.start()  # possible again afterwards
+    b.runner.stop_event.set()
+    b.runner.thread.join(5)
+    assert started
+
+
+def test_a_running_bot_keeps_its_own_orders(left_open):
+    b = left_open
+    b.runner.set(running=True)
+    b.pilot.check_orders()
+    assert b.rh.placed[0]['state'] == 'confirmed' and b.runner.live.orders and not told(b)
+
+
+def test_on_paper_the_brokerage_is_not_asked_about_orders(tmp_path):
+    b = Bot(tmp_path)
+    b.rh.problem = b.rh.find = b.rh.status = b.rh.cancel = lambda *args: pytest.fail('asked about real orders')
+    b.play(*DIP, 95)
+    b.runner.halt(KILL)
+    Autopilot(b.runner, b.settings).check_orders()
+    assert b.trades() == [('PAPER', 'BUY', 'AAA', 5)] and not told(b)
