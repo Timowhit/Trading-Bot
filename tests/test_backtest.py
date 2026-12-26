@@ -192,10 +192,11 @@ def rough_prices(seed, symbols=('A', 'B', 'C'), days=8, checks=60):
     return steps
 
 
-def play_bot(tmp_path, monkeypatch, steps, settings, cash, daily=False):
+def play_bot(tmp_path, monkeypatch, steps, settings, cash, daily=False, waits=False):
     """
     Run the real bot loop over `steps` on a fake broker. Returns (journal, settings afterwards).
     daily: there is one step a day, and the broker offers the earlier ones as daily closes.
+    waits: a step lasts until the bot waits, however long it does (it decides once a day by itself).
     """
     position = {'step': 0}
 
@@ -229,6 +230,8 @@ def play_bot(tmp_path, monkeypatch, steps, settings, cash, daily=False):
     saved = {**settings, 'stocks': list(steps[0][1]), 'check_interval': 1, 'paper_starting_cash': cash}
     runner = make_runner(tmp_path, Broker(), saved)
     runner.sleep = next_step
+    if waits:
+        runner._wait = lambda seconds, step=1: next_step(seconds)
     runner.clock_factory = lambda settings: ReplayClock()
     monkeypatch.setattr(MarketClock, 'now', staticmethod(lambda: steps[position['step']][0]))
     runner.set(running=True)
@@ -293,6 +296,22 @@ def test_backtest_and_bot_apply_the_investment_limits_alike(tmp_path, monkeypatc
         ], seed
         smaller += limited != free['trade_list']
     assert smaller == 4  # the limits were really exercised
+
+
+@pytest.mark.parametrize('strategy', ['mid_term', 'long_term', 'buy_hold'])
+def test_backtest_and_bot_trade_the_long_styles_alike(tmp_path, monkeypatch, strategy):
+    """The real loop and the backtest over the same daily prices, with a stop-loss that sells too."""
+    settings = {'strategy': strategy, 'mid_term_days': 40, 'long_term_days': 190, 'stop_loss_pct': 0.1}
+    settings = {**settings, 'max_daily_loss_pct': 0}
+    clock, before_close = MarketClock(), dt.timedelta(minutes=10)  # inside the 15 minutes the bot decides in
+    steps = [(clock.session(ts.date())[1] - before_close, prices) for ts, prices in related_prices(3, days=420)]
+    saved = {**settings, 'timeframe': 'swing'}
+    journal, _ = play_bot(tmp_path, monkeypatch, steps, saved, 10_000.0, daily=True, waits=True)
+    bars = [(ts, s, p) for ts, prices in steps[:-1] for s, p in prices.items()]
+    replayed = run_backtest(bars, {**settings, 'spread_pct': 0}, 10_000.0)['trade_list']
+    columns = ('symbol', 'side', 'shares', 'price')
+    assert [tuple(t[k] for k in columns) for t in reversed(journal)] == [tuple(t[k] for k in columns) for t in replayed]
+    assert {t['side'] for t in replayed} == {'BUY', 'SELL'}
 
 
 def test_cli_reads_the_owners_limits_and_switches(tmp_path, capsys):

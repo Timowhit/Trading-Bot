@@ -67,6 +67,7 @@ These rules outrank features, speed and tidiness.
 | `Trading_Bot_Dashboard.py` | Builds the services and starts the server. No routes or trading logic. |
 | `tradingbot/strategy.py`, `engine.py`, `risk.py`, `market_clock.py`, `performance.py` | Pure decisions and calculations. No network, files, database or Flask. |
 | `tradingbot/bot.py` | The loop: reads the broker, asks the engine, journals, notifies. |
+| `tradingbot/suggestions.py` | Which stocks suited a strategy. Never changes a setting. |
 | `tradingbot/execution.py`, `autopilot.py` | Paper fills and real orders behind one interface; keeping the bot running. |
 | `tradingbot/broker.py` | The only place that reads market data from a brokerage. Never sends orders. |
 | `tradingbot/rh_agent.py` | The only place that may send a real order (switched off). |

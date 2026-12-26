@@ -12,6 +12,7 @@ From the owner, 2026-12-24 (part spoken): improve the trading strategies; backte
 | Better strategies through continuous, preference-driven backtesting | REQ-002 |
 | Automated trading, paper by default with a real-account option | REQ-003 |
 | New look for the pages | REQ-004 (done, archived) |
+| Mid-term, long-term and buy-and-hold styles; suggested stocks and funds (2026-12-26) | REQ-005 |
 | A list of ideas and plans, run through together, the owner approving decisions as they come | this list |
 
 ## 2. Plan

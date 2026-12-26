@@ -14,6 +14,7 @@ import threading
 
 from .market_clock import MarketClock
 from .preferences import default_preferences, validate_preferences
+from .strategy import DAILY_STRATEGIES, STRATEGIES
 
 log = logging.getLogger(__name__)
 
@@ -70,7 +71,7 @@ def default_settings():
         'extra_market_holidays': [],  # Extra 'YYYY-MM-DD' dates the market is closed
         'paper_starting_cash': None,  # Paper portfolio start (None = your real cash at first run)
         # Strategy (tradingbot/strategy.py): sma, rsi, bollinger, sma_cross, macd,
-        # trend_hold.
+        # trend_hold, mid_term, long_term, buy_hold (the last three always decide once a day).
         # 'sma' uses sma_window/trading_buffer (or the swing_* values in swing mode); the others
         # use their own settings below, counted in bars (checks intraday, days in swing mode).
         'strategy': 'sma',
@@ -87,6 +88,10 @@ def default_settings():
         'trend_slow': 200,
         'trend_buffer': 0.05,  # sell 5% below the slow average
         'trend_rebound': 0.08,  # buy back 8% above the recent low (0 = wait for the slow average)
+        'mid_term_days': 126,  # compare with the price this many trading days ago (about six months)
+        'mid_term_buffer': 0.03,  # sell 3% below that price
+        'long_term_days': 252,  # about a year
+        'long_term_buffer': 0.05,
         # Trading style: 'intraday' (check every check_interval seconds, SMA over recent checks)
         # or 'swing' (one decision a day near the close, SMA over daily closes, multi-day holds)
         'timeframe': 'intraday',
@@ -185,7 +190,13 @@ TIMEFRAMES = ('intraday', 'swing')
 
 
 def is_swing(settings):
-    return settings.get('timeframe') == 'swing'
+    """Whether the bot decides once a day from daily closes. A strategy that needs days always does."""
+    return settings.get('timeframe') == 'swing' or settings.get('strategy') in DAILY_STRATEGIES
+
+
+def style_name(settings):
+    """What the owner calls the way the bot trades: 'Intraday', 'Daily swing', 'Long-term'..."""
+    return DAILY_STRATEGIES.get(settings.get('strategy'), 'Daily swing' if is_swing(settings) else 'Intraday')
 
 
 def strategy_params(settings):
@@ -289,16 +300,20 @@ STRATEGY_NUMBERS = {
     'trend_slow': (int, 20, 400),
     'trend_buffer': (float, 0, 0.3),
     'trend_rebound': (float, 0, 0.5),
+    'mid_term_days': (int, 40, 189),
+    'mid_term_buffer': (float, 0, 0.3),
+    'long_term_days': (int, 190, 600),
+    'long_term_buffer': (float, 0, 0.3),
 }
 
 
 def validate_strategy_settings(settings):
     """Error message for a bad strategy choice or parameter, else None (normalizes in place)."""
-    from .strategy import STRATEGIES
-
     name = settings.get('strategy', 'sma')
     if name not in STRATEGIES:
         return f'strategy must be one of: {", ".join(STRATEGIES)}'
+    if name in DAILY_STRATEGIES and settings.get('timeframe') != 'swing':
+        return f'{STRATEGIES[name]} decides once a day, so it needs the timeframe "swing"'
     defaults = default_settings()
     for key, (kind, low, high) in STRATEGY_NUMBERS.items():
         try:

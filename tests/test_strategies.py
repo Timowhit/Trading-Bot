@@ -6,11 +6,14 @@ import pytest
 from test_app_security import load_app  # noqa: F401  (fixture)
 
 from tradingbot import backtest
-from tradingbot.settings import default_settings, validate_risk_settings
+from tradingbot.settings import default_settings, is_swing, style_name, validate_risk_settings
 from tradingbot.strategy import (
+    DAILY_STRATEGIES,
     STRATEGIES,
     BollingerStrategy,
+    BuyHoldStrategy,
     MacdStrategy,
+    MomentumStrategy,
     RsiStrategy,
     SmaCrossStrategy,
     TradingStrategy,
@@ -147,6 +150,67 @@ def test_trend_hold_explains_itself():
     assert status['buy_below'] is None and status['sell_above'] is None
 
 
+def test_momentum_compares_with_the_price_some_days_ago():
+    s = MomentumStrategy(['X'], 'mid_term', days=3, buffer=0.05)
+    # Compared with 100 (x3), then with 101: 100 is level, 95 is exactly 5% below, 94.9 is past it
+    assert feed(s, [100, 100, 100, 101]) == ['WAIT'] * 3 + ['BUY']
+    assert feed(s, [100, 95, 95.95, 94.9]) == ['HOLD', 'HOLD', 'HOLD', 'SELL']
+
+
+def test_momentum_ignores_the_way_there():
+    s = MomentumStrategy(['X'], 'long_term', days=3, buffer=0.05)
+    assert feed(s, [100, 30, 250, 100.01])[-1] == 'BUY'
+
+
+def test_momentum_and_buy_hold_explain_themselves():
+    s = MomentumStrategy(['X'], 'long_term', days=3, buffer=0.05)
+    feed(s, [100, 100, 100, 110])
+    status = s.get_status('X')
+    assert status['indicator'] == '+10.0% in 3 days' and status['needed'] == 4
+    assert status['hint_buy'] == 'Buys above $100.00, the price 3 days ago'
+    assert status['hint_sell'] == 'Sells below $95.00'
+    hold = BuyHoldStrategy(['X'])
+    feed(hold, [100])
+    assert hold.get_status('X')['hint_sell'].startswith('Never sells by itself')
+
+
+def test_buy_hold_never_gives_a_sell_signal():
+    s = BuyHoldStrategy(['X'])
+    assert set(feed(s, [100, 50, 1, 200])) == {'BUY'}
+
+
+@pytest.mark.parametrize('name', list(DAILY_STRATEGIES))
+def test_long_styles_always_decide_once_a_day(name):
+    """Even in a settings file edited by hand: 252 checks of 30 seconds are not a year."""
+    settings = {**default_settings(), 'strategy': name, 'timeframe': 'intraday'}
+    assert is_swing(settings) and style_name(settings) == DAILY_STRATEGIES[name]
+
+
+def test_buy_hold_keeps_what_it_bought_and_the_stop_loss_still_sells():
+    import datetime as dt
+
+    start = dt.datetime(2026, 1, 5, 16, tzinfo=dt.timezone.utc)
+    prices = [100, 120, 90, 60, 70, 70]
+    bars = [(start + dt.timedelta(days=i), 'X', p) for i, p in enumerate(prices)]
+    off = {'strategy': 'buy_hold', 'max_daily_loss_pct': 0, 'stop_loss_pct': 0}
+    assert [t['side'] for t in backtest.run_backtest(bars, off)['trade_list']] == ['BUY']
+    on = backtest.run_backtest(bars, {**off, 'stop_loss_pct': 0.2})['trade_list']
+    assert [(t['side'], t['time'][:10]) for t in on] == [
+        ('BUY', '2026-01-05'),
+        ('SELL', '2026-01-08'),  # 40% down
+        ('BUY', '2026-01-09'),  # not the same day
+    ]
+
+
+def test_backtest_cli_refuses_a_long_style_on_minute_bars(tmp_path, capsys):
+    path = tmp_path / 'p.csv'
+    path.write_text('timestamp,symbol,price\n2026-01-05T16:00:00+00:00,X,1\n')
+    with pytest.raises(SystemExit):
+        backtest.main(['--csv', str(path), '--set', 'strategy=buy_hold'])
+    assert '--swing' in capsys.readouterr().err
+    backtest.main(['--csv', str(path), '--swing', '--set', 'strategy=buy_hold'])
+
+
 def test_history_is_bounded():
     for strategy in (RsiStrategy(['X']), MacdStrategy(['X']), TradingStrategy(['X'], 12, 0.01)):
         feed(strategy, range(1, 1000))
@@ -169,6 +233,9 @@ def test_sma_strategy_unchanged():
         ('sma_cross', SmaCrossStrategy),
         ('macd', MacdStrategy),
         ('trend_hold', TrendHoldStrategy),
+        ('mid_term', MomentumStrategy),
+        ('long_term', MomentumStrategy),
+        ('buy_hold', BuyHoldStrategy),
     ],
 )
 def test_factory(name, cls):
@@ -194,6 +261,12 @@ def test_factory_sma_follows_swing_settings():
         {'trend_slow': 5},
         {'trend_buffer': -0.01},
         {'trend_rebound': 'soon'},
+        {'mid_term_days': 20},
+        {'long_term_days': 900},
+        {'long_term_buffer': -0.01},
+        {'mid_term_buffer': 'nan'},
+        {'strategy': 'buy_hold', 'timeframe': 'intraday'},
+        {'strategy': 'long_term'},  # intraday is the default style
     ],
 )  # a 5-bar 2σ band can never be crossed
 def test_validation_rejects(bad):
@@ -228,3 +301,8 @@ def test_settings_api_accepts_strategy(load_app):
     assert c.post('/api/settings', json={'strategy': 'macd'}).get_json()['success']
     assert c.get('/api/settings').get_json()['strategy'] == 'macd'
     assert c.post('/api/settings', json={'strategy': 'astrology'}).status_code == 400
+    refused = c.post('/api/settings', json={'strategy': 'long_term'})
+    assert refused.status_code == 400 and 'once a day' in refused.get_json()['message']
+    assert c.post('/api/settings', json={'strategy': 'long_term', 'timeframe': 'swing'}).get_json()['success']
+    status = c.get('/api/status').get_json()
+    assert status['timeframe'] == 'swing' and status['style'] == 'Long-term' and status['mode'] == 'PAPER'

@@ -25,6 +25,7 @@ from .settings import (
     make_market_clock,
     stocks_from,
     strategy_params,
+    style_name,
     trading_mode,
     trading_settings,
 )
@@ -372,7 +373,7 @@ class BotRunner:
 
     def _describe(self, run):
         settings, strategy = run.settings, run.strategy
-        style = 'daily swing' if is_swing(settings) else 'intraday'
+        style = style_name(settings).lower()
         summary = f'{STRATEGIES.get(strategy.name, strategy.name)}, {style}, {run.executor.mode.lower()} account'
         log.info(f'Monitoring stocks: {", ".join(run.watched)}')
         log.info(f'Strategy: {summary} (needs {strategy.lookback} prices)')

@@ -62,6 +62,10 @@ STRATEGY_KEYS = (
     'trend_slow',
     'trend_buffer',
     'trend_rebound',
+    'mid_term_days',
+    'mid_term_buffer',
+    'long_term_days',
+    'long_term_buffer',
     'stop_loss_pct',
     'take_profit_pct',
     'max_cash_per_stock',
@@ -79,6 +83,9 @@ PARAMETER_KEYS = {
     'sma_cross': ('cross_fast', 'cross_slow'),
     'macd': ('macd_fast', 'macd_slow', 'macd_signal'),
     'trend_hold': ('trend_slow', 'trend_buffer', 'trend_rebound'),
+    'mid_term': ('mid_term_days', 'mid_term_buffer'),
+    'long_term': ('long_term_days', 'long_term_buffer'),
+    'buy_hold': (),
 }
 RISK_KEYS = ('stop_loss_pct', 'max_cash_per_stock')
 
@@ -114,6 +121,9 @@ def describe(settings):
         'trend_hold': lambda: (
             f'{p("trend_slow")} days, sell {p("trend_buffer"):.0%} below, buy back {p("trend_rebound"):.0%} above the low'
         ),
+        'mid_term': lambda: f'{p("mid_term_days")} days, sell {p("mid_term_buffer"):.0%} below',
+        'long_term': lambda: f'{p("long_term_days")} days, sell {p("long_term_buffer"):.0%} below',
+        'buy_hold': lambda: 'no sell signal',
     }[name]()
     stop = p('stop_loss_pct') or 0
     stop_text = f'{stop:.0%} stop-loss' if stop else 'no stop-loss'

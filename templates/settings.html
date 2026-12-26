@@ -77,7 +77,7 @@
             <h2>Stocks and ETFs to watch</h2>
             <p class="card-description">
                 Define which securities the bot will track and trade. The bot monitors these symbols 
-                for buy/sell opportunities based on the SMA strategy.
+                for buy/sell opportunities based on the strategy you choose below.
             </p>
             <div class="form-group">
                 <label for="stocks">Stock/ETF Symbols</label>
@@ -105,14 +105,43 @@
                     </div>
                 </div>
             </div>
+
+            <h3>Not sure what to watch?</h3>
+            <p class="help-text">
+                Compares about 40 well-known companies and funds on up to five years of daily prices and lists
+                those that suited the trading style, strategy and risk preference you chose. Nothing changes until you
+                add them to your list and save.
+            </p>
+            <button type="button" class="btn btn-secondary btn-small" id="suggestButton" data-click="findStocks">
+                Suggest stocks and funds
+            </button>
+            <p class="help-text" id="suggestStatus" role="status"></p>
+            <div id="suggestResult" hidden>
+                <p class="help-text" id="suggestIntro"></p>
+                <div class="table-wrap" role="region" aria-label="Suggested stocks and funds" tabindex="0">
+                    <table>
+                        <thead><tr><th>Add</th><th>Stock or fund</th><th>Price</th><th>Per year, earlier</th><th>Last year</th><th>Just owning it, last year</th><th>Largest fall, earlier</th></tr></thead>
+                        <tbody id="suggestRows"></tbody>
+                    </table>
+                </div>
+                <button type="button" class="btn btn-secondary btn-small" id="suggestAdd" data-click="addSuggested">
+                    Add selected to my list
+                </button>
+                <p class="help-text" id="suggestCheck"></p>
+                <p class="help-text" id="suggestLeftOut"></p>
+                <p class="help-text">
+                    Past prices only, not advice. These companies are on the list because they are large today, which
+                    makes their past look better than it could have been known to be. It leaves out dividends and taxes.
+                </p>
+            </div>
         </div>
 
         <!-- Trading Style -->
         <div class="card">
             <h2>Trading style</h2>
             <p class="card-description">
-                How often the bot decides. Works with any preset; the stock list and position sizing
-                stay the same.
+                How often the bot decides and how long it means to hold. Works with any preset; the stock
+                list and position sizing stay the same.
             </p>
 
             <div class="style-options">
@@ -132,9 +161,77 @@
                         average of recent daily closes. Holds for days or weeks, so it never day-trades.
                     </span>
                 </label>
+                <label class="style-option">
+                    <input type="radio" name="timeframe" value="mid_term" id="timeframeMidTerm">
+                    <span>
+                        <strong>Mid-term</strong>
+                        Owns a stock while it costs more than it did about six months ago. Holds for weeks to
+                        months. Decides once a day.
+                    </span>
+                </label>
+                <label class="style-option">
+                    <input type="radio" name="timeframe" value="long_term" id="timeframeLongTerm">
+                    <span>
+                        <strong>Long-term</strong>
+                        Owns a stock while it costs more than it did about a year ago. Holds for months to
+                        years. Decides once a day.
+                    </span>
+                </label>
+                <label class="style-option">
+                    <input type="radio" name="timeframe" value="buy_hold" id="timeframeBuyHold">
+                    <span>
+                        <strong>Buy and hold</strong>
+                        Buys each stock on your list once and keeps it, through falls as well. It has no sell
+                        signal, so a stock you take off the list is kept too.
+                    </span>
+                </label>
             </div>
 
-            <div id="swingFields">
+            <div class="style-fields" data-style="mid_term">
+                <div class="form-group">
+                    <label for="midTermDays">Compare With the Price From</label>
+                    <div class="input-with-suffix">
+                        <input type="number" id="midTermDays" step="1" min="40" max="189" value="126">
+                        <span class="input-suffix">trading days ago</span>
+                    </div>
+                    <div class="help-text">126 ≈ six months, 63 ≈ three months.</div>
+                </div>
+                <div class="form-group">
+                    <label for="midTermBufferPct">Sell Below That Price By</label>
+                    <div class="input-with-suffix">
+                        <input type="number" id="midTermBufferPct" step="0.5" min="0" max="30" value="3">
+                        <span class="input-suffix">%</span>
+                    </div>
+                    <div class="help-text">Room for small dips. Larger = fewer trades, later exits.</div>
+                </div>
+            </div>
+            <div class="style-fields" data-style="long_term">
+                <div class="form-group">
+                    <label for="longTermDays">Compare With the Price From</label>
+                    <div class="input-with-suffix">
+                        <input type="number" id="longTermDays" step="1" min="190" max="600" value="252">
+                        <span class="input-suffix">trading days ago</span>
+                    </div>
+                    <div class="help-text">252 ≈ one year. A stock with a shorter history is never bought.</div>
+                </div>
+                <div class="form-group">
+                    <label for="longTermBufferPct">Sell Below That Price By</label>
+                    <div class="input-with-suffix">
+                        <input type="number" id="longTermBufferPct" step="0.5" min="0" max="30" value="5">
+                        <span class="input-suffix">%</span>
+                    </div>
+                    <div class="help-text">Room for small dips. Larger = fewer trades, later exits.</div>
+                </div>
+            </div>
+            <div class="style-fields" data-style="mid_term long_term buy_hold">
+                <div class="help-details help-warning">
+                    <strong>Your stop-loss still applies.</strong> It sells a stock that falls that far below what you
+                    paid, even in these styles, and the bot can buy it back the next trading day. To hold through
+                    falls, set Stop-Loss under Risk management to 0 or to a larger number.
+                </div>
+            </div>
+
+            <div class="style-fields" data-style="swing">
                 <div class="form-group">
                     <label for="swingSmaDays">Swing SMA</label>
                     <div class="input-with-suffix">
@@ -151,6 +248,8 @@
                     </div>
                     <div class="help-text">Buy this far below the daily SMA, sell this far above it.</div>
                 </div>
+            </div>
+            <div class="style-fields" data-style="swing mid_term long_term buy_hold">
                 <div class="form-group">
                     <label for="swingLeadMinutes">Decision Time</label>
                     <div class="input-with-suffix">
@@ -165,8 +264,8 @@
             </div>
         </div>
 
-        <!-- Strategy -->
-        <div class="card">
+        <!-- Strategy: the longer styles bring their own rule -->
+        <div class="card style-fields" data-style="intraday swing">
             <h2>Strategy</h2>
             <p class="card-description">
                 The rule that decides when to buy and sell. Periods count prices: one per check intraday,
@@ -697,5 +796,6 @@
 {% endblock %}
 {% block scripts %}<script src="{{ asset('js/change_preview.js') }}"></script>
 <script src="{{ asset('js/settings.js') }}"></script>
+<script src="{{ asset('js/suggestions.js') }}"></script>
 <script src="{{ asset('js/trading_account.js') }}"></script>
 <script src="{{ asset('js/real_orders.js') }}"></script>{% endblock %}

@@ -25,6 +25,8 @@ broker prices -> strategy signal -> decide() -> PDT guard -> executor fill and j
 
 - One position per symbol: buy only when holding none, sell the whole position.
 - `trend_hold` is invested unless the price is `trend_buffer` below its slow average. A rebound of `trend_rebound` from the 63-price low, above the 20-price average, buys back below the slow average and outranks its sell signal.
+- `mid_term` and `long_term` own a stock that costs more than it did 126 or 252 trading days ago and sell once it is 3% or 5% below that price. `buy_hold` always says BUY, so only an exit rule sells.
+- Those three (`DAILY_STRATEGIES`) count days. `is_swing()` is true for them whatever `timeframe` says, and saving one with an intraday timeframe is refused. The default stop-loss is not loosened for them.
 - Exits come before signals: a stop-loss sells even when the strategy says HOLD.
 - After a stop-loss, that symbol is not bought again the same day, even after a restart.
 - A price of zero or less means "no quote": no signal, no order.

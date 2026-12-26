@@ -52,6 +52,9 @@ Tests are in `tests/test_failure_modes.py` unless named.
 | An error message quotes a login, token or account number | It is hidden in the log | `test_secrets_are_hidden`, `test_a_traceback_hides_secrets_too` in `tests/test_logs.py` |
 | A second copy of the program is started | It exits before its bot can trade | `test_second_copy_exits_before_its_bot_starts` in `tests/test_server.py` |
 | An automatic strategy test fails | Reported and retried later; settings unchanged | `test_failure_is_reported_and_retried_later` in `tests/test_autotest.py` |
+| A style that counts days is combined with intraday checks (a settings file edited by hand) | It still decides once a day, near the close; saving that combination is refused | `test_buy_hold_buys_once_a_day_at_most_and_never_without_a_price` in `tests/test_swing.py`, `test_validation_rejects` in `tests/test_strategies.py` |
+| A mid-term or long-term style has too little price history | It waits; nothing is bought | `test_long_styles_wait_for_enough_history` in `tests/test_swing.py` |
+| Robinhood is down or logged out while stocks are being suggested | Stops after 3 failures in a row and says so; settings unchanged; it can be tried again | `test_an_outage_is_not_waited_for_once_per_symbol_and_can_be_retried`, `test_lost_login_is_reported_without_asking_for_prices` in `tests/test_suggestions.py` |
 | A notification channel fails | Logged; other channels and the loop carry on | `test_failing_channel_is_logged_and_others_still_send` in `tests/test_notify.py` |
 | A test tries to reach a real service | The test fails | `test_tests_cannot_reach_a_real_service` |
 

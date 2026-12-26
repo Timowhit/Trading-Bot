@@ -449,3 +449,35 @@ code {
     border-radius: 50%;
     background: var(--chip-color, var(--muted));
 }
+
+/* Suggested stocks and funds */
+#suggestButton,
+#suggestAdd {
+    margin-top: 10px;
+}
+.table-wrap {
+    overflow-x: auto;
+    margin-top: 12px;
+}
+.table-wrap table {
+    width: 100%;
+    border-collapse: collapse;
+}
+.table-wrap th,
+.table-wrap td {
+    padding: 8px 10px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.85rem;
+    font-variant-numeric: tabular-nums;
+}
+.table-wrap th {
+    color: var(--muted);
+    font-weight: 500;
+}
+.table-wrap td:nth-child(2) {
+    min-width: 150px;
+}
+.style-fields .help-warning {
+    margin-bottom: 18px;
+}
