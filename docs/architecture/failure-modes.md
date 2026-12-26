@@ -77,6 +77,7 @@ Not covered by a test. Do not describe these as safe.
 | Swing mode checks exits only at the daily decision | A fall during the day is not acted on until then |
 | The bot is started on paper while a real order it could not cancel is still open | That order is looked at again only when the bot stops; until then it can fill |
 | While Robinhood can't be reached, an open real order can't be cancelled | It can fill until the end of the day. The owner is told to check the Robinhood app |
+| Shares disappear without a sale while the bot's own sale of that stock is open | They look like that sale filling, so another stock can be bought until the order is settled, about a minute |
 
 ## Real orders
 
@@ -90,4 +91,5 @@ Holdings that differ from Robinhood's, or can't be read, stop buying (`test_afte
 | The list of holdings is out of date | Nothing is booked, and nothing is bought while it differs from the bot's records | `test_a_stale_holdings_list_changes_nothing` |
 | Holdings or orders can't be read | Nothing is booked or bought; asked again at the next check | `test_a_failed_read_books_nothing_and_is_repeated` |
 | Shares are missing and no sale explains all of them | The records stay as they are; no new positions (CLD-028) | `test_missing_shares_without_a_matching_sale_are_not_guessed_at` |
+| The bot sells a stock whose shares are already missing | The open sale doesn't hide the gap, also after a restart: nothing is bought | `test_selling_the_rest_does_not_hide_missing_shares`, `test_live_bot_buys_nothing_while_shares_are_missing_without_a_sale` in `tests/test_automation.py` |
 | The database refuses the correction | None of it is saved; booked once at the next check | `test_a_hand_sale_that_cannot_be_saved_is_booked_once_later` |

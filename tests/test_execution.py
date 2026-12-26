@@ -455,6 +455,28 @@ def test_missing_shares_without_a_matching_sale_are_not_guessed_at(live, rh, sto
         live.buy('BBB', 1, 10.0, 'dip', NOW)
 
 
+@pytest.mark.parametrize('orders_readable', [True, False])
+@pytest.mark.parametrize('restart', [False, True])
+def test_selling_the_rest_does_not_hide_missing_shares(live, rh, store, restart, orders_readable):
+    buy_and_fill(live, rh)
+    rh.outside = {'AAA': -2}
+    working = rh.traded
+    if not orders_readable:
+
+        def fail(symbol):
+            raise ConnectionError('gone')
+
+        rh.traded = fail
+    assert live.reconcile(later(60)) == []
+    rh.traded = working
+    live.sell('AAA', 5, 80.0, 'Stop-loss', later(60))  # accepted, nothing filled yet
+    ex = restarted(live, store) if restart else live
+    with pytest.raises(OrderNotPlaced, match='say 5 AAA, but the brokerage shows 3'):
+        ex.buy('BBB', 1, 10.0, 'dip', NOW)
+    assert [o['side'] for o in rh.placed] == ['BUY', 'SELL']
+    assert ex.book.shares('AAA') == 5 and ex.book.cash == 500 and len(store.trades()) == 1
+
+
 def test_a_stale_holdings_list_changes_nothing(live, rh):
     before = rh.positions()
     buy_and_fill(live, rh)

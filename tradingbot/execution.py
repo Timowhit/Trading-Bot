@@ -193,7 +193,7 @@ class LiveExecutor:
         self.unchecked = set()  # symbols whose open order couldn't be read last time
         self.retry_at = {}  # symbol -> when it may be traded again after a rejection
         self.reported_holdings = None  # the last holdings problem the user was told about
-        self.unexplained = {}  # symbol -> missing shares already logged as unexplained
+        self.unexplained = {}  # symbol -> missing shares already logged as unexplained, None before that
 
     def begin(self, account_cash):
         self.account_cash = account_cash
@@ -255,11 +255,16 @@ class LiveExecutor:
         self.reported_holdings = None
 
     def _holdings_difference(self, actual, symbol):
-        """What doesn't match, or None. Shares in open orders may or may not have traded already."""
+        """
+        What doesn't match, or None. Shares in open orders may or may not have traded already, but a
+        sale never accounts for shares that were missing before it was placed.
+        """
         with self.lock:
             booked = {s: p['shares'] for s, p in self.book.positions.items()}
             open_shares = {'BUY': {}, 'SELL': {}}
             for order in self.book.orders:
+                if order.get('already_short'):
+                    continue
                 waiting = open_shares[order['side']]
                 waiting[order['symbol']] = waiting.get(order['symbol'], 0) + order['shares'] - order['filled']
         for held, shares in sorted(booked.items()):
@@ -308,6 +313,7 @@ class LiveExecutor:
             'placed_at': now.isoformat(),
             'filled': 0.0,
             'cost': 0.0,
+            'already_short': side == 'SELL' and symbol in self.unexplained,
         }
         with self.lock:
             self.book.orders.append(order)
@@ -423,6 +429,7 @@ class LiveExecutor:
             if missing <= SHARE_TOLERANCE:
                 self.unexplained.pop(symbol, None)
                 continue
+            self.unexplained.setdefault(symbol, None)
             try:
                 fill = self._book_hand_sale(symbol, missing, now)
             except Exception as e:

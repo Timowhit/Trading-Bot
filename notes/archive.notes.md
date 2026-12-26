@@ -207,6 +207,13 @@ Permanent record. Open work lives in [actions.md](actions.md). Add new records a
 - **Evidence:** `tests/test_kill_switch_and_crashes.py`, section "a real order left open". Simulated Robinhood only; not tried on Render or against a real broker.
 - **Outcome:** while the bot isn't running, the background thread books what filled and cancels the rest, repeats a failed cancellation and tells the owner. The activity record now says "Order cancelled" when Robinhood confirms it, not when the bot asks. Left open: the two known gaps on open orders in `docs/architecture/failure-modes.md`.
 
+### CLD-029: Keep missing shares from being hidden by the bot's own sale (QA-023)
+
+- **Source:** the check of CLD-028 against the code, 2026-12-26. **Owner:** Claude. **Final status:** Fixed, 2026-12-26, in force once its pull request merges.
+- **Finding QA-023 (defect, reproduced with a simulated Robinhood):** shares of a stock were missing without a sale, so the bot rightly bought nothing. When it then sold that stock, the open sale was taken as the reason for the gap, and the bot could buy another stock.
+- **Evidence:** `test_selling_the_rest_does_not_hide_missing_shares` in `tests/test_execution.py` failed in all 4 cases before the fix, and `test_live_bot_buys_nothing_while_shares_are_missing_without_a_sale` in `tests/test_automation.py` runs the whole loop. Simulated Robinhood only.
+- **Outcome:** a sale placed while shares are already missing is marked in the saved order and never explains the gap, also after a restart. Left open: CLD-028 (a way for the owner to settle the gap) and a known gap in `docs/architecture/failure-modes.md`, shares that vanish while a sale is already open.
+
 ## 2. Work finished before this list (moved from `Action.md`, 2026-12-24)
 
 "Owner" items were ticked by the owner and not re-checked. `Action.md` itself is in git history at commit `f415a59`.
