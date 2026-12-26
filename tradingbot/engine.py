@@ -34,7 +34,7 @@ def decide(signal, price, held_shares, avg_cost, cash, settings, allow_buy=True,
         cash: buying power available
         settings: dict with max_cash_per_stock, min_shares_to_buy,
                   limit_offset_pct, stop_loss_pct, take_profit_pct
-        allow_buy: False blocks new buys (e.g. same day as a stop-loss on this symbol)
+        allow_buy: False blocks new buys (same day as a stop-loss or a sale by hand of this symbol)
         room: risk.Room, the most a new position may cost; needed for every order that may be a buy
     """
     if price <= 0:
@@ -61,7 +61,7 @@ def decide(signal, price, held_shares, avg_cost, cash, settings, allow_buy=True,
 
     if signal == 'BUY':
         if not allow_buy:
-            return Decision(None, reason='Re-entry blocked until next trading day after a stop-loss')
+            return Decision(None, reason='Re-entry blocked until next trading day: sold by a stop-loss or sold by hand')
         budget = cash * settings.get('max_cash_per_stock', 0.15)
         limited = room is not None and room.dollars < budget
         shares = int((room.dollars if limited else budget) / price)

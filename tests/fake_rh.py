@@ -56,7 +56,7 @@ class FakeRobinhood:
         return {'cash': self.cash, 'equity': self.equity}
 
     def positions(self):
-        """What the orders filled so far leave, plus `outside`: changes made without the bot."""
+        """What the orders filled so far leave, plus `outside`: changes without an order, like a transfer."""
         if self.lookups_fail:
             raise ConnectionError('positions failed')
         held = dict(self.outside)
@@ -64,6 +64,36 @@ class FakeRobinhood:
             change = order['filled'] if order['side'] == 'BUY' else -order['filled']
             held[order['symbol']] = held.get(order['symbol'], 0) + change
         return held
+
+    def traded(self, symbol):
+        if self.lookups_fail:
+            raise ConnectionError('orders failed')
+        return [
+            {
+                'id': o['id'],
+                'side': o['side'],
+                'filled': o['filled'],
+                'average_price': o['average_price'],
+                'created_at': o['created_at'],
+            }
+            for o in self.placed
+            if o['symbol'] == symbol and o['filled']
+        ]
+
+    def trade_by_hand(self, side, symbol, shares, price, filled=None, created_at=None):
+        """An order the owner placed in the Robinhood app, filled at once unless `filled` says less."""
+        order = {
+            'id': str(uuid.uuid4()),
+            'key': None,
+            'side': side,
+            'symbol': symbol,
+            'quantity': shares,
+            'price': price,
+            'created_at': created_at or self.now(),
+        }
+        self.placed.append(order)
+        self.fill(order, shares if filled is None else filled, price)
+        return order
 
     def place(self, key, side, symbol, shares, limit):
         assert key not in [o['key'] for o in self.placed], 'the same order was sent twice'
@@ -81,6 +111,7 @@ class FakeRobinhood:
                 'state': 'confirmed',
                 'filled': 0.0,
                 'average_price': None,
+                'created_at': self.now(),
             }
             self.placed.append(order)
         if answer != 'accept':

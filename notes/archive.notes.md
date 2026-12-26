@@ -180,6 +180,12 @@ Permanent record. Open work lives in [actions.md](actions.md). Add new records a
 - **Evidence:** `tests/test_investment_limits.py`; figures in [the study](future/2026-12-26-missed-profit-gap.md).
 - **Outcome:** the default is 80% instead of 50%. A settings file that already holds 50% keeps it until the owner changes it on the Settings page.
 
+### CLD-023: Go on trading after the owner sells the bot's shares by hand
+
+- **Source:** the holdings check in pull request #41. **Owner:** Claude. **Final status:** Built, 2026-12-26, in force once its pull request merges.
+- **Evidence:** `tests/test_execution.py`, `tests/test_automation.py` and `tests/test_rh_agent.py`, against a simulated Robinhood. Whether Robinhood lists orders placed by hand the same way has not been checked (CLD-019).
+- **Outcome:** a sale by hand, full or partial, is booked from Robinhood's own order at the next price check and buying resumes. Nothing is guessed: missing shares without a matching sale still stop new positions. Follow-up: CLD-026.
+
 ## 2. Work finished before this list (moved from `Action.md`, 2026-12-24)
 
 "Owner" items were ticked by the owner and not re-checked. `Action.md` itself is in git history at commit `f415a59`.
