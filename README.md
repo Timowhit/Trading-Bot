@@ -10,7 +10,9 @@ risk limits and trades a simulated (**paper**) portfolio. It does not place real
 ## ✨ Features
 
 - **Dashboard** - The bot's paper portfolio and signals next to your real Robinhood holdings and options
-- **5 strategies, 2 styles** - Moving averages, RSI, Bollinger bands or MACD, decided during the day or once a day
+- **5 trading styles** - Intraday, daily swing, mid-term, long-term, and buy and hold
+- **6 rules for the first two** - Moving averages, RSI, Bollinger bands, MACD or staying invested
+- **Suggested stocks and funds** - Lists what suited your style on past prices, if you're not sure what to watch
 - **Continuous backtesting** - Tests your strategy after every trading day and recommends a better one
 - **Risk limits** - Stop-loss, daily loss limit, kill switch, and caps on how much is invested
 - **6 market presets** - Stocks and settings for different kinds of markets, with a preview of what they change
@@ -117,6 +119,7 @@ Trading-Bot/
 │   │   ├── pages.py           #     HTML pages
 │   │   ├── api.py             #     JSON endpoints (/api/..., /healthz)
 │   │   ├── backtests.py       #     Backtests page and its endpoints
+│   │   ├── suggestions.py     #     starts and shows a search for stocks to watch
 │   │   ├── agent.py           #     connecting the account for real orders
 │   │   ├── server.py          #     the production web server
 │   │   └── pwa.py             #     manifest, service worker, icons
@@ -126,7 +129,7 @@ Trading-Bot/
 │   ├── settings.py            #   default settings, bot_settings.json load/save, validation
 │   ├── notify.py              #   notifications: ntfy, Discord, Telegram, email
 │   ├── presets.py             #   the 6 market presets, market detection (SPY/VIXY)
-│   ├── strategy.py            #   the 5 strategies' signals
+│   ├── strategy.py            #   the strategies' signals
 │   ├── engine.py              #   signal + account → order decision (shared with backtests)
 │   ├── risk.py                #   limit prices, stop-loss/take-profit, PDT guard, daily loss limit
 │   ├── logs.py                #   The log: line format, bot.log, hiding secrets
@@ -137,6 +140,7 @@ Trading-Bot/
 │   ├── preferences.py         #   what you want: risk, holding time, strategies to consider
 │   ├── optimizer.py           #   walk-forward test of your strategy and its alternatives
 │   ├── autotest.py            #   runs that test after every trading day
+│   ├── suggestions.py         #   stocks and funds that suited the chosen strategy
 │   ├── backtest.py            #   replay history: python -m tradingbot.backtest
 │   ├── autopilot.py           #   keeps the bot running after restarts and errors
 │   ├── execution.py           #   paper fills and real orders behind one interface
@@ -339,8 +343,8 @@ With `trading_buffer = 0.02` (2%):
 
 ### Choosing a strategy
 
-**Settings → Strategy** picks the rule; every strategy works in both trading styles below and with
-every preset. Periods count prices: one per check intraday, one per day in swing mode.
+**Settings → Strategy** picks the rule for intraday and daily swing trading; every strategy below works in both
+and with every preset. Periods count prices: one per check intraday, one per day in swing mode.
 
 | Strategy | Buys when | Sells when | Kind |
 |---|---|---|---|
@@ -359,7 +363,7 @@ python -m tradingbot.backtest --symbols QQQ SPY --swing --set strategy=rsi
 python -m tradingbot.backtest --symbols QQQ SPY --swing --set strategy=sma_cross --set cross_slow=50
 ```
 
-### Trading styles: intraday or daily swing
+### Trading styles
 
 Pick one under **Settings → Trading Style**. Every preset works with either style.
 
@@ -375,6 +379,31 @@ Stop-loss, take-profit, position sizing and the paper portfolio work the same in
 they're checked at the daily decision time, not continuously, and the daily loss limit (which compares
 against the day's first check) has nothing to compare with, so it effectively applies to intraday only.
 The bot must be running at decision time; a missed day is simply skipped.
+
+Three more styles hold for longer. Each is a rule of its own, so the Strategy choice doesn't apply. They decide once a
+day like daily swing, never run on intraday prices, and need `timeframe` set to `swing` in the settings file.
+
+| Style (`strategy`) | Buys when | Sells when | Meant to hold |
+|---|---|---|---|
+| Mid-term (`mid_term`) | the price is above that of `mid_term_days` (126) trading days ago | it is `mid_term_buffer` (3%) below that price | weeks to months |
+| Long-term (`long_term`) | the price is above that of `long_term_days` (252) trading days ago | it is `long_term_buffer` (5%) below that price | months to years |
+| Buy and hold (`buy_hold`) | it isn't held yet and the limits leave room | never by itself | years |
+
+Your stop-loss and take-profit still sell in these styles, and the bot can buy the stock back the next trading day.
+To hold through falls, set the stop-loss to 0 or a larger number. The automatic backtest shows how your style did, but
+never puts you into one of these three and asks before taking you out of one.
+
+```bash
+python -m tradingbot.backtest --symbols SPY VTI --swing --set strategy=long_term
+```
+
+### Suggested stocks and funds
+
+**Settings → Stocks and ETFs to watch → Suggest stocks and funds** replays the style and strategy in the form on about
+40 large US companies and funds. It ranks them on the earlier years for your risk preference and shows the last year,
+which the ranking did not use, next to it. It leaves out what did worse than cash, what moves together with a better
+pick, and shares that cost more than one purchase may. Adding one only fills in your list; you still save it yourself.
+It needs a connected Robinhood login and a style that decides once a day. Past prices only, not advice.
 
 Backtest swing mode before using it. Live and backtest use the same SMA, so the results line up:
 

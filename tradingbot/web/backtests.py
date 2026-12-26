@@ -4,8 +4,7 @@ from flask import Blueprint, jsonify, redirect, render_template, request
 
 from ..autotest import apply_recommendation, settings_hash
 from ..credentials import credentials_exist
-from ..preferences import HORIZONS, RISK_PROFILES, preferences_from
-from ..strategy import STRATEGIES
+from ..preferences import HORIZONS, RISK_PROFILES, TESTED_STRATEGIES, preferences_from
 from .auth import require_auth
 from .context import S
 
@@ -24,7 +23,7 @@ def backtests_page():
         'backtests.html',
         risk_profiles=RISK_PROFILES,
         horizons=HORIZONS,
-        strategies=STRATEGIES,
+        strategies=TESTED_STRATEGIES,
     )
 
 

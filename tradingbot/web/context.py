@@ -30,6 +30,7 @@ class Services:
     env_file_path: str  # local .env holding Robinhood credentials
     price_history: Any  # tradingbot.price_history.PriceHistory
     tester: Any  # tradingbot.autotest.StrategyTester
+    finder: Any  # tradingbot.suggestions.StockFinder
     notifier: Any = None  # tradingbot.notify.Notifier
     autopilot: Any = None  # tradingbot.autopilot.Autopilot
     rh_agent: Any = None  # tradingbot.rh_agent.RobinhoodAgent, real orders

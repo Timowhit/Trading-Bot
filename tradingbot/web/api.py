@@ -17,7 +17,14 @@ from ..performance import compare_with_benchmark, round_trips, summarize, trades
 from ..presets import MARKET_PRESETS, PRESET_KEYS, preset_changes, preview_notes
 from ..price_history import BENCHMARK
 from ..secret_store import SECRET_KEYS
-from ..settings import PROTECTED_SETTINGS, make_market_clock, stocks_from, validate_risk_settings
+from ..settings import (
+    PROTECTED_SETTINGS,
+    is_swing,
+    make_market_clock,
+    stocks_from,
+    style_name,
+    validate_risk_settings,
+)
 from .auth import is_auth_enabled, require_auth
 from .context import S
 
@@ -87,7 +94,7 @@ def get_presets():
     return jsonify(MARKET_PRESETS)
 
 
-def _merged_settings(before, incoming):
+def merged_settings(before, incoming):
     """
     (settings, allowed, error): `before` with what the browser may change, validated.
     Secrets and bot-managed state can't be set from the browser.
@@ -112,7 +119,7 @@ def preview_settings():
     if not isinstance(incoming, dict):
         return jsonify({'success': False, 'message': 'Unknown preset'}), 400
     before = S.settings.load()
-    after, _, error = _merged_settings(before, incoming)
+    after, _, error = merged_settings(before, incoming)
     if error:
         return jsonify({'success': False, 'message': error}), 400
     with S.paper_lock:
@@ -161,7 +168,8 @@ def get_status():
     data['robinhood_login'] = S.rh_session.login_life() if S.rh_session.logged_in else None
     data['market'] = make_market_clock(settings).status()
     data['halted'] = settings.get('trading_halted')
-    data['timeframe'] = settings.get('timeframe', 'intraday')
+    data['timeframe'] = 'swing' if is_swing(settings) else 'intraday'
+    data['style'] = style_name(settings)
     data['swing_lead_minutes'] = settings.get('swing_decision_lead_minutes', 15)
     data['risk'] = {
         k: settings.get(k)
@@ -183,7 +191,7 @@ def handle_settings():
     if not isinstance(incoming, dict):
         return jsonify({'success': False, 'message': 'Expected a JSON object'}), 400
     before = S.settings.load()
-    settings, allowed, error = _merged_settings(before, incoming)
+    settings, allowed, error = merged_settings(before, incoming)
     warning = None
     if not error:
         known = stocks_from(before)

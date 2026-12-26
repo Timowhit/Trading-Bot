@@ -160,7 +160,7 @@ function updateMarketLine(data) {
         const decides = m.closes_at ? new Date(new Date(m.closes_at) - (data.swing_lead_minutes || 15) * 60000) : null;
         const done = data.swing && data.swing.decided_today;
         text =
-            'Market open · daily swing · ' +
+            `Market open · ${data.style} · ` +
             (done ? "today's decision is done" : decides ? 'decides at ' + time(decides) : 'decides near the close');
     } else if (m.open) {
         const closes = m.closes_at ? time(new Date(m.closes_at)) : '';
@@ -170,7 +170,7 @@ function updateMarketLine(data) {
             'Market closed · ' +
             (m.reason || '') +
             (m.next_open_label ? ' · next window ' + m.next_open_label : '') +
-            (swing ? ' · daily swing' : '');
+            (swing ? ` · ${data.style}` : '');
     }
     document.getElementById('marketText').textContent = text;
 

@@ -35,6 +35,7 @@ Each has a recommendation. Claude continues with other work until it is answered
 
 - [ ] **REQ-002** — Improve the strategies with automatic, continuous backtesting driven by the owner's preferences, with a page for the results. | Owner: Claude | Status: Needs Verification (merged in pull request #21; not yet run on the owner's stocks, see ENG-002) | Priority: P1 | Refs: T1, T12 and P3 in the old backlog
 - [ ] **REQ-003** — Trade automatically from the chosen strategy: paper by default, real account as an option, recovering from errors and restarts. It fixed QA-004, QA-005 and QA-011 (archived). Also covers the owner's rule on automatic strategy switches ([notes.md](notes.md) "Important decisions"). | Owner: Claude | Status: Needs Verification (merged in pull request #22 and tested against a simulated Robinhood; still to check on the hosted bot after ENG-007) | Priority: P0 | Refs: T7 in the old backlog
+- [ ] **REQ-005** — Mid-term, long-term and buy-and-hold trading styles, and suggested stocks and funds for an owner who is not sure what to watch. | Owner: Claude | Status: Needs Verification (built and tested on simulated prices; the suggestions have not yet run on Robinhood's prices, which Claude can't reach) | Priority: Unprioritized | Refs: `notes/future/2026-12-26-long-styles.md`
 
 ## 4. Claude can do alone
 

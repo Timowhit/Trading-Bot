@@ -112,6 +112,24 @@ def test_live_swing_matches_backtester_for_every_strategy(tmp_path, strategy):
     assert {'BUY', 'SELL', 'WAIT'} <= signals, (strategy, signals)
 
 
+@pytest.mark.parametrize('strategy', ['mid_term', 'long_term', 'buy_hold'])
+def test_live_long_styles_match_backtester(tmp_path, strategy):
+    """Over two years, as a year of prices passes before the long-term style has an opinion."""
+    from tradingbot.strategy import make_strategy
+
+    days = [dt.date(2024, 1, 2) + dt.timedelta(days=i) for i in range(560)]
+    closes = [100 + 25 * math.sin(i / 60) + (i % 7) * 0.4 for i in range(560)]
+    runner = make_runner(tmp_path, SeriesBroker(days, closes))
+    settings = {**default_settings(), 'strategy': strategy}
+    replay = make_strategy(settings, ['X'])
+    signals = set()
+    for day, close in zip(days, closes):
+        expected = replay.get_trade_signal('X', close)
+        assert runner._swing_strategy(settings, ['X'], day).get_trade_signal('X', close) == expected, day
+        signals.add(expected)
+    assert signals == ({'BUY'} if strategy == 'buy_hold' else {'BUY', 'SELL', 'HOLD', 'WAIT'})
+
+
 def test_backtest_swing_settings_mapping():
     mapped = backtest.swing_to_strategy({'swing_sma_days': 50, 'swing_buffer': 0.05, 'stop_loss_pct': 0.1})
     assert mapped == {'sma_window': 50, 'trading_buffer': 0.05, 'stop_loss_pct': 0.1}
@@ -233,6 +251,34 @@ def test_swing_needs_enough_daily_history(tmp_path):
     run_loop(runner, loops=3)
     assert runner.store.trades() == []
     assert runner.snapshot()['signals']['SWG'] == 'WAIT'
+
+
+@pytest.mark.parametrize('strategy', ['mid_term', 'long_term'])
+def test_long_styles_wait_for_enough_history(tmp_path, strategy):
+    runner = make_runner(tmp_path, SwingBroker(), {**SWING_SETTINGS, 'strategy': strategy})
+    runner.clock_factory = lambda settings: OpenClock(minutes_to_close=10)
+    run_loop(runner, loops=3)
+    assert runner.store.trades() == [] and runner.snapshot()['signals']['SWG'] == 'WAIT'
+
+
+def test_buy_hold_buys_once_a_day_at_most_and_never_without_a_price(tmp_path):
+    class NoQuote(SwingBroker):
+        price = 0.0
+
+        def latest_prices(self, symbols):
+            return dict.fromkeys(symbols, self.price)
+
+    broker = NoQuote()
+    # As if the file was edited by hand: the style must still decide near the close only
+    runner = make_runner(tmp_path, broker, {**SWING_SETTINGS, 'strategy': 'buy_hold', 'timeframe': 'intraday'})
+    runner.clock_factory = lambda settings: OpenClock(minutes_to_close=60)
+    broker.price = 90.0
+    run_loop(runner, loops=5)
+    assert broker.account_calls == 0
+    runner.clock_factory = lambda settings: OpenClock(minutes_to_close=10)
+    broker.price = 0.0
+    run_loop(runner, loops=5)
+    assert runner.store.trades() == []
 
 
 def test_status_and_settings_api(load_app):
