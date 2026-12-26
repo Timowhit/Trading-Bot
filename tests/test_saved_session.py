@@ -1,8 +1,10 @@
 """A saved Robinhood session (file or ROBINHOOD_TOKEN) must actually log robin_stocks in."""
 
 import base64
+import ntpath
 import os
 import pickle
+import posixpath
 
 import pytest
 import robin_stocks.robinhood.helper as rh_helper
@@ -25,6 +27,13 @@ def fake_profile_api(m, monkeypatch, valid_token='good-token'):
         return {'url': 'https://api.robinhood.com/accounts/1/'} if auth == f'Bearer {valid_token}' else None
 
     monkeypatch.setattr(m.rh.profiles, 'load_account_profile', load_account_profile)
+
+
+def test_app_tests_never_use_the_owners_session_file(load_app, tmp_path):
+    """QA-020: on Windows the home folder is USERPROFILE, so these tests wrote over the real Robinhood login."""
+    load_app()
+    assert ntpath.expanduser('~') == str(tmp_path)
+    assert posixpath.expanduser('~') == str(tmp_path)
 
 
 def test_existing_session_file_logs_in(load_app, monkeypatch):
@@ -90,6 +99,7 @@ def test_real_login_guard_passes_after_restore(load_app, monkeypatch):
     assert seen['auth'] == 'Bearer good-token'
 
 
+@pytest.mark.skipif(os.name == 'nt', reason='Windows has no owner-only permission bits')
 def test_restored_session_file_is_owner_only(load_app, monkeypatch):
     m, c, _ = load_app()
     tmp = m.RH_TOKEN_PATH + '.src'
