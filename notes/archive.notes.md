@@ -168,6 +168,12 @@ Permanent record. Open work lives in [actions.md](actions.md). Add new records a
 - **Evidence:** `tests/test_login_life.py`, against a simulated Robinhood; both pages checked in a browser with made-up dates. Renewing has not been tried with a real login.
 - **Outcome:** the dashboard and the Connect page show when the login ends, a warning and a daily message come in the last 3 days, and **Log in again now** renews it early. Before, a working login could not be renewed.
 
+### CLD-025: Look for strategies that miss less of a climb
+
+- **Source:** the owner, 2026-12-26: "There is still a large gap of missed out profit." **Owner:** Claude. **Final status:** Built, 2026-12-26, in force once its pull request merges.
+- **Evidence:** [the study](future/2026-12-26-missed-profit-gap.md); `tests/test_strategies.py`, `tests/test_swing.py` (live equals backtest). Not run on the owner's own funds.
+- **Outcome:** a new strategy, `trend_hold`, joins the ones the backtester tries. It beat RSI in two of three unseen periods and lost in one, so it is not a proven replacement. The gap can't be closed without larger falls. Follow-up: SHR-008.
+
 ## 2. Work finished before this list (moved from `Action.md`, 2026-12-24)
 
 "Owner" items were ticked by the owner and not re-checked. `Action.md` itself is in git history at commit `f415a59`.

@@ -14,6 +14,7 @@ from tradingbot.strategy import (
     RsiStrategy,
     SmaCrossStrategy,
     TradingStrategy,
+    TrendHoldStrategy,
     ema_series,
     make_strategy,
     rsi,
@@ -111,6 +112,41 @@ def test_macd_follows_the_trend():
     assert s.get_status('X')['indicator'].startswith('MACD')
 
 
+def trend_hold(**kwargs):
+    # 63 flat prices fill the slow average and the recent low
+    s = TrendHoldStrategy(['X'], **{'slow': 63, 'buffer': 0.05, 'rebound': 0.08, **kwargs})
+    assert feed(s, [100] * 63) == ['WAIT'] * 62 + ['HOLD']  # exactly on the average: no opinion
+    return s
+
+
+def test_trend_hold_owns_the_stock_above_its_average():
+    s = trend_hold()
+    assert feed(s, [101, 102, 103]) == ['BUY'] * 3
+
+
+def test_trend_hold_sells_only_past_the_buffer():
+    s = trend_hold()
+    assert feed(s, [96]) == ['HOLD']  # average 99.94: 4% below it
+    assert feed(s, [94]) == ['SELL']  # average 99.84: 5.8% below it
+
+
+def test_trend_hold_comes_back_after_a_rebound():
+    """Low 60, then 65 is 8.3% above it and above the 20-price average, far below the slow one."""
+    fall = [60] * 25
+    assert feed(trend_hold(), [*fall, 64.7, 65])[-2:] == ['SELL', 'BUY']
+    assert feed(trend_hold(rebound=0), [*fall, 65])[-1] == 'SELL'  # off: waits for the slow average
+    # The same rise in the middle of a fall, still under the 20-price average, is not a rebound
+    assert feed(trend_hold(), [60, 65])[-1] == 'SELL'
+
+
+def test_trend_hold_explains_itself():
+    s = trend_hold()
+    status = s.get_status('X')
+    assert status['hint_buy'] == 'Buys above $100.00, or once 8% above the recent low'
+    assert status['hint_sell'] == 'Sells below $95.00 unless rebounding'
+    assert status['buy_below'] is None and status['sell_above'] is None
+
+
 def test_history_is_bounded():
     for strategy in (RsiStrategy(['X']), MacdStrategy(['X']), TradingStrategy(['X'], 12, 0.01)):
         feed(strategy, range(1, 1000))
@@ -132,6 +168,7 @@ def test_sma_strategy_unchanged():
         ('bollinger', BollingerStrategy),
         ('sma_cross', SmaCrossStrategy),
         ('macd', MacdStrategy),
+        ('trend_hold', TrendHoldStrategy),
     ],
 )
 def test_factory(name, cls):
@@ -154,6 +191,9 @@ def test_factory_sma_follows_swing_settings():
         {'bb_std': 9},
         {'rsi_period': 'x'},
         {'bb_period': 5, 'bb_std': 2},
+        {'trend_slow': 5},
+        {'trend_buffer': -0.01},
+        {'trend_rebound': 'soon'},
     ],
 )  # a 5-bar 2σ band can never be crossed
 def test_validation_rejects(bad):
@@ -171,7 +211,7 @@ def test_backtest_runs_every_strategy(name):
     import math
 
     start = dt.datetime(2026, 1, 5, 16, tzinfo=dt.timezone.utc)
-    bars = [(start + dt.timedelta(days=i), 'X', 100 + 10 * math.sin(i / 8)) for i in range(200)]
+    bars = [(start + dt.timedelta(days=i), 'X', 100 + 10 * math.sin(i / 8)) for i in range(400)]
     result = backtest.run_backtest(bars, {'strategy': name})
     assert result['trades'] > 0, name
 

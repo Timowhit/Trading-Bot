@@ -40,6 +40,8 @@ prices the choice had not seen.
 - Survivorship bias: today's list of stocks was chosen knowing how they did.
 - On 100 sets of random prices (3 symbols, 5 years) 12 still produced a recommendation. A second
   100 sets gave 20, and 22 once the spread was charged (2026-12-25). The checks reduce luck; they don't remove it.
+- Picking the best of the last two years often picks badly. Why the bot trails buy and hold, with figures:
+  [notes/future/2026-12-26-missed-profit-gap.md](../../notes/future/2026-12-26-missed-profit-gap.md).
 - The daily loss limit is left out, as it can't trip with one decision a day.
 
 ## Tests

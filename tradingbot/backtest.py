@@ -12,7 +12,7 @@ Usage:
     # From Robinhood history (needs a saved Robinhood login on this computer)
     python -m tradingbot.backtest --symbols QQQ SPY --interval 5minute --span week
 
-    # Other strategies: sma (default), rsi, bollinger, sma_cross, macd
+    # Other strategies: sma (default), rsi, bollinger, sma_cross, macd, trend_hold
     python -m tradingbot.backtest --symbols QQQ --swing --set strategy=rsi --set rsi_buy_below=25
 
     # Daily swing mode: daily closes, swing_sma_days / swing_buffer (5 years by default)
@@ -68,6 +68,9 @@ BOT_KEYS = (
     'macd_fast',
     'macd_slow',
     'macd_signal',
+    'trend_slow',
+    'trend_buffer',
+    'trend_rebound',
 )
 # Assumed gap between buying and selling prices (0.0005 = 0.05%). An estimate for large, busy
 # stocks and funds, not a measurement: raise it for thinly traded ones.

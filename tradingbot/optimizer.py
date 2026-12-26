@@ -59,6 +59,9 @@ STRATEGY_KEYS = (
     'macd_fast',
     'macd_slow',
     'macd_signal',
+    'trend_slow',
+    'trend_buffer',
+    'trend_rebound',
     'stop_loss_pct',
     'take_profit_pct',
     'max_cash_per_stock',
@@ -75,6 +78,7 @@ PARAMETER_KEYS = {
     'bollinger': ('bb_period', 'bb_std'),
     'sma_cross': ('cross_fast', 'cross_slow'),
     'macd': ('macd_fast', 'macd_slow', 'macd_signal'),
+    'trend_hold': ('trend_slow', 'trend_buffer', 'trend_rebound'),
 }
 RISK_KEYS = ('stop_loss_pct', 'max_cash_per_stock')
 
@@ -107,6 +111,9 @@ def describe(settings):
         'bollinger': lambda: f'{p("bb_period")} days, {p("bb_std"):g} deviations',
         'sma_cross': lambda: f'{p("cross_fast")} / {p("cross_slow")} days',
         'macd': lambda: f'{p("macd_fast")} / {p("macd_slow")} / {p("macd_signal")} days',
+        'trend_hold': lambda: (
+            f'{p("trend_slow")} days, sell {p("trend_buffer"):.0%} below, buy back {p("trend_rebound"):.0%} above the low'
+        ),
     }[name]()
     stop = p('stop_loss_pct') or 0
     stop_text = f'{stop:.0%} stop-loss' if stop else 'no stop-loss'

@@ -181,6 +181,7 @@
                     <option value="bollinger">Bollinger Bands: buy below the lower band, sell above the upper</option>
                     <option value="sma_cross">Moving-average crossover: ride trends (fast above slow)</option>
                     <option value="macd">MACD: ride trends (MACD above its signal line)</option>
+                    <option value="trend_hold">Stay invested: hold, step aside in long declines, buy back on a rebound</option>
                 </select>
             </div>
             <div class="strategy-fields" data-strategy="sma">
@@ -272,6 +273,32 @@
                         <span class="input-suffix">prices</span>
                     </div>
                     <div class="help-text">12 / 26 / 9 is the classic setting.</div>
+                </div>
+            </div>
+            <div class="strategy-fields" data-strategy="trend_hold">
+                <div class="form-group">
+                    <label for="trendSlow">Slow Average</label>
+                    <div class="input-with-suffix">
+                        <input type="number" id="trendSlow" step="10" min="20" max="400" value="200">
+                        <span class="input-suffix">prices</span>
+                    </div>
+                    <div class="help-text">Holds while the price is above this average. Meant for daily swing mode.</div>
+                </div>
+                <div class="form-group">
+                    <label for="trendBufferPct">Sell Below the Average By</label>
+                    <div class="input-with-suffix">
+                        <input type="number" id="trendBufferPct" step="1" min="0" max="30" value="5">
+                        <span class="input-suffix">%</span>
+                    </div>
+                    <div class="help-text">Higher = fewer false exits, but larger falls before it sells.</div>
+                </div>
+                <div class="form-group">
+                    <label for="trendReboundPct">Buy Back After a Rebound of</label>
+                    <div class="input-with-suffix">
+                        <input type="number" id="trendReboundPct" step="1" min="0" max="50" value="8">
+                        <span class="input-suffix">%</span>
+                    </div>
+                    <div class="help-text">Rise from the lowest of the last 63 prices. 0 = wait until the price is above the average.</div>
                 </div>
             </div>
         </div>
