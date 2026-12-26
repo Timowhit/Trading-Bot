@@ -134,6 +134,5 @@ def test_strategy_page_never_applies_a_preset_by_itself(load_app):
     """QA-019: 30 idle seconds used to replace the owner's stocks with the suggested preset."""
     with open(os.path.join(ROOT, 'static', 'js', 'select_strategy.js')) as f:
         source = f.read()
-    calls = re.findall(r'(?<!function )\bapplySelectedStrategy\(', source)
-    assert len(calls) == 1  # from useSavedStrategy, which changes nothing
-    assert 'openDashboard();' in source.split('function startCountdown')[1].split('function ')[0]
+    assert not re.findall(r'(?<!function )\bapplySelectedStrategy\(', source)  # only the button calls it
+    assert 'setTimeout' not in source and 'setInterval' not in source

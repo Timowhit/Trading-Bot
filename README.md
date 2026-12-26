@@ -9,7 +9,7 @@ risk limits and trades a simulated (**paper**) portfolio. It does not place real
 
 ## ✨ Features
 
-- **Dashboard** - The bot's paper portfolio and signals next to your real Robinhood holdings and options
+- **Home** - Suggested next steps, and the bot's paper portfolio and signals next to your real Robinhood holdings and options
 - **5 trading styles** - Intraday, daily swing, mid-term, long-term, and buy and hold
 - **6 rules for the first two** - Moving averages, RSI, Bollinger bands, MACD or staying invested
 - **Suggested stocks and funds** - Lists what suited your style on past prices, if you're not sure what to watch
@@ -118,7 +118,7 @@ Trading-Bot/
 │   │   ├── connect.py         #     Robinhood credentials setup + Connect Robinhood
 │   │   ├── pages.py           #     HTML pages
 │   │   ├── api.py             #     JSON endpoints (/api/..., /healthz)
-│   │   ├── backtests.py       #     Backtests page and its endpoints
+│   │   ├── backtests.py       #     strategy tests, suggested next steps, and their endpoints
 │   │   ├── suggestions.py     #     starts and shows a search for stocks to watch
 │   │   ├── agent.py           #     connecting the account for real orders
 │   │   ├── server.py          #     the production web server
@@ -242,14 +242,14 @@ The dashboard listens on this computer only. To open it from your phone on the s
 
 | Page | URL | Description |
 | ---- | --- | ----------- |
-| Dashboard | `/` | Main portfolio view with controls |
-| Backtests | `/backtests` | Automatic strategy tests, your preferences and recommendations |
+| Home | `/` | Bot controls, balances, suggested next steps, watchlist |
+| Strategy: Recommended | `/backtests` | What is in use, automatic strategy tests, your preferences and recommendations |
+| Strategy: Pick a preset | `/select-strategy` | Ready-made settings for six kinds of market |
+| Results: Performance | `/performance` | Equity curve, comparison with SPY, profit calendar, win rate, drawdown, closed trades |
+| Results: Trades | `/journal` | Every bot trade with the reason, P/L and CSV export |
+| Results: Activity | `/activity` | Settings changes, starts, stops, halts and account switches |
+| Settings | `/settings` | Account, stocks, style and safety limits; everything else is folded under Advanced |
 | Stock | `/symbol/QQQ` | One stock: price chart with the bot's trades, and what would trigger the next one. Click a stock anywhere |
-| Journal | `/journal` | Every bot trade with the reason, P/L and CSV export |
-| Performance | `/performance` | Equity curve, comparison with SPY, profit calendar, win rate, drawdown, closed trades |
-| Activity | `/activity` | Settings changes, starts, stops, halts and account switches |
-| Strategy Select | `/select-strategy` | Choose trading strategy |
-| Settings | `/settings` | Configure stocks and parameters |
 | Setup | `/setup` | Credential configuration |
 
 ### Dashboard Controls
@@ -343,7 +343,7 @@ With `trading_buffer = 0.02` (2%):
 
 ### Choosing a strategy
 
-**Settings → Strategy** picks the rule for intraday and daily swing trading; every strategy below works in both
+**Settings → Strategy numbers** picks the rule for intraday and daily swing trading; every strategy below works in both
 and with every preset. Periods count prices: one per check intraday, one per day in swing mode.
 
 | Strategy | Buys when | Sells when | Kind |
@@ -415,8 +415,8 @@ python -m tradingbot.backtest --symbols QQQ SPY --swing --set swing_sma_days=50 
 ### Continuous backtesting
 
 While the app runs and Robinhood is connected, it re-tests your strategy after every trading day, and
-again whenever you change your stocks, strategy, stop-loss or preferences. Results are on the
-**Backtests** page.
+again whenever you change your stocks, strategy, stop-loss or preferences. Results are under
+**Strategy**.
 
 - **Your preferences** steer it: risk (conservative, balanced, aggressive), how long to hold (days, weeks,
   months), the largest fall you accept, and which strategies to consider.
@@ -568,14 +568,6 @@ should run at a time. If another program uses port 5000, close that program.
 2. Ensure all dependencies are installed: `pip install -r requirements.txt`
 3. Try accessing `http://127.0.0.1:5000` directly in your browser
 
-### Skip Strategy Selection
-
-To go directly to dashboard without strategy selection:
-
-```txt
-http://127.0.0.1:5000/?skip_strategy=1
-```
-
 ## 🔧 Windows Quick Launch
 
 Double-click `run_dashboard.bat` to start the bot, or create one:
@@ -590,7 +582,7 @@ python Trading_Bot_Dashboard.py
 
 The bot can message you when it buys or sells, when trading is halted (kill switch or daily loss
 limit), when it hits an error (at most once per 30 minutes for the same error), and with a summary
-after the market closes. Turn each one on or off under **Settings → Notifications**, then press
+after the market closes. Turn each one on or off under **Settings → Alerts**, then press
 **Send test notification**.
 
 Pick one or more channels and add their settings to `.env` (locally) or your Render environment,
@@ -626,6 +618,7 @@ so a slow or broken channel never delays trading. The daily summary is sent only
 | `/api/bot/halt` | POST | Kill switch: stop and stay stopped until resumed |
 | `/api/bot/resume` | POST | Clear a halt |
 | `/healthz` | GET | Health check (no login, no account data) |
+| `/api/next-steps` | GET | Suggestions for the Home page |
 | `/api/backtests` | GET | Strategy tests, newest first |
 | `/api/backtests/run`, `/apply` | POST | Test now, or use a recommended strategy |
 | `/api/journal` | GET | Trades (filters: `symbol`, `side`, `limit`) |

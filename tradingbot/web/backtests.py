@@ -1,9 +1,11 @@
-"""Backtests page and its JSON endpoints: latest result, history, run now, apply."""
+"""The tests and recommendation under Strategy, and their JSON endpoints: latest result, history, run now, apply."""
 
 from flask import Blueprint, jsonify, redirect, render_template, request
 
 from ..autotest import apply_recommendation, settings_hash
 from ..credentials import credentials_exist
+from ..next_steps import next_steps
+from ..optimizer import in_use
 from ..preferences import HORIZONS, RISK_PROFILES, TESTED_STRATEGIES, preferences_from
 from .auth import require_auth
 from .context import S
@@ -21,10 +23,21 @@ def backtests_page():
         return redirect('/setup')
     return render_template(
         'backtests.html',
+        in_use=in_use(S.settings.load()),
         risk_profiles=RISK_PROFILES,
         horizons=HORIZONS,
         strategies=TESTED_STRATEGIES,
     )
+
+
+@bp.route('/api/next-steps')
+@require_auth
+def api_next_steps():
+    """{'steps': [...]}: suggestions for the Home page. Each links to the page where the owner decides."""
+    settings = S.settings.load()
+    latest = S.store.latest_backtest()
+    current = bool(latest) and latest['settings_hash'] == settings_hash(settings)
+    return jsonify({'steps': next_steps(settings, latest, current, S.notifier.channel_names())})
 
 
 @bp.route('/api/backtests')

@@ -74,7 +74,6 @@ def initial_state():
         'equity': 0,  # Real account equity
         'trade_log': [],  # Recent trades shown on the dashboard (newest first)
         'configured_stocks': [],  # Symbols the user monitors
-        'strategy_shown_this_session': False,
         'active_preset': None,
     }
 

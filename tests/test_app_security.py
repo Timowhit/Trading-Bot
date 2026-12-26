@@ -198,5 +198,5 @@ def test_cloud_credentials_come_from_env(load_app, monkeypatch):
     assert m.check_credentials_exist()
     login(c, 'correct-horse')
     r = c.get('/')
-    assert r.status_code == 302 and '/setup' not in r.headers['Location']
+    assert r.status_code == 200 and b'id="killBtn"' in r.data  # Home, not /setup
     assert c.post('/api/setup/credentials', json={'username': 'x', 'password': 'y'}).status_code == 403

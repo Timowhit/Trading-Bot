@@ -38,66 +38,73 @@
         <svg id="equityChart" class="chart" role="img" aria-label="Equity over time"></svg>
     </div>
 
-    <div class="card">
-        <h2>Compared with holding SPY</h2>
-        <p class="muted" id="compareText" role="status">Loading SPY prices…</p>
-        <div id="compare" hidden>
-            <ul class="legend" id="compareLegend"></ul>
-            <svg id="compareChart" class="chart" role="img" tabindex="0" aria-label="Return of the bot and of SPY, day by day. Use the left and right arrow keys to read values."></svg>
-            <p class="chart-readout muted" id="compareReadout" aria-live="polite"></p>
+    <details class="card fold" id="compared">
+        <summary><span class="fold__title">Compared with holding SPY</span><span class="fold__about">The same money in SPY, day by day</span></summary>
+        <div class="fold__body">
+            <p class="muted" id="compareText" role="status">Loading SPY prices…</p>
+            <div id="compare" hidden>
+                <ul class="legend" id="compareLegend"></ul>
+                <svg id="compareChart" class="chart" role="img" tabindex="0" aria-label="Return of the bot and of SPY, day by day. Use the left and right arrow keys to read values."></svg>
+                <p class="chart-readout muted" id="compareReadout" aria-live="polite"></p>
+            </div>
         </div>
-    </div>
+    </details>
 
-    <div class="card">
-        <h2>Daily P/L</h2>
-        <svg id="dailyChart" class="chart" role="img" aria-label="Profit or loss per day"></svg>
-    </div>
-
-    <div class="card">
-        <h2>Profit calendar</h2>
-        <div class="calendar-head">
-            <button type="button" class="btn" id="monthBefore" data-click="earlierMonth" aria-label="Earlier month">‹</button>
-            <strong id="monthName" aria-live="polite"></strong>
-            <button type="button" class="btn" id="monthAfter" data-click="laterMonth" aria-label="Later month">›</button>
-            <span class="muted" id="monthTotal"></span>
-        </div>
-        <table class="calendar" aria-labelledby="monthName">
-            <thead><tr><th scope="col">Mon</th><th scope="col">Tue</th><th scope="col">Wed</th><th scope="col">Thu</th><th scope="col">Fri</th></tr></thead>
-            <tbody id="calendar"></tbody>
-        </table>
-    </div>
-
-    <div class="card">
-        <h2>Closed trades</h2>
-        <p class="muted" id="closedNote"></p>
-        <div class="table-wrap" role="region" aria-label="Closed trades" tabindex="0">
-            <table>
-                <thead><tr><th>Symbol</th><th>Held</th><th>P/L</th><th>Bought (ET)</th><th>Sold (ET)</th><th>Shares</th></tr></thead>
-                <tbody id="closedTrades"></tbody>
+    <details class="card fold" id="daily">
+        <summary><span class="fold__title">Daily profit and calendar</span><span class="fold__about">Profit or loss for each trading day</span></summary>
+        <div class="fold__body">
+            <svg id="dailyChart" class="chart" role="img" aria-label="Profit or loss per day"></svg>
+            <h2>Profit calendar</h2>
+            <div class="calendar-head">
+                <button type="button" class="btn" id="monthBefore" data-click="earlierMonth" aria-label="Earlier month">‹</button>
+                <strong id="monthName" aria-live="polite"></strong>
+                <button type="button" class="btn" id="monthAfter" data-click="laterMonth" aria-label="Later month">›</button>
+                <span class="muted" id="monthTotal"></span>
+            </div>
+            <table class="calendar" aria-labelledby="monthName">
+                <thead><tr><th scope="col">Mon</th><th scope="col">Tue</th><th scope="col">Wed</th><th scope="col">Thu</th><th scope="col">Fri</th></tr></thead>
+                <tbody id="calendar"></tbody>
             </table>
         </div>
-    </div>
+    </details>
 
-    <div class="card">
-        <h2>By stock</h2>
-        <div class="table-wrap" role="region" aria-label="Results by stock" tabindex="0">
-            <table>
-                <thead><tr><th>Symbol</th><th>Trades</th><th>Round trips</th><th>Win rate</th><th>Realized P/L</th><th>Open position</th></tr></thead>
-                <tbody id="bySymbol"></tbody>
-            </table>
+    <details class="card fold" id="closed">
+        <summary><span class="fold__title">Closed trades</span><span class="fold__about">How long each was held and what it made</span></summary>
+        <div class="fold__body">
+            <p class="muted" id="closedNote"></p>
+            <div class="table-wrap" role="region" aria-label="Closed trades" tabindex="0">
+                <table>
+                    <thead><tr><th>Symbol</th><th>Held</th><th>P/L</th><th>Bought (ET)</th><th>Sold (ET)</th><th>Shares</th></tr></thead>
+                    <tbody id="closedTrades"></tbody>
+                </table>
+            </div>
         </div>
-    </div>
+    </details>
+
+    <details class="card fold" id="stocks">
+        <summary><span class="fold__title">By stock</span><span class="fold__about">Trades, win rate and profit for each</span></summary>
+        <div class="fold__body">
+            <div class="table-wrap" role="region" aria-label="Results by stock" tabindex="0">
+                <table>
+                    <thead><tr><th>Symbol</th><th>Trades</th><th>Round trips</th><th>Win rate</th><th>Realized P/L</th><th>Open position</th></tr></thead>
+                    <tbody id="bySymbol"></tbody>
+                </table>
+            </div>
+        </div>
+    </details>
 
     {% if mode != 'LIVE' %}
-    <div class="card">
-        <h2>Paper portfolio</h2>
-        <p class="muted">Start the simulation over with fresh cash. This clears paper trades and equity history.
-            The bot must be stopped first.</p>
-        <div class="filters">
-            <input id="startingCash" aria-label="Starting cash" type="number" min="100" step="100" placeholder="Starting cash, e.g. 10000">
-            <button class="btn btn-danger" data-click="resetPaper">Reset paper portfolio</button>
+    <details class="card fold" id="reset">
+        <summary><span class="fold__title">Start the paper portfolio over</span><span class="fold__about">Clears paper trades and history</span></summary>
+        <div class="fold__body">
+            <p class="muted">Start the simulation over with fresh cash. This clears paper trades and equity history.
+                The bot must be stopped first.</p>
+            <div class="filters">
+                <input id="startingCash" aria-label="Starting cash" type="number" min="100" step="100" placeholder="Starting cash, e.g. 10000">
+                <button class="btn btn-danger" data-click="resetPaper">Reset paper portfolio</button>
+            </div>
         </div>
-    </div>
+    </details>
     {% endif %}
 </div>
 {% endblock %}

@@ -169,6 +169,30 @@ html[data-mode='LIVE'] .account--paper .big-number {
     margin-bottom: 14px;
 }
 
+/* ---------- Suggested next steps ---------- */
+.next-steps {
+    margin-bottom: 20px;
+}
+.next-steps ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 16px 32px;
+    margin-top: 12px;
+    list-style: none;
+}
+.next-steps strong {
+    color: var(--text-strong);
+    font-weight: 600;
+}
+.next-steps p {
+    color: var(--muted);
+    font-size: 0.92rem;
+}
+.next-steps a {
+    font-weight: 600;
+    font-size: 0.92rem;
+}
+
 /* ---------- Tables ---------- */
 .table-wrap {
     overflow-x: auto;
@@ -319,6 +343,11 @@ td.num,
     margin-top: 20px;
     color: var(--muted);
     font-size: 0.85rem;
+}
+
+/* No options held: the trades take the whole row */
+.pair:has(#optionsCard[hidden]) {
+    grid-template-columns: minmax(0, 1fr);
 }
 
 @media (max-width: 1100px) {

@@ -8,7 +8,8 @@ prices the choice had not seen.
 | `tradingbot/preferences.py` | Preferences, their validation, the setups they allow and the score that ranks results |
 | `tradingbot/optimizer.py` | `evaluate(history, settings)`: the walk-forward test. Pure: no network, database or clock |
 | `tradingbot/autotest.py` | `StrategyTester` (when to run, saving, notifying) and `apply_recommendation()` |
-| `tradingbot/web/backtests.py` | `/backtests` and `/api/backtests`, `/run`, `/apply` |
+| `tradingbot/next_steps.py` | Suggests a recommendation that can still be applied, on Home |
+| `tradingbot/web/backtests.py` | `/backtests` (Strategy: Recommended) and `/api/backtests`, `/run`, `/apply` |
 
 ## Invariants
 

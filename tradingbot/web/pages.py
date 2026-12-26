@@ -1,9 +1,10 @@
 """HTML pages. Each renders a template from templates/; the data comes from api.py."""
 
-from flask import Blueprint, abort, redirect, render_template, request
+from flask import Blueprint, abort, redirect, render_template
 
 from ..activity import GROUPS
 from ..credentials import credentials_exist
+from ..optimizer import in_use
 from ..presets import MARKET_PRESETS
 from ..settings import SYMBOL
 from .auth import cloud_locked_response, is_auth_enabled, is_authenticated, require_auth
@@ -21,7 +22,6 @@ def dashboard():
 
     If credentials are not configured, redirects to the setup page.
     If authentication is enabled and not logged in, redirects to login.
-    On first visit (session), redirects to strategy selection.
     Otherwise returns the dashboard HTML.
     """
     # In the cloud, never serve anything without a dashboard password
@@ -36,14 +36,6 @@ def dashboard():
     if is_auth_enabled() and not is_authenticated():
         return redirect('/login')
 
-    # Check if user wants to skip strategy selection
-    skip_strategy = request.args.get('skip_strategy', '0')
-
-    # Check if this is a fresh session that should show strategy selection
-    if not S.runner.snapshot().get('strategy_shown_this_session') and skip_strategy != '1':
-        S.runner.set(strategy_shown_this_session=True)
-        return redirect('/select-strategy')
-
     return render_template('dashboard.html')
 
 
@@ -51,16 +43,15 @@ def dashboard():
 @require_auth
 def strategy_select_page():
     """
-    Strategy selection page shown on startup.
+    Ready-made presets for market conditions, under Strategy.
 
     URL: http://127.0.0.1:5000/select-strategy
-    Allows user to choose between saved strategy or market-based presets.
     """
     # Check if credentials exist, redirect to setup if not
     if not credentials_exist(S.env_file_path):
         return redirect('/setup')
 
-    return render_template('select_strategy.html', presets=MARKET_PRESETS)
+    return render_template('select_strategy.html', presets=MARKET_PRESETS, in_use=in_use(S.settings.load()))
 
 
 @bp.route('/settings')

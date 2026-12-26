@@ -6,10 +6,6 @@
 .trading-account__message:not(:empty) {
     margin-top: 14px;
 }
-.trading-account h3 {
-    margin: 22px 0 8px;
-    font-size: 1rem;
-}
 .trading-account__activity {
     padding-left: 0;
     list-style: none;
@@ -26,4 +22,14 @@
 }
 .trading-account a {
     color: var(--text-strong); /* readable in both themes */
+}
+.trading-account__recent {
+    margin-top: 18px;
+}
+.trading-account__recent summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+.trading-account__recent ol {
+    margin: 10px 0;
 }

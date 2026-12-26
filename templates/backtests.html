@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% block title %}Backtests · Trading Bot{% endblock %}
+{% block title %}Strategy · Trading Bot{% endblock %}
 {% block nav %}backtests{% endblock %}
 {% block head %}
     <link rel="stylesheet" href="{{ asset('css/app.css') }}">
@@ -9,7 +9,7 @@
 <div class="container">
     <header class="page-header">
         <div>
-            <h1>Backtests</h1>
+            <h1>Strategy</h1>
             <p class="subtitle">Your strategy is tested against alternatives that fit your preferences, after every trading day.</p>
         </div>
         <button type="button" class="btn" id="runButton" data-click="runNow">Test now</button>
@@ -17,9 +17,15 @@
 
     <p class="muted" id="status" role="status"></p>
 
+    {% include '_in_use.html' %}
+
     <section class="card" aria-labelledby="verdictTitle">
         <h2 id="verdictTitle">Loading…</h2>
         <p id="verdictText"></p>
+        <div id="yearly" hidden>
+            <p class="muted">Return per year, on days the test had not seen:</p>
+            <dl class="yearly" id="yearlyRows"></dl>
+        </div>
         <p class="muted" id="verdictNote"></p>
         <div class="table-wrap" role="region" aria-label="Settings that would change" tabindex="0" id="changes" hidden>
             <table>
@@ -31,90 +37,97 @@
         <button type="button" class="btn btn-primary" id="applyButton" data-click="applyRun" hidden>Use this strategy</button>
     </section>
 
-    <div id="results" hidden>
-        <section class="card">
-            <h2>Results on days the test had not seen</h2>
-            <p class="muted" id="period"></p>
-            <div class="table-wrap" role="region" aria-label="Results of each approach" tabindex="0">
-                <table>
-                    <thead><tr><th>Approach</th><th>Per year</th><th>Total</th><th>Largest fall</th><th>Typical year</th><th>Bad year / good year</th><th>Chance of a losing year</th></tr></thead>
-                    <tbody id="outcomes"></tbody>
-                </table>
-            </div>
-            <p class="muted" id="overfit"></p>
-        </section>
-
-        <section class="card">
-            <h2>Growth of $1</h2>
-            <ul class="legend" id="legend"></ul>
-            <svg id="growthChart" class="chart" role="img" tabindex="0" aria-label="Growth of one dollar for each approach. Use the left and right arrow keys to read values."></svg>
-            <p class="chart-readout muted" id="readout" aria-live="polite"></p>
-        </section>
-
-        <section class="card">
-            <h2>Checks before a change is recommended</h2>
-            <ul class="checks" id="checks"></ul>
-        </section>
-
-        <details class="card">
-            <summary>Quarter by quarter</summary>
-            <div class="table-wrap" role="region" aria-label="Results by quarter" tabindex="0">
-                <table>
-                    <thead><tr><th>Quarter</th><th>Picked from the two years before</th><th>Result</th><th>Your strategy</th><th>Buy and hold</th></tr></thead>
-                    <tbody id="folds"></tbody>
-                </table>
-            </div>
-        </details>
-    </div>
-
-    <section class="card">
-        <h2>Your preferences</h2>
-        <form data-submit="savePreferences">
-            <div class="preference-grid">
-                <div>
-                    <label for="risk">Risk</label>
-                    <select id="risk">
-                        {% for key, profile in risk_profiles.items() %}
-                            <option value="{{ key }}">{{ profile.label }} (falls up to {{ '%.0f' | format(profile.max_drawdown_pct * 100) }}%)</option>
-                        {% endfor %}
-                    </select>
+    <details class="card fold" id="preferences">
+        <summary><span class="fold__title">Your preferences</span><span class="fold__about">Risk, how long to hold, what to consider, automatic tests</span></summary>
+        <div class="fold__body">
+            <form data-submit="savePreferences">
+                <div class="preference-grid">
+                    <div>
+                        <label for="risk">Risk</label>
+                        <select id="risk">
+                            {% for key, profile in risk_profiles.items() %}
+                                <option value="{{ key }}">{{ profile.label }} (falls up to {{ '%.0f' | format(profile.max_drawdown_pct * 100) }}%)</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label for="horizon">How long to hold</label>
+                        <select id="horizon">
+                            {% for key, horizon in horizons.items() %}<option value="{{ key }}">{{ horizon.label }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label for="limit">Largest fall you accept (%)</label>
+                        <input id="limit" type="number" min="2" max="90" step="any" placeholder="From risk level">
+                    </div>
                 </div>
-                <div>
-                    <label for="horizon">How long to hold</label>
-                    <select id="horizon">
-                        {% for key, horizon in horizons.items() %}<option value="{{ key }}">{{ horizon.label }}</option>{% endfor %}
-                    </select>
-                </div>
-                <div>
-                    <label for="limit">Largest fall you accept (%)</label>
-                    <input id="limit" type="number" min="2" max="90" step="any" placeholder="From risk level">
-                </div>
-            </div>
-            <fieldset>
-                <legend>Strategies to consider</legend>
-                {% for key, label in strategies.items() %}
-                    <label class="choice"><input type="checkbox" name="strategies" value="{{ key }}"> {{ label }}</label>
-                {% endfor %}
-            </fieldset>
-            <fieldset>
-                <legend>Automation</legend>
-                <label class="choice"><input type="checkbox" id="autoTest"> Test after every trading day and when my setup changes</label>
-                <label class="choice"><input type="checkbox" id="autoApply"> On paper money, switch to a recommended strategy automatically, including its stop-loss and position size. You are asked first with real money, and before intraday trading or a mid-term, long-term or buy-and-hold style ends.</label>
-            </fieldset>
-            <button type="submit" class="btn">Save preferences</button>
-            <p class="muted" id="saveNote" role="status"></p>
-        </form>
-    </section>
-
-    <section class="card">
-        <h2>Earlier tests</h2>
-        <div class="table-wrap" role="region" aria-label="Earlier tests" tabindex="0">
-            <table>
-                <thead><tr><th>Prices through</th><th>Result</th><th>Per year</th><th>Largest fall</th><th>Applied</th></tr></thead>
-                <tbody id="history"></tbody>
-            </table>
+                <fieldset>
+                    <legend>Strategies to consider</legend>
+                    {% for key, label in strategies.items() %}
+                        <label class="choice"><input type="checkbox" name="strategies" value="{{ key }}"> {{ label }}</label>
+                    {% endfor %}
+                </fieldset>
+                <fieldset>
+                    <legend>Automation</legend>
+                    <label class="choice"><input type="checkbox" id="autoTest"> Test after every trading day and when my setup changes</label>
+                    <label class="choice"><input type="checkbox" id="autoApply"> On paper money, switch to a recommended strategy automatically, including its stop-loss and position size. You are asked first with real money, and before intraday trading or a mid-term, long-term or buy-and-hold style ends.</label>
+                </fieldset>
+                <button type="submit" class="btn">Save preferences</button>
+                <p class="muted" id="saveNote" role="status"></p>
+            </form>
         </div>
-    </section>
+    </details>
+
+    <details class="card fold" id="results" hidden>
+        <summary><span class="fold__title">Full test results</span><span class="fold__about">Every figure, growth of $1, checks, quarter by quarter</span></summary>
+        <div class="fold__body">
+            <section>
+                <h2>Results on days the test had not seen</h2>
+                <p class="muted" id="period"></p>
+                <div class="table-wrap" role="region" aria-label="Results of each approach" tabindex="0">
+                    <table>
+                        <thead><tr><th>Approach</th><th>Per year</th><th>Total</th><th>Largest fall</th><th>Typical year</th><th>Bad year / good year</th><th>Chance of a losing year</th></tr></thead>
+                        <tbody id="outcomes"></tbody>
+                    </table>
+                </div>
+                <p class="muted" id="overfit"></p>
+            </section>
+
+            <section>
+                <h2>Growth of $1</h2>
+                <ul class="legend" id="legend"></ul>
+                <svg id="growthChart" class="chart" role="img" tabindex="0" aria-label="Growth of one dollar for each approach. Use the left and right arrow keys to read values."></svg>
+                <p class="chart-readout muted" id="readout" aria-live="polite"></p>
+            </section>
+
+            <section>
+                <h2>Checks before a change is recommended</h2>
+                <ul class="checks" id="checks"></ul>
+            </section>
+
+            <section>
+                <h2>Quarter by quarter</h2>
+                <div class="table-wrap" role="region" aria-label="Results by quarter" tabindex="0">
+                    <table>
+                        <thead><tr><th>Quarter</th><th>Picked from the two years before</th><th>Result</th><th>Your strategy</th><th>Buy and hold</th></tr></thead>
+                        <tbody id="folds"></tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+    </details>
+
+    <details class="card fold" id="earlier">
+        <summary><span class="fold__title">Earlier tests</span><span class="fold__about">What each test found and what was applied</span></summary>
+        <div class="fold__body">
+            <div class="table-wrap" role="region" aria-label="Earlier tests" tabindex="0">
+                <table>
+                    <thead><tr><th>Prices through</th><th>Result</th><th>Per year</th><th>Largest fall</th><th>Applied</th></tr></thead>
+                    <tbody id="history"></tbody>
+                </table>
+            </div>
+        </div>
+    </details>
 
     <p class="muted">Tests use daily closing prices, include the price given up on each order, and leave out dividends and taxes.
         Past results don't predict future ones.</p>

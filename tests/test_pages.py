@@ -22,6 +22,7 @@ def test_every_template_compiles():
     'path',
     [
         '/',
+        '/?skip_strategy=1',  # the old address of the dashboard, still in bookmarks
         '/setup',
         '/login',
         '/setup-password',
@@ -78,7 +79,7 @@ def test_static_files_referenced_by_templates_are_served(load_app):
         '/symbol/QQQ',
         '/performance',
         '/activity',
-        '/?skip_strategy=1',
+        '/',
     ],
 )
 def test_every_page_loads_the_shared_theme_first(load_app, path):
@@ -109,7 +110,7 @@ PAGES = [
     '/symbol/QQQ',
     '/performance',
     '/activity',
-    '/?skip_strategy=1',
+    '/',
 ]
 INLINE_HANDLER = re.compile(r'\son[a-z]+\s*=', re.I)
 
@@ -161,27 +162,89 @@ def test_every_data_action_names_a_function_in_the_page_script(load_app):
             assert re.search(rf'^(async )?function {name}\(', source, re.M), (path, name)
 
 
+# path: (section, sub-tab or None when the section is one page)
 APP_PAGES = {
-    '/?skip_strategy=1': 'Dashboard',
-    '/select-strategy': 'Strategy',
-    '/backtests': 'Backtests',
-    '/journal': 'Journal',
-    '/performance': 'Performance',
-    '/activity': 'Activity',
-    '/settings': 'Settings',
+    '/': ('Home', None),
+    '/symbol/QQQ': ('Home', None),
+    '/backtests': ('Strategy', 'Recommended'),
+    '/select-strategy': ('Strategy', 'Pick a preset'),
+    '/performance': ('Results', 'Performance'),
+    '/journal': ('Results', 'Trades'),
+    '/activity': ('Results', 'Activity'),
+    '/settings': ('Settings', None),
 }
 
 
-@pytest.mark.parametrize('path,current', APP_PAGES.items())
-def test_app_pages_share_the_site_header(load_app, monkeypatch, path, current):
+def signed_in(load_app, monkeypatch):
     m, c, _ = load_app()
     monkeypatch.setenv('ROBINHOOD_USERNAME', 'me')  # without credentials these pages redirect to /setup
     monkeypatch.setenv('ROBINHOOD_PASSWORD', 'pw')
+    return m, c
+
+
+@pytest.mark.parametrize('path,place', APP_PAGES.items())
+def test_app_pages_share_the_site_header(load_app, monkeypatch, path, place):
+    m, c = signed_in(load_app, monkeypatch)
     html = c.get(path).get_data(as_text=True)
+    section, tab = place
     assert 'class="site-header"' in html and 'class="skip-link"' in html and 'class="site-footer"' in html
-    assert re.search(rf'aria-current="page">{current}</a>', html)
-    assert len(re.findall(r'aria-current="page"', html)) == 1
+    main_nav = html.split('aria-label="Main"')[1].split('</nav>')[0]
+    assert re.findall(r'>([^<>]+)</a>', main_nav) == ['Home', 'Strategy', 'Results', 'Settings']
+    assert re.findall(r'aria-current="(?:page|true)">([^<]+)</a>', main_nav) == [section]
+    assert re.findall(r'aria-current="page">([^<]+)</a>', html) == [tab or section]
+    assert ('class="sub-nav"' in html) == bool(tab)
     assert 'id="modeBadge"' in html and '<main id="main-content">' in html
+
+
+def test_every_app_page_is_one_or_two_taps_from_home(load_app, monkeypatch):
+    m, c = signed_in(load_app, monkeypatch)
+    links = lambda path: set(re.findall(r'<a href="(/[^"#?]*)"', c.get(path).get_data(as_text=True)))  # noqa: E731
+    reached = links('/')
+    for path in list(reached):
+        if path in APP_PAGES:
+            reached |= links(path)
+    assert {path for path in APP_PAGES if not path.startswith('/symbol')} <= reached
+
+
+def test_the_app_opens_on_home_with_the_kill_switch(load_app, monkeypatch):
+    m, c = signed_in(load_app, monkeypatch)
+    for _ in range(2):  # the first visit used to lead to the strategy page
+        r = c.get('/')
+        assert r.status_code == 200 and b'data-click="killSwitch"' in r.data
+
+
+def test_links_to_a_section_of_a_page_lead_somewhere(load_app, monkeypatch):
+    """/settings#alerts opens that folded section (static/js/site.js), so its id must exist."""
+    m, c = signed_in(load_app, monkeypatch)
+    root = os.path.dirname(TEMPLATES)
+    sources = [os.path.join(TEMPLATES, n) for n in os.listdir(TEMPLATES)]
+    sources.append(os.path.join(root, 'tradingbot', 'next_steps.py'))
+    found = set()
+    for name in sources:
+        with open(name, encoding='utf-8') as f:
+            found |= set(re.findall(r"""['"](/[a-z-]+)#([\w-]+)['"]""", f.read()))
+    assert len(found) >= 4
+    for path, anchor in found:
+        assert f'id="{anchor}"' in c.get(path).get_data(as_text=True), (path, anchor)
+
+
+def test_safety_limits_and_the_account_are_not_folded_away(load_app, monkeypatch):
+    m, c = signed_in(load_app, monkeypatch)
+    html = c.get('/settings').get_data(as_text=True)
+    shown = re.sub(r'<details.*?</details>', '', html, flags=re.S)
+    for control in ('stocks', 'maxCash', 'stopLossPct', 'maxDailyLossPct', 'realAccountForm', 'paperAccountForm'):
+        assert f'id="{control}"' in shown, control
+
+
+def test_every_setting_the_script_reads_is_on_the_settings_page(load_app, monkeypatch):
+    """A control lost in a move would stop the form from loading or saving."""
+    m, c = signed_in(load_app, monkeypatch)
+    html = c.get('/settings').get_data(as_text=True)
+    with open(os.path.join(os.path.dirname(TEMPLATES), 'static', 'js', 'settings.js')) as f:
+        source = f.read()
+    ids = set(re.findall(r"getElementById\('(\w+)'\)", source)) | set(re.findall(r"^    \['(\w+)', '", source, re.M))
+    assert len(ids) > 40
+    assert not [i for i in ids if html.count(f'id="{i}"') != 1]
 
 
 @pytest.mark.parametrize('path', ['/login', '/setup', '/setup-password', '/auth-robinhood'])
@@ -219,7 +282,7 @@ def signed_in_dashboard(load_app, monkeypatch, mode='PAPER'):
     monkeypatch.setenv('ROBINHOOD_USERNAME', 'me')
     monkeypatch.setenv('ROBINHOOD_PASSWORD', 'pw')
     m.SETTINGS.update(trading_mode=mode.lower())
-    return c.get('/?skip_strategy=1').get_data(as_text=True)
+    return c.get('/').get_data(as_text=True)
 
 
 @pytest.mark.parametrize(

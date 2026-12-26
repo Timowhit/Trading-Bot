@@ -53,7 +53,21 @@ fieldset {
 .card > p + p {
     margin-top: 10px;
 }
-summary {
-    cursor: pointer;
+.fold__body > section + section {
+    margin-top: 28px;
+}
+.yearly {
+    max-width: 420px;
+    margin: 6px 0 12px;
+}
+.yearly > div {
+    display: flex;
+    justify-content: space-between;
+    padding: 7px 0;
+    border-bottom: 1px solid var(--border);
+}
+.yearly dd {
+    color: var(--text-strong);
     font-weight: 600;
+    font-variant-numeric: tabular-nums;
 }

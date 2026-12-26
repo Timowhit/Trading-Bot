@@ -7,7 +7,7 @@ Layout (same idea as an Express app with routers):
     agent.py    signing in to Robinhood Agentic Trading, for real orders
     pages.py    HTML pages: dashboard, strategy, settings, journal, performance
     api.py      JSON endpoints under /api, plus /healthz
-    backtests.py  Backtests page and its endpoints
+    backtests.py  strategy tests under Strategy, the suggested next steps, and their endpoints
     suggestions.py  stocks and funds that suit a strategy
     pwa.py      manifest, service worker and icons (installable app)
 """
