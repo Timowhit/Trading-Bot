@@ -20,7 +20,7 @@ From the owner, 2026-12-24 (part spoken): improve the trading strategies; backte
 
 The order Claude proposes. Each step depends on the one before.
 
-1. **Finish the goals in progress:** check REQ-002 and REQ-003 on the hosted bot (REQ-001 and REQ-004 are done). CLD-008 runs alongside.
+1. **Finish the goals in progress:** check REQ-002 and REQ-003 on the hosted bot (REQ-001 and REQ-004 are done).
 2. **Close the P0 fixes:** CLD-002, CLD-003, CLD-004 and CLD-017 are fixed (archived).
 3. **Collect evidence:** reconnect Robinhood (ENG-007), test on real prices (ENG-002), then run the paper trial (ENG-005) while the rest of the list is built.
 4. **Consider real money:** meet the [five conditions](../docs/architecture/automated-trading.md#before-real-orders) (ENG-005, ENG-008, CLD-024); the owner then makes the switch (ENG-006).

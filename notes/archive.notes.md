@@ -193,6 +193,13 @@ Permanent record. Open work lives in [actions.md](actions.md). Add new records a
 - **Evidence:** `tests/test_kill_switch_and_crashes.py`: 9 of its 28 tests failed before the fix. The crash tests, which kill the whole program right after a buy, a sale, a sent order and a halt, passed without a change. Paper and a simulated real account only; not tried on Render (CLD-024) or against a real broker.
 - **Outcome:** a halt counts from the moment it is pressed and is checked again right before every order. If it can't be saved, the bot stays stopped, and the page and a notification say that a restart would end it. Found and left open: QA-021 (CLD-027).
 
+### CLD-008: Serve the dashboard with a production web server, on Windows too (QA-022)
+
+- **Source:** the owner's list. **Owner:** Claude. **Final status:** Done, 2026-12-26. Merged in pull request #19 and live on Render since 2026-12-25; run on Windows in pull request #48.
+- **Evidence:** the `windows` job in `.github/workflows/tests.yml` runs every test on Windows, starts the dashboard with `run_dashboard.bat` (`scripts/check_windows_launch.ps1`), and checks that waitress answers and a second copy stops. It runs on GitHub's Windows machine, not on the owner's computer.
+- **Finding QA-022 (defect in the tests, reproduced):** on Windows the tests used the real home folder, so running them there wrote over the saved Robinhood login in `.tokens\robinhood.pickle`. The bot itself was not affected. Fixed in #48 with `test_app_tests_never_use_the_owners_session_file` in `tests/test_saved_session.py`, which failed before the fix.
+- **Outcome:** every pull request is checked on Windows as well as Linux.
+
 ### CLD-027: Cancel real orders left open while the bot is halted or stopped (QA-021)
 
 - **Source:** QA-021, found by the crash tests of CLD-026. **Owner:** Claude. **Final status:** Fixed, 2026-12-26, in force once its pull request merges.

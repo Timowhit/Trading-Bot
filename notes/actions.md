@@ -48,7 +48,7 @@ Each has a recommendation. Claude continues with other work until it is answered
 
 ### 4.2 Running reliably
 
-- [ ] **CLD-008** — Serve the dashboard with a production web server instead of Flask's development server. It must stay a single process, or two copies of the bot would trade. | Owner: Claude | Status: Needs Verification (merged in #19 and live on Render since 2026-12-25; still to be run once on Windows) | Priority: P1 | Refs: `Trading_Bot_Dashboard.py`, `render.yaml`
+Nothing open at the moment.
 
 ### 4.3 Pages
 

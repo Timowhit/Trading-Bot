@@ -30,7 +30,7 @@ def fake_profile_api(m, monkeypatch, valid_token='good-token'):
 
 
 def test_app_tests_never_use_the_owners_session_file(load_app, tmp_path):
-    """QA-020: on Windows the home folder is USERPROFILE, so these tests wrote over the real Robinhood login."""
+    """QA-022: on Windows the home folder is USERPROFILE, so these tests wrote over the real Robinhood login."""
     load_app()
     assert ntpath.expanduser('~') == str(tmp_path)
     assert posixpath.expanduser('~') == str(tmp_path)
