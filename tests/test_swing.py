@@ -94,7 +94,7 @@ def test_live_swing_signals_match_backtester(tmp_path, sma_days, buffer):
     assert {'BUY', 'SELL', 'WAIT'} <= signals  # the series exercises every branch
 
 
-@pytest.mark.parametrize('strategy', ['rsi', 'bollinger', 'sma_cross', 'macd'])
+@pytest.mark.parametrize('strategy', ['rsi', 'bollinger', 'sma_cross', 'macd', 'trend_hold'])
 def test_live_swing_matches_backtester_for_every_strategy(tmp_path, strategy):
     """Same parity check through make_strategy, for the other strategies."""
     from tradingbot.strategy import make_strategy

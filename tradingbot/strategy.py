@@ -8,6 +8,7 @@ history. The engine (engine.py) then applies position sizing and risk rules.
     bollinger  Buy below the lower Bollinger Band, sell above the upper band
     sma_cross  Trend following: hold while a fast SMA is above a slow SMA
     macd       Trend following: hold while the MACD line is above its signal line
+    trend_hold Stay invested; leave in a long decline and come back early after a rebound
 
 Pick one with the `strategy` setting; make_strategy() builds it. The live bot,
 swing mode and the backtester all go through make_strategy, so a backtest runs
@@ -22,6 +23,7 @@ STRATEGIES = {
     'bollinger': 'Bollinger Bands',
     'sma_cross': 'Moving-average crossover (trend)',
     'macd': 'MACD (trend)',
+    'trend_hold': 'Stay invested, step aside in declines',
 }
 
 
@@ -308,6 +310,61 @@ class MacdStrategy(PriceStrategy):
         }
 
 
+TREND_FAST_BARS = 20  # a rebound must also be above the average of this many prices
+TREND_LOW_BARS = 63  # a rebound is measured from the lowest of this many prices (a quarter of days)
+
+
+class TrendHoldStrategy(PriceStrategy):
+    """
+    Own the stock unless it is in a long decline.
+
+    BUY while the price is above its slow average, and earlier than that after a rebound: at
+    least `rebound` above its recent low and above its fast average. SELL when the price is more
+    than `buffer` below the slow average and there is no rebound. In between, HOLD.
+
+    Args:
+        slow: prices in the slow average
+        buffer: how far below it the price may fall before selling (0.05 = 5%)
+        rebound: rise from the recent low that counts as a rebound (0.08 = 8%, 0 = off)
+    """
+
+    name = 'trend_hold'
+
+    def __init__(self, stocks, slow=200, buffer=0.05, rebound=0.08):
+        super().__init__(stocks)
+        self.slow, self.buffer, self.rebound = slow, buffer, rebound
+        self.lookback = max(slow, TREND_LOW_BARS)
+
+    def slow_average(self, history):
+        return sum(history[-self.slow :]) / self.slow
+
+    def rebounding(self, history):
+        if not self.rebound:
+            return False
+        price = history[-1]
+        fast = sum(history[-TREND_FAST_BARS:]) / TREND_FAST_BARS
+        return price >= min(history[-TREND_LOW_BARS:]) * (1 + self.rebound) and price > fast
+
+    def _signal(self, history):
+        price, slow = history[-1], self.slow_average(history)
+        if price > slow or self.rebounding(history):
+            return 'BUY'
+        if price < slow * (1 - self.buffer):
+            return 'SELL'
+        return 'HOLD'
+
+    def _status(self, history):
+        slow = self.slow_average(history)
+        rebound = f', or once {self.rebound:.0%} above the recent low' if self.rebound else ''
+        return {
+            'sma': slow,
+            'price_sma_ratio': history[-1] / slow if slow else None,
+            'indicator': f'{self.slow}-price average {_money(slow)}',
+            'hint_buy': f'Buys above {_money(slow)}{rebound}',
+            'hint_sell': f'Sells below {_money(slow * (1 - self.buffer))}' + (' unless rebounding' if rebound else ''),
+        }
+
+
 def make_strategy(settings, stocks):
     """The strategy chosen in settings (default: SMA). SMA follows the intraday/swing style."""
     from .settings import strategy_params  # local import: settings imports nothing from here
@@ -330,6 +387,13 @@ def make_strategy(settings, stocks):
             int(settings.get('macd_fast', 12)),
             int(settings.get('macd_slow', 26)),
             int(settings.get('macd_signal', 9)),
+        )
+    if name == 'trend_hold':
+        return TrendHoldStrategy(
+            stocks,
+            int(settings.get('trend_slow', 200)),
+            float(settings.get('trend_buffer', 0.05)),
+            float(settings.get('trend_rebound', 0.08)),
         )
     window, buffer = strategy_params(settings)
     return TradingStrategy(stocks, window, buffer)

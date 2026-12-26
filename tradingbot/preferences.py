@@ -61,6 +61,10 @@ def _macd(fast, slow, signal):
     return {'strategy': 'macd', 'macd_fast': fast, 'macd_slow': slow, 'macd_signal': signal}
 
 
+def _trend_hold(slow, buffer, rebound):
+    return {'strategy': 'trend_hold', 'trend_slow': slow, 'trend_buffer': buffer, 'trend_rebound': rebound}
+
+
 # Short on purpose: every extra variation is another chance for one to look good by luck.
 HORIZONS = {
     'days': {
@@ -88,6 +92,9 @@ HORIZONS = {
             _cross(10, 30),
             _cross(20, 50),
             _macd(12, 26, 9),
+            _trend_hold(200, 0.05, 0.08),
+            _trend_hold(200, 0.03, 0.08),
+            _trend_hold(150, 0.05, 0.08),
         ),
     },
     'months': {
@@ -100,6 +107,9 @@ HORIZONS = {
             _cross(20, 100),
             _cross(50, 200),
             _macd(24, 52, 18),
+            _trend_hold(200, 0.05, 0.08),
+            _trend_hold(200, 0.03, 0.08),
+            _trend_hold(150, 0.05, 0.08),
         ),
     },
 }

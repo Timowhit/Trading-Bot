@@ -31,7 +31,10 @@ const SETTING_LABELS = {
     cross_slow: ['Slow average (days)', String],
     macd_fast: ['MACD fast (days)', String],
     macd_slow: ['MACD slow (days)', String],
-    macd_signal: ['MACD signal (days)', String]
+    macd_signal: ['MACD signal (days)', String],
+    trend_slow: ['Slow average (days)', String],
+    trend_buffer: ['Sell below the average by', (v) => pct(v, 0)],
+    trend_rebound: ['Buy back after a rebound of', (v) => (v ? pct(v, 0) : 'off')]
 };
 
 const $ = (id) => document.getElementById(id);

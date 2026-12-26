@@ -349,6 +349,7 @@ every preset. Periods count prices: one per check intraday, one per day in swing
 | `bollinger` | price < SMA − `bb_std`·σ over `bb_period` | price > SMA + `bb_std`·σ | mean reversion |
 | `sma_cross` | `cross_fast` SMA is above `cross_slow` SMA | fast SMA drops below slow | trend following |
 | `macd` | MACD(`macd_fast`, `macd_slow`) is above its `macd_signal` line | MACD drops below it | trend following |
+| `trend_hold` | price is above its `trend_slow` (200) average, or `trend_rebound` (8%) above its 63-price low and above its 20-price average | price is `trend_buffer` (5%) below the slow average and not rebounding | stay invested |
 
 Stop-loss, take-profit, position sizing and the PDT guard apply to all of them. Compare them in the
 backtester before switching:

@@ -69,7 +69,8 @@ def default_settings():
         'pdt_guard': True,  # Block the 4th day trade in 5 days on accounts under $25k
         'extra_market_holidays': [],  # Extra 'YYYY-MM-DD' dates the market is closed
         'paper_starting_cash': None,  # Paper portfolio start (None = your real cash at first run)
-        # Strategy (tradingbot/strategy.py): sma, rsi, bollinger, sma_cross, macd.
+        # Strategy (tradingbot/strategy.py): sma, rsi, bollinger, sma_cross, macd,
+        # trend_hold.
         # 'sma' uses sma_window/trading_buffer (or the swing_* values in swing mode); the others
         # use their own settings below, counted in bars (checks intraday, days in swing mode).
         'strategy': 'sma',
@@ -83,6 +84,9 @@ def default_settings():
         'macd_fast': 12,
         'macd_slow': 26,
         'macd_signal': 9,
+        'trend_slow': 200,
+        'trend_buffer': 0.05,  # sell 5% below the slow average
+        'trend_rebound': 0.08,  # buy back 8% above the recent low (0 = wait for the slow average)
         # Trading style: 'intraday' (check every check_interval seconds, SMA over recent checks)
         # or 'swing' (one decision a day near the close, SMA over daily closes, multi-day holds)
         'timeframe': 'intraday',
@@ -282,6 +286,9 @@ STRATEGY_NUMBERS = {
     'macd_fast': (int, 2, 100),
     'macd_slow': (int, 3, 200),
     'macd_signal': (int, 2, 100),
+    'trend_slow': (int, 20, 400),
+    'trend_buffer': (float, 0, 0.3),
+    'trend_rebound': (float, 0, 0.5),
 }
 
 

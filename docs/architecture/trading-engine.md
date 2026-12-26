@@ -24,6 +24,7 @@ broker prices -> strategy signal -> decide() -> PDT guard -> executor fill and j
 ## Invariants
 
 - One position per symbol: buy only when holding none, sell the whole position.
+- `trend_hold` is invested unless the price is `trend_buffer` below its slow average. A rebound of `trend_rebound` from the 63-price low, above the 20-price average, buys back below the slow average and outranks its sell signal.
 - Exits come before signals: a stop-loss sells even when the strategy says HOLD.
 - After a stop-loss, that symbol is not bought again the same day, even after a restart.
 - A price of zero or less means "no quote": no signal, no order.

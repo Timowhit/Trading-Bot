@@ -13,7 +13,8 @@ const STRATEGY_FIELDS = [
     ['crossSlow', 'cross_slow', 30],
     ['macdFast', 'macd_fast', 12],
     ['macdSlow', 'macd_slow', 26],
-    ['macdSignal', 'macd_signal', 9]
+    ['macdSignal', 'macd_signal', 9],
+    ['trendSlow', 'trend_slow', 200]
 ];
 
 let builtinPresets = {};
@@ -85,6 +86,8 @@ function populateForm(settings) {
     STRATEGY_FIELDS.forEach(([id, key, dflt]) => {
         document.getElementById(id).value = settings[key] ?? dflt;
     });
+    document.getElementById('trendBufferPct').value = pct(settings.trend_buffer, 0.05);
+    document.getElementById('trendReboundPct').value = pct(settings.trend_rebound, 0.08);
     updateStrategyFields();
     const swing = settings.timeframe === 'swing';
     document.getElementById(swing ? 'timeframeSwing' : 'timeframeIntraday').checked = true;
@@ -126,6 +129,8 @@ function getFormValues() {
         ...Object.fromEntries(
             STRATEGY_FIELDS.map(([id, key, dflt]) => [key, parseFloat(document.getElementById(id).value) || dflt])
         ),
+        trend_buffer: (parseFloat(document.getElementById('trendBufferPct').value) || 0) / 100,
+        trend_rebound: (parseFloat(document.getElementById('trendReboundPct').value) || 0) / 100,
         timeframe: document.getElementById('timeframeSwing').checked ? 'swing' : 'intraday',
         swing_sma_days: parseInt(document.getElementById('swingSmaDays').value) || 20,
         swing_buffer: (parseFloat(document.getElementById('swingBufferPct').value) || 3) / 100,
