@@ -16,6 +16,10 @@ Tests are in `tests/test_failure_modes.py` unless named.
 | One symbol causes an error | The other symbols still trade | `test_one_broken_symbol_does_not_stop_the_others` |
 | Equity falls past the daily limit | Halt before any other order; stays halted after a restart | `test_daily_loss_limit_halts_before_any_other_order_and_survives_a_restart` |
 | Kill switch pressed during a pass | Remaining symbols are not traded | `test_halt_during_a_pass_stops_the_remaining_symbols` |
+| Kill switch pressed while the bot waits for an answer it needs for a buy | That buy is not placed, on paper or in a real account | `test_kill_switch_while_the_bot_prepares_a_buy_stops_that_buy`, `test_kill_switch_during_the_last_checks_before_a_real_order_stops_it` in `tests/test_kill_switch_and_crashes.py` |
+| Kill switch pressed while a real order is being sent | What filled is booked once, the rest is cancelled | `test_kill_switch_while_a_real_order_is_being_sent_cancels_what_is_left` in `tests/test_kill_switch_and_crashes.py` |
+| Kill switch pressed during a restart: at the login check, as the bot starts by itself, or just before the program dies | The halt wins and lasts until Resume | `test_kill_switch_while_the_login_is_checked_after_a_restart`, `test_kill_switch_that_overlaps_an_automatic_start_wins`, `test_a_crash_right_after_the_kill_switch_stays_halted` in `tests/test_kill_switch_and_crashes.py` |
+| The halt can't be saved (disk full, settings unreadable) | The bot stays stopped while the program runs, and the owner is told a restart would end the halt | `test_kill_switch_holds_while_the_program_runs_even_if_it_cannot_be_saved`, `test_the_page_shows_a_halt_that_could_not_be_saved` in `tests/test_kill_switch_and_crashes.py` |
 | Kill switch pressed while the bot is starting | The halt wins | `test_halt_while_starting_wins` |
 | Kill switch pressed while settings are being saved | Both are kept | `test_settings_save_that_overlaps_the_kill_switch_keeps_the_halt` |
 | A preset is applied while halted | Still halted | `test_applying_a_strategy_keeps_the_halt` |
@@ -35,6 +39,8 @@ Tests are in `tests/test_failure_modes.py` unless named.
 | The program dies between a trade and its journal entry | Neither is saved; a real fill is booked once at the next look | `test_a_crash_between_the_trade_and_its_record_leaves_neither` in `tests/test_trade_atomicity.py` |
 | The database refuses a write during a trade | The whole trade is undone, also in the running bot | `test_a_failed_journal_write_undoes_the_paper_trade`, `test_a_real_fill_that_could_not_be_saved_is_booked_once_on_the_next_look` in `tests/test_trade_atomicity.py` |
 | The program dies right after a trade | The day trade and the stop-loss are already saved: no 4th day trade, no buying the stock again that day | `test_a_crash_right_after_a_buy_still_counts_the_day_trade`, `test_a_crash_right_after_a_stop_loss_is_remembered` in `tests/test_automation.py` |
+| The program dies right after a buy or a sale | The trade is in the journal once, the money adds up, and it is not repeated | `test_a_crash_right_after_a_trade_keeps_it_once`, `test_a_crash_right_after_a_sale_keeps_it_once` in `tests/test_kill_switch_and_crashes.py` |
+| The program dies right after sending a real order | The order is found again, never sent twice | `test_a_crash_right_after_a_real_order_is_sent_never_sends_it_again` in `tests/test_kill_switch_and_crashes.py` |
 | A trade's day-trade or stop-loss record can't be saved | The whole trade is undone and tried again | `test_a_trade_is_undone_when_its_risk_record_cannot_be_saved` in `tests/test_automation.py` |
 | Daily prices for comparing stocks can't be loaded | Every stock counts as moving together, so together they stay under `max_similar_pct` (80%); asked again after 10 minutes | `test_bot_treats_stocks_as_similar_when_history_cannot_be_loaded` in `tests/test_investment_limits.py` |
 | A stock's daily prices can't be loaded for its page | Position, trades and trigger prices still show; no symbol outside the bot's own is looked up | `test_page_works_without_robinhood`, `test_unknown_symbols_are_not_looked_up` in `tests/test_symbol_page.py` |
@@ -60,11 +66,12 @@ Tests are in `tests/test_failure_modes.py` unless named.
 
 ## Known gaps
 
-Read in the code, not covered by a test. Do not describe these as safe.
+Not covered by a test. Do not describe these as safe.
 
 | Gap | Consequence |
 |---|---|
 | Swing mode checks exits only at the daily decision | A fall during the day is not acted on until then |
+| While trading is halted, nobody looks at a real order that is still open because the program died, or Robinhood could not be reached, before it was cancelled (QA-021) | It can still fill until the end of the day, and the bot learns of it only after Resume and Start |
 
 ## Real orders
 
@@ -77,5 +84,5 @@ Holdings that differ from Robinhood's, or can't be read, stop buying (`test_afte
 | The owner sells all or part of the bot's shares by hand | Booked once at the real price; buying resumes; sales use the shares that are left | `test_shares_sold_by_hand_are_booked_at_their_real_price_and_buying_resumes`, `test_a_sale_by_hand_while_the_bot_was_off_is_booked_after_the_restart` |
 | The list of holdings is out of date | Nothing is booked, and nothing is bought while it differs from the bot's records | `test_a_stale_holdings_list_changes_nothing` |
 | Holdings or orders can't be read | Nothing is booked or bought; asked again at the next check | `test_a_failed_read_books_nothing_and_is_repeated` |
-| Shares are missing and no sale explains all of them | The records stay as they are; no new positions (CLD-026) | `test_missing_shares_without_a_matching_sale_are_not_guessed_at` |
+| Shares are missing and no sale explains all of them | The records stay as they are; no new positions (CLD-028) | `test_missing_shares_without_a_matching_sale_are_not_guessed_at` |
 | The database refuses the correction | None of it is saved; booked once at the next check | `test_a_hand_sale_that_cannot_be_saved_is_booked_once_later` |

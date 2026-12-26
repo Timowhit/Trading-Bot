@@ -167,7 +167,7 @@ def get_status():
     }
     data['robinhood_login'] = S.rh_session.login_life() if S.rh_session.logged_in else None
     data['market'] = make_market_clock(settings).status()
-    data['halted'] = settings.get('trading_halted')
+    data['halted'] = S.runner.halted(settings)
     data['timeframe'] = 'swing' if is_swing(settings) else 'intraday'
     data['style'] = style_name(settings)
     data['swing_lead_minutes'] = settings.get('swing_decision_lead_minutes', 15)
@@ -215,7 +215,14 @@ def start_bot():
 @require_auth
 def halt_bot():
     """Kill switch endpoint. The bot cancels its own open orders as it stops."""
-    S.runner.halt('Kill switch pressed on the dashboard')
+    try:
+        S.runner.halt('Kill switch pressed on the dashboard')
+    except Exception:  # halt() has logged why
+        message = (
+            'The bot is stopped, but the halt could not be saved: it may trade again if the program restarts. '
+            'Check that the disk is not full, then press the kill switch again.'
+        )
+        return jsonify({'success': False, 'message': message}), 500
     return jsonify({'success': True, 'message': 'Trading halted'})
 
 

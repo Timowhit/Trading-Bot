@@ -184,7 +184,14 @@ Permanent record. Open work lives in [actions.md](actions.md). Add new records a
 
 - **Source:** the holdings check in pull request #41. **Owner:** Claude. **Final status:** Built, 2026-12-26, in force once its pull request merges.
 - **Evidence:** `tests/test_execution.py`, `tests/test_automation.py` and `tests/test_rh_agent.py`, against a simulated Robinhood. Whether Robinhood lists orders placed by hand the same way has not been checked (CLD-019).
-- **Outcome:** a sale by hand, full or partial, is booked from Robinhood's own order at the next price check and buying resumes. Nothing is guessed: missing shares without a matching sale still stop new positions. Follow-up: CLD-026.
+- **Outcome:** a sale by hand, full or partial, is booked from Robinhood's own order at the next price check and buying resumes. Nothing is guessed: missing shares without a matching sale still stop new positions. Follow-up: CLD-028.
+
+### CLD-026: Test the kill switch and crashes, and fix what the tests found (QA-020)
+
+- **Source:** condition 3 of SHR-002, asked for on 2026-12-26. **Owner:** Claude. **Final status:** Fixed, 2026-12-26, in force once its pull request merges.
+- **Finding QA-020 (defect, reproduced):** the kill switch could come too late in three cases. A buy the bot was preparing was still placed; an automatic start in the instant before the halt was saved could trade once more; and if the halt could not be saved (disk full), the bot started again by itself.
+- **Evidence:** `tests/test_kill_switch_and_crashes.py`: 9 of its 28 tests failed before the fix. The crash tests, which kill the whole program right after a buy, a sale, a sent order and a halt, passed without a change. Paper and a simulated real account only; not tried on Render (CLD-024) or against a real broker.
+- **Outcome:** a halt counts from the moment it is pressed and is checked again right before every order. If it can't be saved, the bot stays stopped, and the page and a notification say that a restart would end it. Found and left open: QA-021 (CLD-027).
 
 ## 2. Work finished before this list (moved from `Action.md`, 2026-12-24)
 

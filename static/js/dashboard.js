@@ -187,7 +187,8 @@ function updateMarketLine(data) {
             `${data.halted.reason} (${new Date(data.halted.at).toLocaleString()})`;
     }
     banner.hidden = !data.halted;
-    document.getElementById('killBtn').disabled = !!data.halted;
+    // One that could not be saved can be pressed again
+    document.getElementById('killBtn').disabled = !!data.halted && !data.halted.unsaved;
 }
 
 /**

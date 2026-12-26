@@ -7,7 +7,9 @@ The single place where findings are described and classified. The work to fix on
 
 ## 1. Unresolved defects
 
-None at the moment.
+### QA-021: A real order left open by a crash is not cancelled while trading is halted
+
+- **Defect, P0** (real orders only, which are switched off). Reproduced on 2026-12-26 with a simulated Robinhood: the program died right after sending an order, trading was halted, and after the restart the order was still open. The bot looks at open orders only while it runs, and a halt keeps it from running. The same is expected when Robinhood can't be reached at the moment of the halt; that was read in the code. The order can fill until the end of the day. **Task:** CLD-027.
 
 ## 2. Improvements to check
 

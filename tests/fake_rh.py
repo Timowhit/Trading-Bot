@@ -74,13 +74,13 @@ class FakeRobinhood:
                 'side': o['side'],
                 'filled': o['filled'],
                 'average_price': o['average_price'],
-                'created_at': o['created_at'],
+                'created_at': dt.datetime.fromisoformat(o['created_at']),
             }
             for o in self.placed
             if o['symbol'] == symbol and o['filled']
         ]
 
-    def trade_by_hand(self, side, symbol, shares, price, filled=None, created_at=None):
+    def trade_by_hand(self, side, symbol, shares, price, filled=None):
         """An order the owner placed in the Robinhood app, filled at once unless `filled` says less."""
         order = {
             'id': str(uuid.uuid4()),
@@ -89,7 +89,7 @@ class FakeRobinhood:
             'symbol': symbol,
             'quantity': shares,
             'price': price,
-            'created_at': created_at or self.now(),
+            'created_at': self.now().isoformat(),
         }
         self.placed.append(order)
         self.fill(order, shares if filled is None else filled, price)
@@ -111,7 +111,7 @@ class FakeRobinhood:
                 'state': 'confirmed',
                 'filled': 0.0,
                 'average_price': None,
-                'created_at': self.now(),
+                'created_at': self.now().isoformat(),
             }
             self.placed.append(order)
         if answer != 'accept':
