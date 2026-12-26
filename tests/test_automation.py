@@ -48,7 +48,8 @@ class Bot:
     def __init__(self, folder, **settings):
         self.rh = FakeRobinhood(prices={'AAA': 100, 'BBB': 100})
         self.settings = SettingsFile(str(folder / 'bot_settings.json'))
-        self.settings.save({**SETTINGS, **settings})
+        if not (folder / 'bot_settings.json').exists():  # a program that died left its own
+            self.settings.save({**SETTINGS, **settings})
         self.folder = folder
         self.restart()
 

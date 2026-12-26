@@ -180,6 +180,13 @@ Permanent record. Open work lives in [actions.md](actions.md). Add new records a
 - **Evidence:** `tests/test_investment_limits.py`; figures in [the study](future/2026-12-26-missed-profit-gap.md).
 - **Outcome:** the default is 80% instead of 50%. A settings file that already holds 50% keeps it until the owner changes it on the Settings page.
 
+### CLD-026: Test the kill switch and crashes, and fix what the tests found (QA-020)
+
+- **Source:** condition 3 of SHR-002, asked for on 2026-12-26. **Owner:** Claude. **Final status:** Fixed, 2026-12-26, in force once its pull request merges.
+- **Finding QA-020 (defect, reproduced):** the kill switch could come too late in three cases. A buy the bot was preparing was still placed; an automatic start in the instant before the halt was saved could trade once more; and if the halt could not be saved (disk full), the bot started again by itself.
+- **Evidence:** `tests/test_kill_switch_and_crashes.py`: 9 of its 28 tests failed before the fix. The crash tests, which kill the whole program right after a buy, a sale, a sent order and a halt, passed without a change. Paper and a simulated real account only; not tried on Render (CLD-024) or against a real broker.
+- **Outcome:** a halt counts from the moment it is pressed and is checked again right before every order. If it can't be saved, the bot stays stopped, and the page and a notification say that a restart would end it. Found and left open: QA-021 (CLD-027).
+
 ## 2. Work finished before this list (moved from `Action.md`, 2026-12-24)
 
 "Owner" items were ticked by the owner and not re-checked. `Action.md` itself is in git history at commit `f415a59`.
