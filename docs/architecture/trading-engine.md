@@ -28,7 +28,7 @@ broker prices -> strategy signal -> decide() -> PDT guard -> executor fill and j
 - `mid_term` and `long_term` own a stock that costs more than it did 126 or 252 trading days ago and sell once it is 3% or 5% below that price. `buy_hold` always says BUY, so only an exit rule sells.
 - Those three (`DAILY_STRATEGIES`) count days. `is_swing()` is true for them whatever `timeframe` says, and saving one with an intraday timeframe is refused. The default stop-loss is not loosened for them.
 - Exits come before signals: a stop-loss sells even when the strategy says HOLD.
-- After a stop-loss, that symbol is not bought again the same day, even after a restart.
+- After a stop-loss, or after the owner sold it by hand in the real account, that symbol is not bought again the same day, even after a restart.
 - A price of zero or less means "no quote": no signal, no order.
 - Paper fills happen at the limit price, which is worse than the last price by `limit_offset_pct` (at least one cent). A backtest also charges half of `spread_pct` on every order (0.05% by default, an assumption); the paper portfolio does not.
 - At most `max_invested_pct` (80%) of the portfolio is invested, and at most `max_similar_pct` (80%) in stocks that move together (owner's decision, 2026-12-26; 50% before). At equal numbers the total limit is the one that holds; the second works again when it is set lower. `buy_room()` works out what is left and `decide()` makes the buy smaller or skips it. The limits hold back buys only: rising prices can carry a holding past them, and nothing is sold for that.

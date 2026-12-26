@@ -531,6 +531,47 @@ def test_holdings_are_compared_after_a_restart(bot, server):
     assert len(bot.sent()) == 1
 
 
+def sell_by_hand(server, shares, price, **changes):
+    order = server.add_order({'symbol': 'AAA', 'side': 'sell', 'type': 'market', 'quantity': shares, 'limit_price': 0})
+    server.fill(order, shares, price)
+    order.update(changes)
+
+
+def test_a_sale_in_the_robinhood_app_is_booked_from_its_order(bot, server):
+    bot.buy()
+    server.fill(server.orders[0], 2, 100.0)
+    bot.settle(seconds=1)
+    sell_by_hand(server, 1, 90.0)
+    server.page_size = 1  # spread over pages
+    bot.restart()
+    [fill] = bot.executor.reconcile(bot.clock.now())
+    assert (fill.shares, fill.price, bot.book.shares('AAA')) == (1, 90.0, 1)
+    assert bot.executor.reconcile(bot.clock.now()) == [] and len(bot.sent()) == 1
+
+
+@pytest.mark.parametrize(
+    'change',
+    [
+        {'id': None},
+        {'side': 'short'},
+        {'cumulative_quantity': None},
+        {'cumulative_quantity': '-1'},
+        {'average_price': None},
+        {'average_price': '0'},
+        {'created_at': None},
+        {'created_at': 'yesterday'},
+    ],
+)
+def test_a_sale_that_cannot_be_read_is_not_booked(bot, server, change):
+    bot.buy()
+    server.fill(server.orders[0], 2, 100.0)
+    bot.settle(seconds=1)
+    sell_by_hand(server, 1, 90.0, **change)
+    with pytest.raises(AgentError):
+        bot.agent.traded('AAA')
+    assert bot.executor.reconcile(bot.clock.now()) == [] and bot.book.shares('AAA') == 2
+
+
 # ---------------- protocol ----------------
 def test_an_answer_that_never_ends_is_given_up(bot, server, monkeypatch):
     times = iter([0, 0, 0, 0] + [1000] * 50)
