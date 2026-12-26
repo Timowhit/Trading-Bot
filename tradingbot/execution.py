@@ -341,6 +341,8 @@ class LiveExecutor:
             return None
         status = self.connection.status(order['id'])
         if status is None:
+            if age >= cancel_after:
+                self._cancel(order)  # it may still be open, and a cancellation never adds risk
             raise RuntimeError('no answer from the brokerage')
         fill = self._apply(order, status, now)
         complete = status['state'] != 'filled' or order['filled'] >= order['shares']
@@ -349,15 +351,30 @@ class LiveExecutor:
             self._remove(order)
             if status['state'] in REFUSED_STATES:
                 self._refused(order, status['state'], now)
+            elif status['state'] != 'filled':
+                self._record_cancelled(order)
         elif status['state'] not in DONE_STATES and age >= cancel_after:
-            self.on_event('cancel', f'{order["side"]} {order["symbol"]}: not filled in time')
-            try:
-                self.connection.cancel(order['id'])
-            except Exception as e:
-                # The fill above is already in the book, so it must still be returned and reported
-                log.warning(f'Could not cancel the {order["symbol"]} order, trying again soon: {e}')
-                self.unchecked.add(order['symbol'])
+            self._cancel(order)
         return fill
+
+    def _cancel(self, order):
+        """
+        Ask for a cancellation. Never raises: a fill found just before must still be reported. The order
+        stays in the book until the brokerage reports its final state, so a failed request is repeated.
+        """
+        try:
+            self.connection.cancel(order['id'])
+        except Exception as e:
+            log.warning(f'Could not cancel the {order["symbol"]} order, trying again soon: {e}')
+            self.unchecked.add(order['symbol'])
+
+    def _record_cancelled(self, order):
+        """Only once the brokerage confirms it. The order is over, so a failed record changes nothing."""
+        detail = f'{order["side"]} {order["symbol"]}: {order["filled"]:g} of {order["shares"]:g} shares filled'
+        try:
+            self.on_event('cancel', detail)
+        except Exception as e:
+            log.warning(f'Could not record the cancelled order ({detail}): {e}')
 
     def _find(self, order, age):
         """An order whose reply was lost: adopt it if the brokerage has it, forget it if it never arrived."""

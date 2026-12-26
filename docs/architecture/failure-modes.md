@@ -41,6 +41,10 @@ Tests are in `tests/test_failure_modes.py` unless named.
 | The program dies right after a trade | The day trade and the stop-loss are already saved: no 4th day trade, no buying the stock again that day | `test_a_crash_right_after_a_buy_still_counts_the_day_trade`, `test_a_crash_right_after_a_stop_loss_is_remembered` in `tests/test_automation.py` |
 | The program dies right after a buy or a sale | The trade is in the journal once, the money adds up, and it is not repeated | `test_a_crash_right_after_a_trade_keeps_it_once`, `test_a_crash_right_after_a_sale_keeps_it_once` in `tests/test_kill_switch_and_crashes.py` |
 | The program dies right after sending a real order | The order is found again, never sent twice | `test_a_crash_right_after_a_real_order_is_sent_never_sends_it_again` in `tests/test_kill_switch_and_crashes.py` |
+| The program dies right after sending a real order, and trading is halted or stopped | After the restart the order is found, what filled is booked once and the rest is cancelled. No order is sent, the halt stays, the owner is told | `test_a_halted_restart_cancels_the_order_a_crash_left_open` in `tests/test_kill_switch_and_crashes.py` |
+| Cancelling such an order fails, or is accepted but not done | Kept on record and tried again; the owner is told once that it may still fill | `test_a_cancel_that_fails_is_repeated_and_the_owner_is_told_once`, `test_a_cancel_that_is_accepted_but_not_done_yet_is_not_taken_for_done` in `tests/test_kill_switch_and_crashes.py` |
+| What happened to such an order can't be learned | Never taken for closed: cancelled anyway if its number is known, looked up again if not | `test_an_order_with_an_unreadable_status_is_cancelled_anyway_but_kept_on_record`, `test_an_order_that_cannot_be_looked_up_stays_on_record_until_it_can` in `tests/test_kill_switch_and_crashes.py` |
+| Start is pressed while open orders are being cancelled | Refused for that moment, so no fill is booked twice | `test_open_orders_are_never_handled_twice_at_once` in `tests/test_kill_switch_and_crashes.py` |
 | A trade's day-trade or stop-loss record can't be saved | The whole trade is undone and tried again | `test_a_trade_is_undone_when_its_risk_record_cannot_be_saved` in `tests/test_automation.py` |
 | Daily prices for comparing stocks can't be loaded | Every stock counts as moving together, so together they stay under `max_similar_pct` (80%); asked again after 10 minutes | `test_bot_treats_stocks_as_similar_when_history_cannot_be_loaded` in `tests/test_investment_limits.py` |
 | A stock's daily prices can't be loaded for its page | Position, trades and trigger prices still show; no symbol outside the bot's own is looked up | `test_page_works_without_robinhood`, `test_unknown_symbols_are_not_looked_up` in `tests/test_symbol_page.py` |
@@ -71,7 +75,8 @@ Not covered by a test. Do not describe these as safe.
 | Gap | Consequence |
 |---|---|
 | Swing mode checks exits only at the daily decision | A fall during the day is not acted on until then |
-| While trading is halted, nobody looks at a real order that is still open because the program died, or Robinhood could not be reached, before it was cancelled (QA-021) | It can still fill until the end of the day, and the bot learns of it only after Resume and Start |
+| The bot is started on paper while a real order it could not cancel is still open | That order is looked at again only when the bot stops; until then it can fill |
+| While Robinhood can't be reached, an open real order can't be cancelled | It can fill until the end of the day. The owner is told to check the Robinhood app |
 
 ## Real orders
 

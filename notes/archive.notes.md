@@ -187,6 +187,13 @@ Permanent record. Open work lives in [actions.md](actions.md). Add new records a
 - **Evidence:** `tests/test_kill_switch_and_crashes.py`: 9 of its 28 tests failed before the fix. The crash tests, which kill the whole program right after a buy, a sale, a sent order and a halt, passed without a change. Paper and a simulated real account only; not tried on Render (CLD-024) or against a real broker.
 - **Outcome:** a halt counts from the moment it is pressed and is checked again right before every order. If it can't be saved, the bot stays stopped, and the page and a notification say that a restart would end it. Found and left open: QA-021 (CLD-027).
 
+### CLD-027: Cancel real orders left open while the bot is halted or stopped (QA-021)
+
+- **Source:** QA-021, found by the crash tests of CLD-026. **Owner:** Claude. **Final status:** Fixed, 2026-12-26, in force once its pull request merges.
+- **Finding QA-021 (defect, P0, reproduced on 2026-12-26 with a simulated Robinhood):** the program died right after sending an order while trading was halted, and after the restart nobody cancelled the order. The bot looked at open orders only while it ran, and a halt keeps it from running.
+- **Evidence:** `tests/test_kill_switch_and_crashes.py`, section "a real order left open". Simulated Robinhood only; not tried on Render or against a real broker.
+- **Outcome:** while the bot isn't running, the background thread books what filled and cancels the rest, repeats a failed cancellation and tells the owner. The activity record now says "Order cancelled" when Robinhood confirms it, not when the bot asks. Left open: the two known gaps on open orders in `docs/architecture/failure-modes.md`.
+
 ## 2. Work finished before this list (moved from `Action.md`, 2026-12-24)
 
 "Owner" items were ticked by the owner and not re-checked. `Action.md` itself is in git history at commit `f415a59`.
