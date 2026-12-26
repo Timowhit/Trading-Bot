@@ -55,6 +55,25 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - run: python -m pytest -q
 
+  # The owner runs the bot on Windows, where ports, open files and the clock behave differently
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest -q
+      # No Robinhood login is set here, so this can't reach an account
+      - name: Start the dashboard with its launcher, then a second copy
+        shell: pwsh
+        env:
+          SETTINGS_FILE: ${{ runner.temp }}\dashboard\bot_settings.json
+        run: ./scripts/check_windows_launch.ps1
+
   # Secrets in every commit this change is built on (HEAD: other open branches are checked by their
   # own pull requests). Known false alarms are in .gitleaks.toml. Built from a pinned release through the Go module proxy, so no
   # third-party action runs with this repository's token.
