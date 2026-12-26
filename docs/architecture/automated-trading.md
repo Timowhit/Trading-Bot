@@ -27,6 +27,8 @@ A trade, the cash and shares it moves, the day trade or stop-loss it must be rem
 
 A halt counts from the moment it is pressed, before it is in the settings file (`BotRunner.halted`). If the file can't be saved, the halt holds until the program restarts, and the owner is told so.
 
+While the bot isn't running, for whatever reason, the same background thread looks for real orders it left open (`Autopilot.check_orders`, `BotRunner.clear_open_orders`). It books what filled and cancels the rest, never sends an order, and works during a halt and in paper mode. The bot can't start meanwhile, so a fill is booked once. An order leaves the book only when Robinhood confirms its end; until then the thread asks again, after 10 seconds at first and at most 5 minutes apart. The owner is told once that orders may still be open, with the advice to check the Robinhood app, and once that none are.
+
 Resume clears the day's starting equity, so the loss limit counts again from that moment.
 
 ## Paper or real account
@@ -49,7 +51,7 @@ The owner's five conditions (SHR-002, 2026-12-25). Real orders stay off until al
 
 1. Robinhood's written OK, including the hosted dashboard's redirect address. Robinhood said yes to the program on 2026-12-24, for personal, noncommercial use; the address is still open.
 2. A paper run on the hosted bot that matches the backtests.
-3. A kill-switch test, and no trade lost in a crash (QA-018, fixed). Automated: `tests/test_kill_switch_and_crashes.py`. Still open: the test on the hosted bot (CLD-024) and orders left open by a crash (CLD-027).
+3. A kill-switch test, and no trade lost in a crash (QA-018, fixed). Automated: `tests/test_kill_switch_and_crashes.py`. Still open: the test on the hosted bot (CLD-024).
 4. A first real order at a very small size, watched by the owner.
 5. After a restart or a lost connection, holdings are compared with Robinhood before any new position. Built: `LiveExecutor` does it before every buy.
 
@@ -93,7 +95,8 @@ The stock isn't bought again that day, as after a stop-loss. A sale on the day o
 |---|---|
 | Order refused | Tells the user, waits 15 minutes before that symbol |
 | No reply to an order | Never resends. Looks it up by its key; drops it only when a successful lookup after 3 minutes finds nothing |
-| Crash after sending | Same, at the next start |
+| Crash after sending | Same, as soon as the program runs again, also while halted: the order is then cancelled |
+| The state of an order can't be read when it should be cancelled | Cancels it anyway, and keeps it on record until its state can be read |
 | Crash or failed write while booking a fill | Nothing is saved; the fill is booked once at the next look |
 | Any order can't be checked | No new positions until it can |
 | The owner sold the bot's shares by hand | Books the sale from Robinhood's order at the next check, then goes on |
@@ -103,7 +106,7 @@ The stock isn't bought again that day, as after a stop-loss. A sale on the day o
 | Quote missing or over 5 minutes old, or stock halted | No buy |
 | A held stock has no price | No new positions; values it at the last saved price, so a loss isn't hidden |
 | Settings can't be read | No new positions; tells the user |
-| Kill switch during a pass | No further orders in that pass, also not one being prepared; open ones cancelled. Not cancelled if the program dies first (QA-021) |
+| Kill switch during a pass | No further orders in that pass, also not one being prepared; open ones cancelled, after the restart if the program dies first |
 | Strategy buys too often | At most 20 buy orders a day. Sells are not capped |
 
 ## Limits to know about
@@ -112,6 +115,7 @@ The stock isn't bought again that day, as after a stop-loss. A sale on the day o
 - A sale that can't be checked with Robinhood first counts as refused, so a stop-loss waits 15 minutes.
 - After a halt the bot holds its positions and no longer checks their stop-loss.
 - In swing mode, stop-loss and take-profit are checked once a day.
+- If a real order can't be cancelled and the owner then switches to paper and starts the bot, that order waits until the bot stops again.
 - Shares that disappear without a sale (a transfer, a reverse split) still stop new positions, and only a matching account ends that (CLD-028).
 - One copy of the bot per account: two would not know about each other's orders.
 

@@ -200,6 +200,13 @@ Permanent record. Open work lives in [actions.md](actions.md). Add new records a
 - **Finding QA-022 (defect in the tests, reproduced):** on Windows the tests used the real home folder, so running them there wrote over the saved Robinhood login in `.tokens\robinhood.pickle`. The bot itself was not affected. Fixed in #48 with `test_app_tests_never_use_the_owners_session_file` in `tests/test_saved_session.py`, which failed before the fix.
 - **Outcome:** every pull request is checked on Windows as well as Linux.
 
+### CLD-027: Cancel real orders left open while the bot is halted or stopped (QA-021)
+
+- **Source:** QA-021, found by the crash tests of CLD-026. **Owner:** Claude. **Final status:** Fixed, 2026-12-26, in force once its pull request merges.
+- **Finding QA-021 (defect, P0, reproduced on 2026-12-26 with a simulated Robinhood):** the program died right after sending an order while trading was halted, and after the restart nobody cancelled the order. The bot looked at open orders only while it ran, and a halt keeps it from running.
+- **Evidence:** `tests/test_kill_switch_and_crashes.py`, section "a real order left open". Simulated Robinhood only; not tried on Render or against a real broker.
+- **Outcome:** while the bot isn't running, the background thread books what filled and cancels the rest, repeats a failed cancellation and tells the owner. The activity record now says "Order cancelled" when Robinhood confirms it, not when the bot asks. Left open: the two known gaps on open orders in `docs/architecture/failure-modes.md`.
+
 ## 2. Work finished before this list (moved from `Action.md`, 2026-12-24)
 
 "Owner" items were ticked by the owner and not re-checked. `Action.md` itself is in git history at commit `f415a59`.
