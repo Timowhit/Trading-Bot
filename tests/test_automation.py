@@ -15,6 +15,7 @@ from tradingbot.broker import RobinhoodBroker
 from tradingbot.market_clock import MarketClock
 from tradingbot.paper import PaperPortfolio
 from tradingbot.rh_session import limit_request_time
+from tradingbot.risk import PDTGuard
 from tradingbot.settings import SettingsFile, trading_mode, trading_settings
 from tradingbot.storage import Store
 
@@ -48,7 +49,8 @@ class Bot:
     def __init__(self, folder, **settings):
         self.rh = FakeRobinhood(prices={'AAA': 100, 'BBB': 100})
         self.settings = SettingsFile(str(folder / 'bot_settings.json'))
-        self.settings.save({**SETTINGS, **settings})
+        if not (folder / 'bot_settings.json').exists():  # a program that died left its own
+            self.settings.save({**SETTINGS, **settings})
         self.folder = folder
         self.restart()
 
@@ -502,6 +504,70 @@ def test_rejected_order_is_notified(live_bot):
     b = live_bot
     b.play(100, 100, 100, lambda: setattr(b.rh, 'next_order', 'reject'), 95, 95, 95)
     assert b.rh.placed == [] and any('buying power' in text for _, text in b.sent)
+
+
+def sold_by_hand(b, shares, price):
+    return lambda: b.rh.trade_by_hand('SELL', 'AAA', shares, price)
+
+
+def test_live_bot_goes_on_trading_after_the_owner_sells_its_shares(live_bot):
+    b = live_bot
+    b.settings.update(stocks=['AAA', 'BBB'])
+    both = lambda a, b: {'AAA': a, 'BBB': b}  # noqa: E731
+    b.play(
+        *[both(100, 100)] * 3,
+        both(95, 100),
+        lambda: b.rh.fill(price=95),
+        both(95, 100),
+        sold_by_hand(b, 5, 96),
+        both(95, 90),
+        lambda: b.rh.fill(),
+        both(95, 90),
+    )
+    assert [t[1:3] for t in b.trades()] == [('BUY', 'AAA'), ('SELL', 'AAA'), ('BUY', 'BBB')]
+    assert any('by hand' in text for event, text in b.sent if event == 'trade')
+    assert 'reconciled' in [e['kind'] for e in b.store.events()]
+    assert not [text for event, text in b.sent if event == 'error']
+
+
+def test_live_bot_buys_nothing_while_shares_are_missing_without_a_sale(live_bot):
+    b = live_bot
+    b.settings.update(stocks=['AAA', 'BBB'])
+    both = lambda a, b: {'AAA': a, 'BBB': b}  # noqa: E731
+    b.play(
+        *[both(100, 100)] * 3,
+        both(95, 100),
+        lambda: b.rh.fill(price=95),
+        both(95, 100),
+        lambda: b.rh.outside.update(AAA=-2),  # a transfer
+        both(110, 90),  # sells AAA and would buy BBB in the same check
+        both(110, 90),
+    )
+    assert [(o['side'], o['symbol']) for o in b.rh.placed] == [('BUY', 'AAA'), ('SELL', 'AAA')]
+    assert b.trades() == [('LIVE', 'BUY', 'AAA', 5)] and b.runner.live.shares('AAA') == 5
+    assert len([text for event, text in b.sent if event == 'error' and 'brokerage shows 3' in text]) == 1
+
+
+def test_a_stock_the_owner_sold_is_not_bought_back_that_day(live_bot):
+    b = live_bot
+    b.play(100, 100, 100, 95, lambda: b.rh.fill(price=95), 95, sold_by_hand(b, 5, 95), 95, 100, 100, 100, 90, 90)
+    assert [t[1:3] for t in b.trades()] == [('BUY', 'AAA'), ('SELL', 'AAA')]
+    assert 'sold by hand' in b.runner.snapshot()['decisions']['AAA']
+
+
+def test_a_hand_sale_on_the_day_of_the_purchase_counts_as_a_day_trade(live_bot):
+    b = live_bot
+    b.settings.update(pdt_guard=True)
+    b.play(100, 100, 100, 95, lambda: b.rh.fill(price=95), 95, sold_by_hand(b, 5, 95), 95)
+    assert len(b.store.get_json('pdt:LIVE')['day_trades']) == 1
+
+
+def test_a_hand_sale_found_days_later_still_counts_on_the_day_it_was_made():
+    guard = PDTGuard(OpenClock())
+    monday = dt.date(2026, 12, 21)
+    guard.record_buy('AAA', monday)
+    guard.record_sell('AAA', monday + dt.timedelta(days=1), sold_on=monday)
+    assert guard.day_trades == ['2026-12-21']
 
 
 @pytest.mark.parametrize('missing', ['allocation', 'loss limit'])

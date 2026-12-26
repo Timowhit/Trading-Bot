@@ -10,74 +10,19 @@
     <header class="page-header">
         <div>
             <h1>Settings</h1>
-            <p class="subtitle">Strategy, risk limits, timing and notifications. A running bot picks up changes within a minute.</p>
-        </div>
-        <div class="header-buttons">
-            <button type="button" class="btn btn-save" data-click="saveSettings">Save settings</button>
+            <p class="subtitle">A running bot picks up changes within a minute.</p>
         </div>
     </header>
 
-    <!-- Messages -->
-    <div id="successMsg" class="message success"></div>
-    <div id="errorMsg" class="message error"></div>
-
-    <!-- Preset Selection Bar -->
-    <div class="preset-bar">
-        <h2>Strategy presets</h2>
-
-        <!-- Built-in Presets -->
-        <div class="preset-section">
-            <div class="preset-section-title">Market condition presets</div>
-            <div class="preset-grid" id="builtinPresets">
-                <div class="preset-chip preset-bullish" data-click="loadPreset" data-arg="bullish" id="preset-bullish">
-                    Bullish Growth
-                </div>
-                <div class="preset-chip preset-bearish" data-click="loadPreset" data-arg="bearish" id="preset-bearish">
-                    Bearish Defense
-                </div>
-                <div class="preset-chip preset-volatile" data-click="loadPreset" data-arg="volatile" id="preset-volatile">
-                    High Volatility
-                </div>
-                <div class="preset-chip preset-stagnant" data-click="loadPreset" data-arg="stagnant" id="preset-stagnant">
-                    Sideways Income
-                </div>
-                <div class="preset-chip preset-recovery" data-click="loadPreset" data-arg="recovery" id="preset-recovery">
-                    Market Recovery
-                </div>
-                <div class="preset-chip preset-correction" data-click="loadPreset" data-arg="correction" id="preset-correction">
-                    Correction Mode
-                </div>
-            </div>
-        </div>
-
-        <!-- Custom Presets -->
-        <div class="preset-section">
-            <div class="preset-section-title">Your presets</div>
-            <div class="preset-grid" id="customPresets">
-                <!-- Custom presets will be loaded here -->
-                <span class="empty-note">No custom presets yet</span>
-            </div>
-        </div>
-
-        <!-- What saving would change, once a preset is loaded -->
-        <section class="change-preview" id="changePreview" aria-live="polite" hidden></section>
-
-        <!-- Create New Preset -->
-        <div class="new-preset-form">
-            <input type="text" id="newPresetName" aria-label="Name for the new preset" placeholder="Enter preset name..." maxlength="30">
-            <button class="btn btn-primary btn-small" data-click="saveAsPreset">
-                Save current as preset
-            </button>
-        </div>
-    </div>
+    {% include '_trading_account.html' %}
 
     <form id="settingsForm">
         <!-- Stocks configuration -->
-        <div class="card">
+        <div class="card" id="watch">
             <h2>Stocks and ETFs to watch</h2>
             <p class="card-description">
                 Define which securities the bot will track and trade. The bot monitors these symbols 
-                for buy/sell opportunities based on the SMA strategy.
+                for buy/sell opportunities based on the strategy you choose below.
             </p>
             <div class="form-group">
                 <label for="stocks">Stock/ETF Symbols</label>
@@ -105,14 +50,43 @@
                     </div>
                 </div>
             </div>
+
+            <h3>Not sure what to watch?</h3>
+            <p class="help-text">
+                Compares about 40 well-known companies and funds on up to five years of daily prices and lists
+                those that suited the trading style, strategy and risk preference you chose. Nothing changes until you
+                add them to your list and save.
+            </p>
+            <button type="button" class="btn btn-secondary btn-small" id="suggestButton" data-click="findStocks">
+                Suggest stocks and funds
+            </button>
+            <p class="help-text" id="suggestStatus" role="status"></p>
+            <div id="suggestResult" hidden>
+                <p class="help-text" id="suggestIntro"></p>
+                <div class="table-wrap" role="region" aria-label="Suggested stocks and funds" tabindex="0">
+                    <table>
+                        <thead><tr><th>Add</th><th>Stock or fund</th><th>Price</th><th>Per year, earlier</th><th>Last year</th><th>Just owning it, last year</th><th>Largest fall, earlier</th></tr></thead>
+                        <tbody id="suggestRows"></tbody>
+                    </table>
+                </div>
+                <button type="button" class="btn btn-secondary btn-small" id="suggestAdd" data-click="addSuggested">
+                    Add selected to my list
+                </button>
+                <p class="help-text" id="suggestCheck"></p>
+                <p class="help-text" id="suggestLeftOut"></p>
+                <p class="help-text">
+                    Past prices only, not advice. These companies are on the list because they are large today, which
+                    makes their past look better than it could have been known to be. It leaves out dividends and taxes.
+                </p>
+            </div>
         </div>
 
         <!-- Trading Style -->
         <div class="card">
             <h2>Trading style</h2>
             <p class="card-description">
-                How often the bot decides. Works with any preset; the stock list and position sizing
-                stay the same.
+                How often the bot decides and how long it means to hold. Works with any preset; the stock
+                list and position sizing stay the same.
             </p>
 
             <div class="style-options">
@@ -132,42 +106,119 @@
                         average of recent daily closes. Holds for days or weeks, so it never day-trades.
                     </span>
                 </label>
+                <label class="style-option">
+                    <input type="radio" name="timeframe" value="mid_term" id="timeframeMidTerm">
+                    <span>
+                        <strong>Mid-term</strong>
+                        Owns a stock while it costs more than it did about six months ago. Holds for weeks to
+                        months. Decides once a day.
+                    </span>
+                </label>
+                <label class="style-option">
+                    <input type="radio" name="timeframe" value="long_term" id="timeframeLongTerm">
+                    <span>
+                        <strong>Long-term</strong>
+                        Owns a stock while it costs more than it did about a year ago. Holds for months to
+                        years. Decides once a day.
+                    </span>
+                </label>
+                <label class="style-option">
+                    <input type="radio" name="timeframe" value="buy_hold" id="timeframeBuyHold">
+                    <span>
+                        <strong>Buy and hold</strong>
+                        Buys each stock on your list once and keeps it, through falls as well. It has no sell
+                        signal, so a stock you take off the list is kept too.
+                    </span>
+                </label>
             </div>
 
-            <div id="swingFields">
-                <div class="form-group">
-                    <label for="swingSmaDays">Swing SMA</label>
-                    <div class="input-with-suffix">
-                        <input type="number" id="swingSmaDays" step="1" min="2" max="200" value="20">
-                        <span class="input-suffix">daily closes</span>
-                    </div>
-                    <div class="help-text">20 ≈ one month of trading. Longer = slower, fewer trades.</div>
-                </div>
-                <div class="form-group">
-                    <label for="swingBufferPct">Swing Buffer</label>
-                    <div class="input-with-suffix">
-                        <input type="number" id="swingBufferPct" step="0.5" min="0.1" max="50" value="3">
-                        <span class="input-suffix">% from the SMA</span>
-                    </div>
-                    <div class="help-text">Buy this far below the daily SMA, sell this far above it.</div>
-                </div>
-                <div class="form-group">
-                    <label for="swingLeadMinutes">Decision Time</label>
-                    <div class="input-with-suffix">
-                        <input type="number" id="swingLeadMinutes" step="5" min="1" max="120" value="15">
-                        <span class="input-suffix">minutes before the close</span>
-                    </div>
-                    <div class="help-text">
-                        Stop-loss and take-profit are also checked at this time, once a day. Try it first with
-                        <code>python -m tradingbot.backtest --symbols QQQ SPY --swing</code>.
-                    </div>
+            <div class="style-fields" data-style="mid_term long_term buy_hold">
+                <div class="help-details help-warning">
+                    <strong>Your stop-loss still applies.</strong> It sells a stock that falls that far below what you
+                    paid, even in these styles, and the bot can buy it back the next trading day. To hold through
+                    falls, set Stop-Loss under Safety limits to 0 or to a larger number.
                 </div>
             </div>
         </div>
 
-        <!-- Strategy -->
-        <div class="card">
-            <h2>Strategy</h2>
+        <!-- Safety limits: the ones worth checking first; the rest are under More limits -->
+        <div class="card" id="limits">
+            <h2>Safety limits</h2>
+            <p class="card-description">
+                Applied to every trade. For the stop-loss and the daily loss limit, 0 turns the rule off.
+            </p>
+
+            <div class="form-group">
+                <label for="maxCash">Maximum Cash Per Stock</label>
+                <div class="input-with-suffix">
+                    <input type="number" id="maxCash" step="0.01" min="0.05" max="1" value="0.25">
+                    <span class="input-suffix">ratio</span>
+                </div>
+                <div class="range-indicator">
+                    <span>0.05 (5%) - Very diversified</span>
+                    <span>1.0 (100%) - All-in</span>
+                </div>
+                <div class="help-text">
+                    Maximum percentage of available cash to invest in a single stock per trade.
+                    <span class="details-toggle" data-click="toggleDetails" data-arg="maxcash-details">
+                        ℹ️ Detailed explanation
+                    </span>
+                </div>
+                <div id="maxcash-details" class="details-content">
+                    <div class="help-details">
+                        <strong>Position sizing explained:</strong><br>
+                        When a BUY signal triggers, the bot calculates: 
+                        Available Cash × Max Cash Per Stock = Maximum investment<br><br>
+
+                        <strong>Example:</strong><br>
+                        If you have $10,000 cash and max is 0.25 (25%), 
+                        the bot will invest up to $2,500 in any single stock.<br><br>
+
+                        <strong>Risk management:</strong><br>
+                        • <strong>0.10-0.15 (10-15%)</strong> - Conservative, well-diversified<br>
+                        • <strong>0.20-0.25 (20-25%)</strong> - Moderate, balanced approach<br>
+                        • <strong>0.30-0.40 (30-40%)</strong> - Aggressive, concentrated bets<br>
+                        • <strong>0.50+ (50%+)</strong> - Very aggressive, high risk
+                    </div>
+                    <div class="help-details help-warning">
+                        <strong>Risk Warning:</strong> Higher values mean more concentrated 
+                        positions. A 50% drop in one stock could significantly impact your portfolio. 
+                        Most professionals recommend 5-10% per position.
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="stopLossPct">Stop-Loss</label>
+                <div class="input-with-suffix">
+                    <input type="number" id="stopLossPct" step="0.5" min="0" max="50" value="5">
+                    <span class="input-suffix">% below avg cost</span>
+                </div>
+                <div class="help-text">
+                    Sells a position once it falls this far below what you paid. After a stop-loss,
+                    the bot won't buy that stock again until the next trading day.
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="maxDailyLossPct">Daily Loss Limit</label>
+                <div class="input-with-suffix">
+                    <input type="number" id="maxDailyLossPct" step="0.5" min="0" max="50" value="5">
+                    <span class="input-suffix">% of equity</span>
+                </div>
+                <div class="help-text">
+                    If your account drops this much from its value at the first check of the day, the bot
+                    halts and stays halted (even after restarts) until you press Resume on the dashboard.
+                </div>
+            </div>
+        </div>
+
+        <h2 class="settings-group">Advanced</h2>
+
+        <details class="card fold" id="strategy-numbers">
+            <summary><span class="fold__title">Strategy numbers</span><span class="fold__about">The rule for buying and selling, its averages and buffers</span></summary>
+            <div class="fold__body">
+            <div class="style-fields" data-style="intraday swing">
             <p class="card-description">
                 The rule that decides when to buy and sell. Periods count prices: one per check intraday,
                 one per day in daily swing mode. Backtest before switching:
@@ -181,6 +232,7 @@
                     <option value="bollinger">Bollinger Bands: buy below the lower band, sell above the upper</option>
                     <option value="sma_cross">Moving-average crossover: ride trends (fast above slow)</option>
                     <option value="macd">MACD: ride trends (MACD above its signal line)</option>
+                    <option value="trend_hold">Stay invested: hold, step aside in long declines, buy back on a rebound</option>
                 </select>
             </div>
             <div class="strategy-fields" data-strategy="sma">
@@ -274,15 +326,100 @@
                     <div class="help-text">12 / 26 / 9 is the classic setting.</div>
                 </div>
             </div>
-        </div>
-
-        <!-- Trading Parameters -->
-        <div class="card">
-            <h2>Trading parameters</h2>
-            <p class="card-description">
-                These parameters control when and how the bot makes trading decisions. 
-                Adjust these based on your risk tolerance and market conditions.
-            </p>
+            <div class="strategy-fields" data-strategy="trend_hold">
+                <div class="form-group">
+                    <label for="trendSlow">Slow Average</label>
+                    <div class="input-with-suffix">
+                        <input type="number" id="trendSlow" step="10" min="20" max="400" value="200">
+                        <span class="input-suffix">prices</span>
+                    </div>
+                    <div class="help-text">Holds while the price is above this average. Meant for daily swing mode.</div>
+                </div>
+                <div class="form-group">
+                    <label for="trendBufferPct">Sell Below the Average By</label>
+                    <div class="input-with-suffix">
+                        <input type="number" id="trendBufferPct" step="1" min="0" max="30" value="5">
+                        <span class="input-suffix">%</span>
+                    </div>
+                    <div class="help-text">Higher = fewer false exits, but larger falls before it sells.</div>
+                </div>
+                <div class="form-group">
+                    <label for="trendReboundPct">Buy Back After a Rebound of</label>
+                    <div class="input-with-suffix">
+                        <input type="number" id="trendReboundPct" step="1" min="0" max="50" value="8">
+                        <span class="input-suffix">%</span>
+                    </div>
+                    <div class="help-text">Rise from the lowest of the last 63 prices. 0 = wait until the price is above the average.</div>
+                </div>
+            </div>
+            </div>
+            <div class="style-fields" data-style="mid_term">
+                <div class="form-group">
+                    <label for="midTermDays">Compare With the Price From</label>
+                    <div class="input-with-suffix">
+                        <input type="number" id="midTermDays" step="1" min="40" max="189" value="126">
+                        <span class="input-suffix">trading days ago</span>
+                    </div>
+                    <div class="help-text">126 ≈ six months, 63 ≈ three months.</div>
+                </div>
+                <div class="form-group">
+                    <label for="midTermBufferPct">Sell Below That Price By</label>
+                    <div class="input-with-suffix">
+                        <input type="number" id="midTermBufferPct" step="0.5" min="0" max="30" value="3">
+                        <span class="input-suffix">%</span>
+                    </div>
+                    <div class="help-text">Room for small dips. Larger = fewer trades, later exits.</div>
+                </div>
+            </div>
+            <div class="style-fields" data-style="long_term">
+                <div class="form-group">
+                    <label for="longTermDays">Compare With the Price From</label>
+                    <div class="input-with-suffix">
+                        <input type="number" id="longTermDays" step="1" min="190" max="600" value="252">
+                        <span class="input-suffix">trading days ago</span>
+                    </div>
+                    <div class="help-text">252 ≈ one year. A stock with a shorter history is never bought.</div>
+                </div>
+                <div class="form-group">
+                    <label for="longTermBufferPct">Sell Below That Price By</label>
+                    <div class="input-with-suffix">
+                        <input type="number" id="longTermBufferPct" step="0.5" min="0" max="30" value="5">
+                        <span class="input-suffix">%</span>
+                    </div>
+                    <div class="help-text">Room for small dips. Larger = fewer trades, later exits.</div>
+                </div>
+            </div>
+            <div class="style-fields" data-style="swing">
+                <div class="form-group">
+                    <label for="swingSmaDays">Swing SMA</label>
+                    <div class="input-with-suffix">
+                        <input type="number" id="swingSmaDays" step="1" min="2" max="200" value="20">
+                        <span class="input-suffix">daily closes</span>
+                    </div>
+                    <div class="help-text">20 ≈ one month of trading. Longer = slower, fewer trades.</div>
+                </div>
+                <div class="form-group">
+                    <label for="swingBufferPct">Swing Buffer</label>
+                    <div class="input-with-suffix">
+                        <input type="number" id="swingBufferPct" step="0.5" min="0.1" max="50" value="3">
+                        <span class="input-suffix">% from the SMA</span>
+                    </div>
+                    <div class="help-text">Buy this far below the daily SMA, sell this far above it.</div>
+                </div>
+            </div>
+            <div class="style-fields" data-style="swing mid_term long_term buy_hold">
+                <div class="form-group">
+                    <label for="swingLeadMinutes">Decision Time</label>
+                    <div class="input-with-suffix">
+                        <input type="number" id="swingLeadMinutes" step="5" min="1" max="120" value="15">
+                        <span class="input-suffix">minutes before the close</span>
+                    </div>
+                    <div class="help-text">
+                        Stop-loss and take-profit are also checked at this time, once a day. Try it first with
+                        <code>python -m tradingbot.backtest --symbols QQQ SPY --swing</code>.
+                    </div>
+                </div>
+            </div>
 
             <div class="form-group">
                 <label for="tradingBuffer">Trading Buffer (Price Deviation Threshold)</label>
@@ -371,45 +508,44 @@
                     </div>
                 </div>
             </div>
+            </div>
+        </details>
 
+        <details class="card fold" id="more-limits">
+            <summary><span class="fold__title">More limits</span><span class="fold__about">Total invested, similar stocks, take-profit, day trades, order price</span></summary>
+            <div class="fold__body">
             <div class="form-group">
-                <label for="maxCash">Maximum Cash Per Stock</label>
+                <label for="maxInvestedPct">Most Invested in Total</label>
                 <div class="input-with-suffix">
-                    <input type="number" id="maxCash" step="0.01" min="0.05" max="1" value="0.25">
-                    <span class="input-suffix">ratio</span>
-                </div>
-                <div class="range-indicator">
-                    <span>0.05 (5%) - Very diversified</span>
-                    <span>1.0 (100%) - All-in</span>
+                    <input type="number" id="maxInvestedPct" step="5" min="5" max="100" value="80">
+                    <span class="input-suffix">% of equity</span>
                 </div>
                 <div class="help-text">
-                    Maximum percentage of available cash to invest in a single stock per trade.
-                    <span class="details-toggle" data-click="toggleDetails" data-arg="maxcash-details">
-                        ℹ️ Detailed explanation
-                    </span>
+                    The bot keeps the rest in cash. A buy that would go past this is made smaller or skipped.
+                    It never sells to get back under the limit. 100 = no limit.
                 </div>
-                <div id="maxcash-details" class="details-content">
-                    <div class="help-details">
-                        <strong>Position sizing explained:</strong><br>
-                        When a BUY signal triggers, the bot calculates: 
-                        Available Cash × Max Cash Per Stock = Maximum investment<br><br>
+            </div>
 
-                        <strong>Example:</strong><br>
-                        If you have $10,000 cash and max is 0.25 (25%), 
-                        the bot will invest up to $2,500 in any single stock.<br><br>
-
-                        <strong>Risk management:</strong><br>
-                        • <strong>0.10-0.15 (10-15%)</strong> - Conservative, well-diversified<br>
-                        • <strong>0.20-0.25 (20-25%)</strong> - Moderate, balanced approach<br>
-                        • <strong>0.30-0.40 (30-40%)</strong> - Aggressive, concentrated bets<br>
-                        • <strong>0.50+ (50%+)</strong> - Very aggressive, high risk
-                    </div>
-                    <div class="help-details help-warning">
-                        <strong>Risk Warning:</strong> Higher values mean more concentrated 
-                        positions. A 50% drop in one stock could significantly impact your portfolio. 
-                        Most professionals recommend 5-10% per position.
-                    </div>
+            <div class="form-group">
+                <label for="maxSimilarPct">Most in Stocks That Move Together</label>
+                <div class="input-with-suffix">
+                    <input type="number" id="maxSimilarPct" step="5" min="5" max="100" value="80">
+                    <span class="input-suffix">% of equity</span>
                 </div>
+                <div class="help-text">
+                    Stocks whose daily price changes were at least 80% alike (a correlation of 0.8) over the last
+                    six months count as one group, such as QQQ, SPY and VOO. Stocks without enough history count
+                    as moving together. 100 = no limit.
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="takeProfitPct">Take-Profit</label>
+                <div class="input-with-suffix">
+                    <input type="number" id="takeProfitPct" step="0.5" min="0" max="500" value="0">
+                    <span class="input-suffix">% above avg cost</span>
+                </div>
+                <div class="help-text">Sells a position once it gains this much. 0 = only sell on the SMA signal.</div>
             </div>
 
             <div class="form-group">
@@ -442,73 +578,6 @@
                     </div>
                 </div>
             </div>
-        </div>
-
-        <!-- Risk Management -->
-        <div class="card">
-            <h2>Risk management</h2>
-            <p class="card-description">
-                Safety rules applied to every trade. For the stop-loss, take-profit
-                and daily loss limit, 0 turns the rule off.
-            </p>
-
-            <div class="form-group">
-                <label for="stopLossPct">Stop-Loss</label>
-                <div class="input-with-suffix">
-                    <input type="number" id="stopLossPct" step="0.5" min="0" max="50" value="5">
-                    <span class="input-suffix">% below avg cost</span>
-                </div>
-                <div class="help-text">
-                    Sells a position once it falls this far below what you paid. After a stop-loss,
-                    the bot won't buy that stock again until the next trading day.
-                </div>
-            </div>
-
-            <div class="form-group">
-                <label for="takeProfitPct">Take-Profit</label>
-                <div class="input-with-suffix">
-                    <input type="number" id="takeProfitPct" step="0.5" min="0" max="500" value="0">
-                    <span class="input-suffix">% above avg cost</span>
-                </div>
-                <div class="help-text">Sells a position once it gains this much. 0 = only sell on the SMA signal.</div>
-            </div>
-
-            <div class="form-group">
-                <label for="maxInvestedPct">Most Invested in Total</label>
-                <div class="input-with-suffix">
-                    <input type="number" id="maxInvestedPct" step="5" min="5" max="100" value="80">
-                    <span class="input-suffix">% of equity</span>
-                </div>
-                <div class="help-text">
-                    The bot keeps the rest in cash. A buy that would go past this is made smaller or skipped.
-                    It never sells to get back under the limit. 100 = no limit.
-                </div>
-            </div>
-
-            <div class="form-group">
-                <label for="maxSimilarPct">Most in Stocks That Move Together</label>
-                <div class="input-with-suffix">
-                    <input type="number" id="maxSimilarPct" step="5" min="5" max="100" value="50">
-                    <span class="input-suffix">% of equity</span>
-                </div>
-                <div class="help-text">
-                    Stocks whose daily price changes were at least 80% alike (a correlation of 0.8) over the last
-                    six months count as one group, such as QQQ, SPY and VOO. Stocks without enough history count
-                    as moving together. 100 = no limit.
-                </div>
-            </div>
-
-            <div class="form-group">
-                <label for="maxDailyLossPct">Daily Loss Limit</label>
-                <div class="input-with-suffix">
-                    <input type="number" id="maxDailyLossPct" step="0.5" min="0" max="50" value="5">
-                    <span class="input-suffix">% of equity</span>
-                </div>
-                <div class="help-text">
-                    If your account drops this much from its value at the first check of the day, the bot
-                    halts and stays halted (even after restarts) until you press Resume on the dashboard.
-                </div>
-            </div>
 
             <div class="form-group">
                 <label for="limitOffsetPct">Limit Order Offset</label>
@@ -532,11 +601,12 @@
                     When on, the bot holds a position overnight rather than make that 4th day trade.
                 </div>
             </div>
-        </div>
+            </div>
+        </details>
 
-        <!-- Notifications -->
-        <div class="card">
-            <h2>Notifications</h2>
+        <details class="card fold" id="alerts">
+            <summary><span class="fold__title">Alerts</span><span class="fold__about">Messages about trades, halts and errors</span></summary>
+            <div class="fold__body">
             <p class="card-description">
                 Get a message on your phone, Discord, Telegram or email when something happens.
             </p>
@@ -561,11 +631,62 @@
                 Send test notification
             </button>
             <div class="help-text" id="notifyTestResult"></div>
+            </div>
+        </details>
+
+        <details class="card fold" id="presets">
+            <summary><span class="fold__title">Saved presets</span><span class="fold__about">Load ready-made settings, or save your own</span></summary>
+            <div class="fold__body">
+        <!-- Built-in Presets -->
+        <div class="preset-section">
+            <div class="preset-section-title">Market condition presets</div>
+            <div class="preset-grid" id="builtinPresets">
+                <div class="preset-chip preset-bullish" data-click="loadPreset" data-arg="bullish" id="preset-bullish">
+                    Bullish Growth
+                </div>
+                <div class="preset-chip preset-bearish" data-click="loadPreset" data-arg="bearish" id="preset-bearish">
+                    Bearish Defense
+                </div>
+                <div class="preset-chip preset-volatile" data-click="loadPreset" data-arg="volatile" id="preset-volatile">
+                    High Volatility
+                </div>
+                <div class="preset-chip preset-stagnant" data-click="loadPreset" data-arg="stagnant" id="preset-stagnant">
+                    Sideways Income
+                </div>
+                <div class="preset-chip preset-recovery" data-click="loadPreset" data-arg="recovery" id="preset-recovery">
+                    Market Recovery
+                </div>
+                <div class="preset-chip preset-correction" data-click="loadPreset" data-arg="correction" id="preset-correction">
+                    Correction Mode
+                </div>
+            </div>
         </div>
 
-        <!-- Timing Settings -->
-        <div class="card">
-            <h2>Timing and frequency</h2>
+        <!-- Custom Presets -->
+        <div class="preset-section">
+            <div class="preset-section-title">Your presets</div>
+            <div class="preset-grid" id="customPresets">
+                <!-- Custom presets will be loaded here -->
+                <span class="empty-note">No custom presets yet</span>
+            </div>
+        </div>
+
+        <!-- What saving would change, once a preset is loaded -->
+        <section class="change-preview" id="changePreview" aria-live="polite" hidden></section>
+
+        <!-- Create New Preset -->
+        <div class="new-preset-form">
+            <input type="text" id="newPresetName" aria-label="Name for the new preset" placeholder="Enter preset name..." maxlength="30">
+            <button class="btn btn-primary btn-small" data-click="saveAsPreset">
+                Save current as preset
+            </button>
+        </div>
+            </div>
+        </details>
+
+        <details class="card fold" id="timing">
+            <summary><span class="fold__title">Timing and market hours</span><span class="fold__about">How often the bot checks prices, and when it may trade</span></summary>
+            <div class="fold__body">
             <p class="card-description">
                 Control how often the bot checks prices and looks for trading opportunities.
             </p>
@@ -613,18 +734,12 @@
                     </div>
                 </div>
             </div>
-        </div>
 
-        <!-- Market Hours (collapsible) -->
-        <div class="card">
-            <h2>Market hours (advanced)</h2>
+            <h3>Market hours</h3>
             <p class="card-description">
                 The bot only trades during market hours. These are pre-configured for US markets (Eastern Time).
-                <span class="details-toggle" data-click="toggleDetails" data-arg="market-hours-details">
-                    Show settings
-                </span>
             </p>
-            <div id="market-hours-details" class="details-content">
+            <div id="market-hours-details">
                 <div class="form-group">
                     <label for="marketOpenHour">Market Open Time</label>
                     <div class="time-inputs">
@@ -649,11 +764,18 @@
                     </div>
                 </div>
             </div>
-        </div>
+            </div>
+        </details>
     </form>
 
     {% include '_real_orders.html' %}
-    {% include '_trading_account.html' %}
+
+    <!-- Always in reach, with the answer next to the button -->
+    <div class="save-bar">
+        <div id="successMsg" class="message success" role="status"></div>
+        <div id="errorMsg" class="message error" role="alert"></div>
+        <button type="button" class="btn btn-save" data-click="saveSettings">Save settings</button>
+    </div>
 </div>
 
 <!-- Delete Confirmation Modal -->
@@ -670,5 +792,6 @@
 {% endblock %}
 {% block scripts %}<script src="{{ asset('js/change_preview.js') }}"></script>
 <script src="{{ asset('js/settings.js') }}"></script>
+<script src="{{ asset('js/suggestions.js') }}"></script>
 <script src="{{ asset('js/trading_account.js') }}"></script>
 <script src="{{ asset('js/real_orders.js') }}"></script>{% endblock %}

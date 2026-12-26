@@ -50,7 +50,7 @@ function connected() {
     el('connectBtn').innerHTML = 'Connected';
     el('smsForm').classList.add('hidden');
     setTimeout(() => {
-        window.location.href = '/?skip_strategy=1';
+        window.location.href = '/';
     }, 1500);
 }
 

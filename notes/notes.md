@@ -12,13 +12,15 @@ From the owner, 2026-12-24 (part spoken): improve the trading strategies; backte
 | Better strategies through continuous, preference-driven backtesting | REQ-002 |
 | Automated trading, paper by default with a real-account option | REQ-003 |
 | New look for the pages | REQ-004 (done, archived) |
+| Mid-term, long-term and buy-and-hold styles; suggested stocks and funds (2026-12-26) | REQ-005 |
+| Fewer tabs and a simpler page with suggestions, "while still having the power and options" (2026-12-26) | REQ-006 |
 | A list of ideas and plans, run through together, the owner approving decisions as they come | this list |
 
 ## 2. Plan
 
 The order Claude proposes. Each step depends on the one before.
 
-1. **Finish the goals in progress:** check REQ-002 and REQ-003 on the hosted bot (REQ-001 and REQ-004 are done). CLD-008 runs alongside.
+1. **Finish the goals in progress:** check REQ-002 and REQ-003 on the hosted bot (REQ-001 and REQ-004 are done).
 2. **Close the P0 fixes:** CLD-002, CLD-003, CLD-004 and CLD-017 are fixed (archived).
 3. **Collect evidence:** reconnect Robinhood (ENG-007), test on real prices (ENG-002), then run the paper trial (ENG-005) while the rest of the list is built.
 4. **Consider real money:** meet the [five conditions](../docs/architecture/automated-trading.md#before-real-orders) (ENG-005, ENG-008, CLD-024); the owner then makes the switch (ENG-006).
@@ -34,9 +36,11 @@ The order Claude proposes. Each step depends on the one before.
 
 Most recent first. The owner's words are quoted.
 
+- **2026-12-26, simpler page (decision card):** four sections (Home, Strategy, Results, Settings) instead of seven tabs, suggestions on Home, advanced options folded, and the app opens on Home instead of asking for a strategy. Nothing is deleted. Built as REQ-006.
 - **2026-12-25, before real orders (decision card, was SHR-002):** the owner approved five conditions, listed in [automated-trading.md](../docs/architecture/automated-trading.md#before-real-orders). They replace Claude's earlier proposal of 3 months and 30 trades.
 - **2026-12-26, Robinhood's written confirmation (Support, in the owner's email):** a rule-based program on the owner's own account needs no separate approval for personal use; the hosted redirect address was submitted to be allowlisted (not yet confirmed); unattended orders are allowed once the owner authorizes the connection, unless trade approvals are on in the Robinhood app. Real orders stay off; the five conditions still apply.
 - **2026-12-24, Robinhood's written answer:** Robinhood Support emailed the owner that "a python program you run yourself can connect to the Trading MCP using your own Robinhood sign-in", with no separate approval, for personal, noncommercial use under its terms. A hosted program's redirect address must be allowed by Robinhood first (ENG-008). It replaces the support chat of the same day, which could not confirm this. It does not mention unattended orders. The owner keeps the email; it is not in this repository.
+- **2026-12-26, more in similar stocks (decision card, was SHR-008):** raise the limit on stocks that move together from 50% to 80%, knowing that falls grow with it. Claude had recommended keeping 50%. The 80% limit in total stays.
 - **2026-12-25, how much to invest (decision card):** at most 80% of the money in total, and 50% in stocks that move together. Built as CLD-007.
 - **2026-12-24, real money:** "Default to paper trading, but always add the option for real account use."
 - **2026-12-24, hosting (decision card, was SHR-001):** Render's paid Starter plan for the paper trial. The service is already on it.

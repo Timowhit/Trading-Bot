@@ -8,6 +8,7 @@ either one the same way:
 
     begin(account_cash)      start of a pass over the stocks
     settle(now) -> [Fill]    what filled since the last call
+    reconcile(now) -> [Fill] what the owner sold of the bot's shares without the bot
     blocked(symbol, now)     why this symbol can't be traded right now, or None
     buy(...), sell(...)      -> [Fill]; raise OrderNotPlaced
     close(now) -> [Fill]     the bot is stopping: leave no open orders behind
@@ -20,6 +21,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from .broker import LiveTradingDisabled, OrderUnknown
+from .market_clock import ET
 from .paper import InsufficientFunds
 
 log = logging.getLogger(__name__)
@@ -31,6 +33,7 @@ LOST_ORDER_SECONDS = 180  # how long an unanswered order may take to become visi
 RETRY_AFTER_SECONDS = 15 * 60  # wait before trying a symbol again after a rejection
 MAX_QUOTE_AGE_SECONDS = 5 * 60  # don't buy on an older quote than this
 SHARE_TOLERANCE = 1e-6  # rounding when comparing share counts
+SOLD_BY_HAND = 'Sold by hand in Robinhood'  # reason of a sale the bot didn't make
 MAX_LIVE_BUYS_PER_DAY = 20  # stops a faulty strategy from churning real money; sells are never capped
 
 DONE_STATES = ('filled', 'cancelled', 'canceled', 'rejected', 'failed', 'voided')
@@ -50,9 +53,10 @@ class Fill:
     reason: str
     pnl: float = None
     avg_cost: float = None
+    sold_on: dt.date = None  # only for a sale the owner made: the Eastern date of their order
 
 
-def book_fill(book, mode, side, symbol, shares, price, reason, now, on_fill, already_paid=False):
+def book_fill(book, mode, side, symbol, shares, price, reason, now, on_fill, already_paid=False, sold_on=None):
     """
     Move the shares and cash in `book`, write the trade to the journal and call on_fill(fill, now)
     in one transaction, so none is ever saved without the others. on_fill may only write to the
@@ -66,7 +70,7 @@ def book_fill(book, mode, side, symbol, shares, price, reason, now, on_fill, alr
         else:
             pnl, avg_cost = book.sell(symbol, shares, price)
         book.store.record_trade(now, symbol, side, shares, price, reason, mode, pnl=pnl, avg_cost=avg_cost)
-        fill = Fill(side, symbol, shares, price, reason, pnl, avg_cost)
+        fill = Fill(side, symbol, shares, price, reason, pnl, avg_cost, sold_on)
         on_fill(fill, now)
     return fill
 
@@ -85,6 +89,13 @@ class OrderConnection(Protocol):
 
     def positions(self):
         """{symbol: shares} held in that account. Raises when the list can't be read in full."""
+
+    def traded(self, symbol):
+        """
+        Every order for `symbol` in that account that bought or sold shares, whoever placed it:
+        [{'id', 'side' 'BUY' or 'SELL', 'filled' shares, 'average_price', 'created_at' aware datetime}].
+        Raises when the list can't be read in full.
+        """
 
     def place(self, key, side, symbol, shares, limit):
         """
@@ -121,6 +132,9 @@ class PaperExecutor:
         return None
 
     def settle(self, now):
+        return []
+
+    def reconcile(self, now):
         return []
 
     def close(self, now):
@@ -179,6 +193,7 @@ class LiveExecutor:
         self.unchecked = set()  # symbols whose open order couldn't be read last time
         self.retry_at = {}  # symbol -> when it may be traded again after a rejection
         self.reported_holdings = None  # the last holdings problem the user was told about
+        self.unexplained = {}  # symbol -> missing shares already logged as unexplained, None before that
 
     def begin(self, account_cash):
         self.account_cash = account_cash
@@ -221,6 +236,7 @@ class LiveExecutor:
         Compare the book with the brokerage before every buy, so also after a restart or a lost
         connection. Missing shares stop every new position. Extra shares may be the user's own, but
         in `symbol` they could also be a fill the bot never heard of, so they stop buying more of it.
+        The trades made in `symbol` so far are saved, so reconcile() can tell later ones apart.
         """
         try:
             actual = self.connection.positions()
@@ -229,14 +245,26 @@ class LiveExecutor:
         problem = self._holdings_difference(actual, symbol)
         if problem:
             self._holdings_problem(problem)
+        try:
+            counted = _progress(self.connection.traded(symbol))
+        except Exception as e:
+            self._holdings_problem(f"The bot's holdings could not be compared with the brokerage: {e}")
+        with self.lock:
+            self.book.counted[symbol] = {**self.book.counted.get(symbol, {}), **counted}
+            self.book.save()
         self.reported_holdings = None
 
     def _holdings_difference(self, actual, symbol):
-        """What doesn't match, or None. Shares in open orders may or may not have traded already."""
+        """
+        What doesn't match, or None. Shares in open orders may or may not have traded already, but a
+        sale never accounts for shares that were missing before it was placed.
+        """
         with self.lock:
             booked = {s: p['shares'] for s, p in self.book.positions.items()}
             open_shares = {'BUY': {}, 'SELL': {}}
             for order in self.book.orders:
+                if order.get('already_short'):
+                    continue
                 waiting = open_shares[order['side']]
                 waiting[order['symbol']] = waiting.get(order['symbol'], 0) + order['shares'] - order['filled']
         for held, shares in sorted(booked.items()):
@@ -285,6 +313,7 @@ class LiveExecutor:
             'placed_at': now.isoformat(),
             'filled': 0.0,
             'cost': 0.0,
+            'already_short': side == 'SELL' and symbol in self.unexplained,
         }
         with self.lock:
             self.book.orders.append(order)
@@ -341,6 +370,8 @@ class LiveExecutor:
             return None
         status = self.connection.status(order['id'])
         if status is None:
+            if age >= cancel_after:
+                self._cancel(order)  # it may still be open, and a cancellation never adds risk
             raise RuntimeError('no answer from the brokerage')
         fill = self._apply(order, status, now)
         complete = status['state'] != 'filled' or order['filled'] >= order['shares']
@@ -349,14 +380,92 @@ class LiveExecutor:
             self._remove(order)
             if status['state'] in REFUSED_STATES:
                 self._refused(order, status['state'], now)
+            elif status['state'] != 'filled':
+                self._record_cancelled(order)
         elif status['state'] not in DONE_STATES and age >= cancel_after:
-            self.on_event('cancel', f'{order["side"]} {order["symbol"]}: not filled in time')
+            self._cancel(order)
+        return fill
+
+    def _cancel(self, order):
+        """
+        Ask for a cancellation. Never raises: a fill found just before must still be reported. The order
+        stays in the book until the brokerage reports its final state, so a failed request is repeated.
+        """
+        try:
+            self.connection.cancel(order['id'])
+        except Exception as e:
+            log.warning(f'Could not cancel the {order["symbol"]} order, trying again soon: {e}')
+            self.unchecked.add(order['symbol'])
+
+    def _record_cancelled(self, order):
+        """Only once the brokerage confirms it. The order is over, so a failed record changes nothing."""
+        detail = f'{order["side"]} {order["symbol"]}: {order["filled"]:g} of {order["shares"]:g} shares filled'
+        try:
+            self.on_event('cancel', detail)
+        except Exception as e:
+            log.warning(f'Could not record the cancelled order ({detail}): {e}')
+
+    # ---------------- sales the owner made ----------------
+    def reconcile(self, now):
+        """
+        Book what the owner sold of the bot's shares in the brokerage's own app. Two answers must agree:
+        the account holds fewer shares than the book, and orders the bot didn't place sold exactly that
+        many. Anything else (an old list, a transfer, a split, a failed read) changes nothing, and
+        _check_holdings() keeps refusing new positions. Sends no orders and never raises.
+        """
+        with self.lock:
+            waiting = {o['symbol'] for o in self.book.orders}  # these may be filling right now
+            booked = {s: p['shares'] for s, p in self.book.positions.items() if s not in waiting}
+        if not booked:
+            return []
+        try:
+            actual = self.connection.positions()
+        except Exception as e:
+            log.warning(f'Could not compare the holdings with the brokerage, trying again soon: {e}')
+            return []
+        fills = []
+        for symbol, shares in sorted(booked.items()):
+            missing = shares - actual.get(symbol, 0)
+            if missing <= SHARE_TOLERANCE:
+                self.unexplained.pop(symbol, None)
+                continue
+            self.unexplained.setdefault(symbol, None)
             try:
-                self.connection.cancel(order['id'])
+                fill = self._book_hand_sale(symbol, missing, now)
             except Exception as e:
-                # The fill above is already in the book, so it must still be returned and reported
-                log.warning(f'Could not cancel the {order["symbol"]} order, trying again soon: {e}')
-                self.unchecked.add(order['symbol'])
+                log.warning(f'Could not find out why {missing:g} {symbol} are missing, trying again soon: {e}')
+                continue
+            if fill:
+                fills.append(fill)
+        return fills
+
+    def _book_hand_sale(self, symbol, missing, now):
+        """The Fill for `missing` shares at the price they were sold for, or None if no sale explains them."""
+        orders = self.connection.traded(symbol)
+        with self.lock:
+            counted = self.book.counted.get(symbol)
+        sales, net = [], 0.0
+        for order in orders if counted is not None else []:
+            shares, cost = counted.get(order['id'], (0.0, 0.0))
+            new = order['filled'] - shares
+            if new > SHARE_TOLERANCE and order['side'] == 'SELL':
+                sales.append((new, order['filled'] * order['average_price'] - cost, order['created_at']))
+            net += new if order['side'] == 'SELL' else -new
+        price = sum(s[1] for s in sales) / sum(s[0] for s in sales) if sales else 0
+        if price <= 0 or abs(net - missing) > SHARE_TOLERANCE:
+            if self.unexplained.get(symbol) != missing:
+                self.unexplained[symbol] = missing
+                log.warning(f'{missing:g} {symbol} are missing at the brokerage and no sale explains them')
+            return None
+        # The earliest order: one from the day of the purchase makes this a day trade
+        sold_on = min(s[2] for s in sales).astimezone(ET).date()
+        with self.lock, self.book.atomic():
+            self.book.counted[symbol] = {**counted, **_progress(orders)}
+            self.on_event('reconciled', f'{missing:g} {symbol} at ${price:,.2f}')
+            fill = book_fill(
+                self.book, self.mode, 'SELL', symbol, missing, price, SOLD_BY_HAND, now, self.on_fill, sold_on=sold_on
+            )
+        self.unexplained.pop(symbol, None)
         return fill
 
     def _find(self, order, age):
@@ -383,6 +492,9 @@ class LiveExecutor:
         # write the fill is still to be booked, exactly once
         with self.lock, self.book.atomic():
             order['filled'], order['cost'] = status['filled'], cost
+            # So reconcile() never takes the bot's own order for one the owner placed
+            if order['symbol'] in self.book.counted:  # always, unless the position is older than this record
+                self.book.counted[order['symbol']][order['id']] = [status['filled'], cost]
             return book_fill(
                 self.book,
                 self.mode,
@@ -395,3 +507,8 @@ class LiveExecutor:
                 self.on_fill,
                 already_paid=True,
             )
+
+
+def _progress(orders):
+    """{order id: [shares, dollars]} traded so far, from OrderConnection.traded()."""
+    return {o['id']: [o['filled'], o['filled'] * o['average_price']] for o in orders}

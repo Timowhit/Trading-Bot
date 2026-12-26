@@ -4,7 +4,7 @@
     <p id="tradingAccountNow" class="trading-account__now">Checking which account is in use…</p>
 
     <p id="realAccountUnavailable" class="card-description" hidden>
-        Before the bot can trade your real account, connect Robinhood under Real orders.
+        Before the bot can trade your real account, connect it under <a href="#realOrders">Real orders</a>.
     </p>
 
     <div id="realAccountForm" hidden>
@@ -34,7 +34,9 @@
 
     <p id="tradingAccountMessage" class="trading-account__message" role="status"></p>
 
-    <h3>Recent activity</h3>
-    <ol id="activityList" class="trading-account__activity"></ol>
-    <p><a href="/activity">See all activity</a></p>
+    <details class="trading-account__recent">
+        <summary>Recent activity</summary>
+        <ol id="activityList" class="trading-account__activity"></ol>
+        <p><a href="/activity">See all activity</a></p>
+    </details>
 </section>

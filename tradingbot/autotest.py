@@ -5,7 +5,7 @@ whenever the stocks, strategy, risk rules or preferences change.
 
 Each run is saved in the database. On paper money a recommended strategy is used right away
 (the `auto_apply_backtest` setting); on a real account, or when it would end
-intraday trading, it waits for the user to apply it.
+intraday trading or a style meant for holding longer, it waits for the user to apply it.
 """
 
 import datetime as dt
@@ -19,6 +19,7 @@ from .notify import NullNotifier
 from .optimizer import STRATEGY_KEYS, TEST_DAYS, TRADING_DAYS_PER_YEAR, Cancelled, evaluate
 from .preferences import preferences_from
 from .settings import default_settings, stocks_from, validate_risk_settings
+from .strategy import DAILY_STRATEGIES
 
 log = logging.getLogger(__name__)
 
@@ -26,7 +27,7 @@ HISTORY_DAYS = 5 * TRADING_DAYS_PER_YEAR  # the most Robinhood gives for daily b
 CHECK_SECONDS = 300  # how often to look for a new day or changed settings
 RETRY_SECONDS = 1800  # wait after a failed run
 CLOSE_SETTLE = dt.timedelta(minutes=30)  # daily closes are final a little after the bell
-METHOD_VERSION = 3  # raise when optimizer.py or backtest.py changes its results, so saved runs are redone
+METHOD_VERSION = 4  # raise when optimizer.py or backtest.py changes its results, so saved runs are redone
 
 
 def settings_hash(settings):
@@ -68,7 +69,7 @@ def apply_recommendation(settings_file, store, run, automatic=False):
     if error:
         return error
     settings_file.update(
-        'Switched by the automatic backtest' if automatic else 'Applied from the Backtests page',
+        'Switched by the automatic backtest' if automatic else 'Applied from the Strategy page',
         **changes,
         preset_applied=None,  # the setup no longer matches a preset
         strategy_source='backtest',
@@ -220,11 +221,13 @@ class StrategyTester:
         settings = self.settings.load()
         applied = False
         # An intraday strategy could not be compared, and leaving it means trading once a day
-        # instead of all day, so that first move to daily trading is the user's call
+        # instead of all day, so that first move to daily trading is the user's call. So is giving
+        # up a style chosen to hold for months or years.
         automatic = (
             settings.get('auto_apply_backtest', True)
             and settings.get('trading_mode', 'paper') == 'paper'
             and run['current']['comparable']
+            and settings.get('strategy') not in DAILY_STRATEGIES
         )
         if automatic:
             error = apply_recommendation(self.settings, self.store, run, automatic=True)
@@ -241,5 +244,5 @@ class StrategyTester:
             'Strategy changed' if applied else 'A better strategy was found',
             f'{run["recommendation"]["description"]}\n'
             f'On prices it had not seen: {stats["annual_return"]:+.1%} a year, largest fall {stats["max_drawdown"]:.1%}.\n'
-            + ('It was applied to your paper portfolio.' if applied else 'Review it on the Backtests page.'),
+            + ('It was applied to your paper portfolio.' if applied else 'Review it on the Strategy page.'),
         )

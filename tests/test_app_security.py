@@ -32,6 +32,7 @@ def load_app(tmp_path, monkeypatch):
         ):
             monkeypatch.delenv(var, raising=False)
         monkeypatch.setenv('HOME', str(tmp_path))
+        monkeypatch.setenv('USERPROFILE', str(tmp_path))  # what Windows uses instead of HOME
         monkeypatch.chdir(tmp_path)  # no stray .env is picked up
         settings_file = tmp_path / 'data' / 'bot_settings.json'
         settings_file.parent.mkdir(exist_ok=True)
@@ -173,7 +174,8 @@ def test_credentials_first_run_allowed_then_requires_login(load_app, tmp_path):
     r = c.post('/api/setup/credentials', json={'username': 'me@example.com', 'password': "p'a$s${HOME}"})
     assert r.get_json()['success']
     env_file = tmp_path / '.env'
-    assert oct(os.stat(env_file).st_mode & 0o777) == '0o600'
+    if os.name != 'nt':  # Windows has no owner-only permission bits
+        assert oct(os.stat(env_file).st_mode & 0o777) == '0o600'
     from dotenv import dotenv_values
 
     assert dotenv_values(env_file, interpolate=False)['ROBINHOOD_PASSWORD'] == "p'a$s${HOME}"
@@ -198,5 +200,5 @@ def test_cloud_credentials_come_from_env(load_app, monkeypatch):
     assert m.check_credentials_exist()
     login(c, 'correct-horse')
     r = c.get('/')
-    assert r.status_code == 302 and '/setup' not in r.headers['Location']
+    assert r.status_code == 200 and b'id="killBtn"' in r.data  # Home, not /setup
     assert c.post('/api/setup/credentials', json={'username': 'x', 'password': 'y'}).status_code == 403

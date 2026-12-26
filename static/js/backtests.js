@@ -31,7 +31,10 @@ const SETTING_LABELS = {
     cross_slow: ['Slow average (days)', String],
     macd_fast: ['MACD fast (days)', String],
     macd_slow: ['MACD slow (days)', String],
-    macd_signal: ['MACD signal (days)', String]
+    macd_signal: ['MACD signal (days)', String],
+    trend_slow: ['Slow average (days)', String],
+    trend_buffer: ['Sell below the average by', (v) => pct(v, 0)],
+    trend_rebound: ['Buy back after a rebound of', (v) => (v ? pct(v, 0) : 'off')]
 };
 
 const $ = (id) => document.getElementById(id);
@@ -80,14 +83,27 @@ function drawGrowth(points) {
     drawSeries($('growthChart'), points, SERIES, dollars, $('legend'), $('readout'));
 }
 
+/** The three numbers that matter most; the full table is under Full test results. */
+function yearlyRow(label, part) {
+    const line = document.createElement('div');
+    const name = document.createElement('dt');
+    const figure = document.createElement('dd');
+    name.textContent = label;
+    figure.textContent = part.stats ? pct(part.stats.annual_return) : 'Not testable';
+    line.append(name, figure);
+    return line;
+}
+
 function showResults(run) {
     const complete = Boolean(run && run.tested);
     $('results').hidden = !complete;
+    $('yearly').hidden = !complete;
     if (!complete) return;
     $('period').textContent =
         `${run.start} to ${run.end}, ${run.symbols.join(', ')}. ${run.setups_tested} setups tried. ` +
         'Each quarter was traded with the setup that did best in the two years before it. ' +
         'The last three columns come from reshuffling those months into many possible years.';
+    $('yearlyRows').replaceChildren(...SERIES.map(([key, label]) => yearlyRow(label, run[key])));
     $('outcomes').replaceChildren(...SERIES.map(([key, label]) => outcomeRow(label, run[key])));
     $('overfit').textContent =
         `On the prices they were chosen on, these setups made ${pct(run.tested.expected_annual)} a year. ` +
@@ -242,6 +258,9 @@ async function savePreferences(event) {
         refresh();
     }
 }
+
+// A chart can only be measured once its section is open
+$('results').addEventListener('toggle', () => page?.latest?.chart && drawGrowth(page.latest.chart));
 
 let resizeTimer;
 window.addEventListener('resize', () => {

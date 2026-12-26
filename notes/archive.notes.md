@@ -168,6 +168,52 @@ Permanent record. Open work lives in [actions.md](actions.md). Add new records a
 - **Evidence:** `tests/test_login_life.py`, against a simulated Robinhood; both pages checked in a browser with made-up dates. Renewing has not been tried with a real login.
 - **Outcome:** the dashboard and the Connect page show when the login ends, a warning and a daily message come in the last 3 days, and **Log in again now** renews it early. Before, a working login could not be renewed.
 
+### CLD-025: Look for strategies that miss less of a climb
+
+- **Source:** the owner, 2026-12-26: "There is still a large gap of missed out profit." **Owner:** Claude. **Final status:** Built, 2026-12-26, in force once its pull request merges.
+- **Evidence:** [the study](future/2026-12-26-missed-profit-gap.md); `tests/test_strategies.py`, `tests/test_swing.py` (live equals backtest). Not run on the owner's own funds.
+- **Outcome:** a new strategy, `trend_hold`, joins the ones the backtester tries. It beat RSI in two of three unseen periods and lost in one, so it is not a proven replacement. The gap can't be closed without larger falls. Follow-up: SHR-008.
+
+### SHR-008: Raise the limit on stocks that move together
+
+- **Source:** the owner's decision card. **Owner:** Engineer and Claude. **Final status:** Decided and built, 2026-12-26, in force once its pull request merges.
+- **Evidence:** `tests/test_investment_limits.py`; figures in [the study](future/2026-12-26-missed-profit-gap.md).
+- **Outcome:** the default is 80% instead of 50%. A settings file that already holds 50% keeps it until the owner changes it on the Settings page.
+
+### CLD-023: Go on trading after the owner sells the bot's shares by hand
+
+- **Source:** the holdings check in pull request #41. **Owner:** Claude. **Final status:** Built, 2026-12-26, in force once its pull request merges.
+- **Evidence:** `tests/test_execution.py`, `tests/test_automation.py` and `tests/test_rh_agent.py`, against a simulated Robinhood. Whether Robinhood lists orders placed by hand the same way has not been checked (CLD-019).
+- **Outcome:** a sale by hand, full or partial, is booked from Robinhood's own order at the next price check and buying resumes. Nothing is guessed: missing shares without a matching sale still stop new positions. Follow-up: CLD-028.
+
+### CLD-026: Test the kill switch and crashes, and fix what the tests found (QA-020)
+
+- **Source:** condition 3 of SHR-002, asked for on 2026-12-26. **Owner:** Claude. **Final status:** Fixed, 2026-12-26, in force once its pull request merges.
+- **Finding QA-020 (defect, reproduced):** the kill switch could come too late in three cases. A buy the bot was preparing was still placed; an automatic start in the instant before the halt was saved could trade once more; and if the halt could not be saved (disk full), the bot started again by itself.
+- **Evidence:** `tests/test_kill_switch_and_crashes.py`: 9 of its 28 tests failed before the fix. The crash tests, which kill the whole program right after a buy, a sale, a sent order and a halt, passed without a change. Paper and a simulated real account only; not tried on Render (CLD-024) or against a real broker.
+- **Outcome:** a halt counts from the moment it is pressed and is checked again right before every order. If it can't be saved, the bot stays stopped, and the page and a notification say that a restart would end it. Found and left open: QA-021 (CLD-027).
+
+### CLD-008: Serve the dashboard with a production web server, on Windows too (QA-022)
+
+- **Source:** the owner's list. **Owner:** Claude. **Final status:** Done, 2026-12-26. Merged in pull request #19 and live on Render since 2026-12-25; run on Windows in pull request #48.
+- **Evidence:** the `windows` job in `.github/workflows/tests.yml` runs every test on Windows, starts the dashboard with `run_dashboard.bat` (`scripts/check_windows_launch.ps1`), and checks that waitress answers and a second copy stops. It runs on GitHub's Windows machine, not on the owner's computer.
+- **Finding QA-022 (defect in the tests, reproduced):** on Windows the tests used the real home folder, so running them there wrote over the saved Robinhood login in `.tokens\robinhood.pickle`. The bot itself was not affected. Fixed in #48 with `test_app_tests_never_use_the_owners_session_file` in `tests/test_saved_session.py`, which failed before the fix.
+- **Outcome:** every pull request is checked on Windows as well as Linux.
+
+### CLD-027: Cancel real orders left open while the bot is halted or stopped (QA-021)
+
+- **Source:** QA-021, found by the crash tests of CLD-026. **Owner:** Claude. **Final status:** Fixed, 2026-12-26, in force once its pull request merges.
+- **Finding QA-021 (defect, P0, reproduced on 2026-12-26 with a simulated Robinhood):** the program died right after sending an order while trading was halted, and after the restart nobody cancelled the order. The bot looked at open orders only while it ran, and a halt keeps it from running.
+- **Evidence:** `tests/test_kill_switch_and_crashes.py`, section "a real order left open". Simulated Robinhood only; not tried on Render or against a real broker.
+- **Outcome:** while the bot isn't running, the background thread books what filled and cancels the rest, repeats a failed cancellation and tells the owner. The activity record now says "Order cancelled" when Robinhood confirms it, not when the bot asks. Left open: the two known gaps on open orders in `docs/architecture/failure-modes.md`.
+
+### CLD-029: Keep missing shares from being hidden by the bot's own sale (QA-023)
+
+- **Source:** the check of CLD-028 against the code, 2026-12-26. **Owner:** Claude. **Final status:** Fixed, 2026-12-26, in force once its pull request merges.
+- **Finding QA-023 (defect, reproduced with a simulated Robinhood):** shares of a stock were missing without a sale, so the bot rightly bought nothing. When it then sold that stock, the open sale was taken as the reason for the gap, and the bot could buy another stock.
+- **Evidence:** `test_selling_the_rest_does_not_hide_missing_shares` in `tests/test_execution.py` failed in all 4 cases before the fix, and `test_live_bot_buys_nothing_while_shares_are_missing_without_a_sale` in `tests/test_automation.py` runs the whole loop. Simulated Robinhood only.
+- **Outcome:** a sale placed while shares are already missing is marked in the saved order and never explains the gap, also after a restart. Left open: CLD-028 (a way for the owner to settle the gap) and a known gap in `docs/architecture/failure-modes.md`, shares that vanish while a sale is already open.
+
 ## 2. Work finished before this list (moved from `Action.md`, 2026-12-24)
 
 "Owner" items were ticked by the owner and not re-checked. `Action.md` itself is in git history at commit `f415a59`.

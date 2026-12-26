@@ -12,7 +12,8 @@ Usage:
     # From Robinhood history (needs a saved Robinhood login on this computer)
     python -m tradingbot.backtest --symbols QQQ SPY --interval 5minute --span week
 
-    # Other strategies: sma (default), rsi, bollinger, sma_cross, macd
+    # Other strategies: sma (default), rsi, bollinger, sma_cross, macd, trend_hold,
+    # and for holding longer (daily bars, so with --swing): mid_term, long_term, buy_hold
     python -m tradingbot.backtest --symbols QQQ --swing --set strategy=rsi --set rsi_buy_below=25
 
     # Daily swing mode: daily closes, swing_sma_days / swing_buffer (5 years by default)
@@ -41,7 +42,7 @@ from .market_clock import ET
 from .performance import max_drawdown
 from .risk import SIMILAR_WINDOW_DAYS, DailyLossGuard, PDTGuard, buy_room
 from .settings import default_settings, make_market_clock
-from .strategy import STRATEGIES, make_strategy
+from .strategy import DAILY_STRATEGIES, STRATEGIES, make_strategy
 
 # Settings a replay uses. Values come from default_settings(), so a backtest starts from the bot's limits.
 BOT_KEYS = (
@@ -68,6 +69,13 @@ BOT_KEYS = (
     'macd_fast',
     'macd_slow',
     'macd_signal',
+    'trend_slow',
+    'trend_buffer',
+    'trend_rebound',
+    'mid_term_days',
+    'mid_term_buffer',
+    'long_term_days',
+    'long_term_buffer',
 )
 # Assumed gap between buying and selling prices (0.0005 = 0.05%). An estimate for large, busy
 # stocks and funds, not a measurement: raise it for thinly traded ones.
@@ -352,6 +360,8 @@ def main(argv=None):
             parser.error(f'{key}: {e}')
     if settings.get('strategy', 'sma') not in STRATEGIES:
         parser.error(f'unknown strategy. Choose from: {", ".join(STRATEGIES)}')
+    if settings.get('strategy') in DAILY_STRATEGIES and not args.swing:
+        parser.error(f'{settings["strategy"]} needs daily bars: add --swing')
     if args.swing:
         settings = swing_to_strategy(settings)
         if args.interval not in (None, 'day'):

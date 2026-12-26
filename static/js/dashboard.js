@@ -160,7 +160,7 @@ function updateMarketLine(data) {
         const decides = m.closes_at ? new Date(new Date(m.closes_at) - (data.swing_lead_minutes || 15) * 60000) : null;
         const done = data.swing && data.swing.decided_today;
         text =
-            'Market open · daily swing · ' +
+            `Market open · ${data.style} · ` +
             (done ? "today's decision is done" : decides ? 'decides at ' + time(decides) : 'decides near the close');
     } else if (m.open) {
         const closes = m.closes_at ? time(new Date(m.closes_at)) : '';
@@ -170,7 +170,7 @@ function updateMarketLine(data) {
             'Market closed · ' +
             (m.reason || '') +
             (m.next_open_label ? ' · next window ' + m.next_open_label : '') +
-            (swing ? ' · daily swing' : '');
+            (swing ? ` · ${data.style}` : '');
     }
     document.getElementById('marketText').textContent = text;
 
@@ -187,7 +187,8 @@ function updateMarketLine(data) {
             `${data.halted.reason} (${new Date(data.halted.at).toLocaleString()})`;
     }
     banner.hidden = !data.halted;
-    document.getElementById('killBtn').disabled = !!data.halted;
+    // One that could not be saved can be pressed again
+    document.getElementById('killBtn').disabled = !!data.halted && !data.halted.unsaved;
 }
 
 /**
@@ -359,8 +360,10 @@ function signalWord(signal) {
  */
 function updateOptionsTable(options) {
     const container = document.getElementById('optionsTable');
+    const none = !options || options.length === 0;
+    document.getElementById('optionsCard').hidden = none; // most owners hold none
 
-    if (!options || options.length === 0) {
+    if (none) {
         container.innerHTML = '<p class="empty-state">No options positions</p>';
         return;
     }
@@ -397,7 +400,7 @@ function updateOptionsTable(options) {
 }
 
 /**
- * Render the latest trades (since the app started; the journal has all of them)
+ * Render the latest trades (since the app started; the Trades page has all of them)
  */
 function updateTradeLog(logs) {
     const container = document.getElementById('tradeLog');
@@ -444,6 +447,34 @@ function drawCurve() {
     // An empty chart would only repeat the line above it
     svg.classList.toggle('chart--empty', equityHistory.points.length < 2);
     if (equityHistory.points.length >= 2) drawEquity(svg, equityHistory.points, equityHistory.baseline);
+}
+
+/**
+ * What the owner could do next. Extra help only: if it can't be loaded, the card stays as it is.
+ */
+async function fetchNextSteps() {
+    try {
+        const response = await fetch('/api/next-steps');
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        const { steps } = await response.json();
+        document.getElementById('nextStepsList').replaceChildren(
+            ...steps.map((step) => {
+                const item = document.createElement('li');
+                const title = document.createElement('strong');
+                title.textContent = step.title;
+                const text = document.createElement('p');
+                text.textContent = step.text;
+                const link = document.createElement('a');
+                link.href = step.href;
+                link.textContent = step.action;
+                item.append(title, text, link);
+                return item;
+            })
+        );
+        document.getElementById('nextSteps').hidden = !steps.length;
+    } catch (e) {
+        console.error('Error fetching the suggested next steps:', e);
+    }
 }
 
 /**
@@ -573,12 +604,14 @@ function showConnectPrompt(show) {
 fetchStatus();
 refreshData();
 fetchEquityCurve();
+fetchNextSteps();
 
 // Auto-refresh every 30 seconds
 setInterval(() => {
     if (autoRefresh) fetchStatus();
 }, refreshInterval);
 setInterval(fetchEquityCurve, chartInterval);
+setInterval(fetchNextSteps, chartInterval);
 
 let resizeTimer;
 window.addEventListener('resize', () => {

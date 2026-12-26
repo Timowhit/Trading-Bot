@@ -1,4 +1,4 @@
-"""At most 80% invested, and 50% in stocks that move together (CLD-007; the owner's numbers)."""
+"""Limits on how much is invested in total and in stocks that move together (the owner's numbers: 80% each)."""
 
 import datetime as dt
 import random
@@ -11,7 +11,8 @@ from tradingbot.market_clock import MarketClock
 from tradingbot.risk import MIN_SIMILAR_DAYS, Room, buy_room, correlation, moving_together
 from tradingbot.settings import default_settings, validate_risk_settings
 
-LIMITS = {'max_invested_pct': 0.8, 'max_similar_pct': 0.5}
+OWNER_LIMITS = {'max_invested_pct': 0.8, 'max_similar_pct': 0.8}
+LIMITS = {**OWNER_LIMITS, 'max_similar_pct': 0.5}  # lower, so that the similar-stock rule is the one that acts
 YESTERDAY = dt.date(2026, 12, 10)
 
 
@@ -76,6 +77,12 @@ def test_similar_stocks_share_half_the_money_and_others_can_use_the_rest():
     assert buy_room('CCC', 10_000, {'AAA': 5_000, 'BBB': 2_900}, market(), LIMITS).dollars == 100
 
 
+def test_similar_stocks_can_fill_the_owners_total():
+    room = buy_room('BBB', 10_000, {'AAA': 5_000}, market(), OWNER_LIMITS)
+    assert room.dollars == 3_000 and '80%' in room.reason
+    assert buy_room('BBB', 10_000, {'AAA': 8_000}, market(), OWNER_LIMITS).dollars == 0
+
+
 def test_nothing_is_left_when_prices_carried_the_portfolio_past_a_limit():
     room = buy_room('CCC', 10_000, {'AAA': 9_000}, market(), LIMITS)
     assert room.dollars == 0 and '80%' in room.reason
@@ -96,11 +103,11 @@ def test_no_room_never_holds_back_a_sale():
 
 @pytest.mark.parametrize('key', ['max_invested_pct', 'max_similar_pct'])
 def test_limits_are_checked_and_an_old_settings_file_gets_them(key):
-    assert default_settings()[key] == LIMITS[key]
+    assert default_settings()[key] == OWNER_LIMITS[key]
     for bad in (0, 1.2, 'x', None):
         assert validate_risk_settings({**default_settings(), key: bad})
     old = {k: v for k, v in default_settings().items() if k != key}
-    assert validate_risk_settings(old) is None and old[key] == LIMITS[key]
+    assert validate_risk_settings(old) is None and old[key] == OWNER_LIMITS[key]
 
 
 # ---------------- the running bot ----------------
@@ -127,7 +134,7 @@ def bought(b):
 
 
 def test_bot_holds_back_a_similar_stock_but_buys_a_different_one(bot):
-    b = bot(stocks=['AAA', 'BBB', 'CCC'], max_cash_per_stock=0.45)
+    b = bot(stocks=['AAA', 'BBB', 'CCC'], max_cash_per_stock=0.45, max_similar_pct=0.5)
     asked = give_history(b)
     b.play(FLAT, FLAT, FLAT, DIP, DIP, DIP)
     # $1,000: AAA $380, then BBB may add only $120, and CCC a share of the cash that is left
@@ -136,7 +143,7 @@ def test_bot_holds_back_a_similar_stock_but_buys_a_different_one(bot):
 
 
 def test_bot_treats_stocks_as_similar_when_history_cannot_be_loaded(bot):
-    b = bot(stocks=['AAA', 'BBB', 'CCC'], max_cash_per_stock=0.45)
+    b = bot(stocks=['AAA', 'BBB', 'CCC'], max_cash_per_stock=0.45, max_similar_pct=0.5)
     asked = give_history(b, fail=True)
     b.play(FLAT, FLAT, FLAT, DIP)
     assert len(asked) == 3
@@ -148,7 +155,7 @@ def test_bot_treats_stocks_as_similar_when_history_cannot_be_loaded(bot):
 
 def test_an_open_real_order_counts_as_invested(live_bot):
     b = live_bot
-    b.settings.update(stocks=['AAA', 'BBB'], max_cash_per_stock=0.45)
+    b.settings.update(stocks=['AAA', 'BBB'], max_cash_per_stock=0.45, max_similar_pct=0.5)
     give_history(b, fail=True)
     b.play(FLAT, FLAT, FLAT, DIP, DIP)
     spent = sum(order['quantity'] * 95 for order in b.rh.placed)

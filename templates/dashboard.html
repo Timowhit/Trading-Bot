@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% block title %}Dashboard · Trading Bot{% endblock %}
+{% block title %}Home · Trading Bot{% endblock %}
 {% block nav %}dashboard{% endblock %}
 {% block head %}
     <!-- PWA Meta Tags -->
@@ -75,6 +75,12 @@
     </article>
 </section>
 
+<!-- What the owner could do next; filled in only when there is something to suggest -->
+<section class="card next-steps" id="nextSteps" aria-labelledby="nextStepsTitle" hidden>
+    <h2 id="nextStepsTitle">Suggested next steps</h2>
+    <ul id="nextStepsList"></ul>
+</section>
+
 <section class="card">
     <h2>Watchlist</h2>
     <div id="holdingsTable">
@@ -86,14 +92,14 @@
     <section class="card">
         <div class="card-head">
             <h2>Latest trades</h2>
-            <a href="/journal">Open journal</a>
+            <a href="/journal">All trades</a>
         </div>
         <div id="tradeLog" class="trade-log">
             <p class="empty-state">No trades since the app started</p>
         </div>
     </section>
 
-    <section class="card">
+    <section class="card" id="optionsCard" hidden>
         <h2>Options positions</h2>
         <div id="optionsTable">
             <p class="empty-state">No options positions</p>

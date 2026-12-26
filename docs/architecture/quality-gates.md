@@ -10,7 +10,8 @@ What each automated check enforces and what it does not. Add a row when you add 
 | `ruff format --check .` | Python formatting | `scripts/check.sh`, CI |
 | `npx eslint .` | JavaScript lint: no `var`, loose `==` or `console.log` | `scripts/check.sh`, CI |
 | `npx prettier --check .` | CSS, JS, JSON and YAML formatting (not Markdown or templates) | `scripts/check.sh`, CI |
-| `python -m pytest -q` | Every test | `scripts/check.sh`, CI on Python 3.10 and 3.12 |
+| `python -m pytest -q` | Every test | `scripts/check.sh`, CI on Python 3.10 and 3.12, and on Windows |
+| `scripts/check_windows_launch.ps1` | `run_dashboard.bat` starts the dashboard on waitress, and a second copy stops before its bot starts | CI, on Windows |
 | `pip-audit -r requirements.txt` | Known vulnerabilities in what the app installs | CI; by hand after a dependency change |
 | gitleaks | Secrets in every commit behind the change; false alarms go in `.gitleaks.toml`, as narrowly as possible | CI |
 

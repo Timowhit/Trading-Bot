@@ -26,6 +26,7 @@ KINDS = {
     'order': ('Order sent', 'orders'),
     'cancel': ('Order cancelled', 'orders'),
     'refused': ('Order refused', 'orders'),
+    'reconciled': ('Shares sold by hand', 'orders'),
 }
 
 GROUPS = {'settings': 'Settings', 'bot': 'Starts, stops and halts', 'account': 'Accounts', 'orders': 'Real orders'}
@@ -105,6 +106,13 @@ LABELS = {
     'macd_fast': ('MACD fast EMA', _plain),
     'macd_slow': ('MACD slow EMA', _plain),
     'macd_signal': ('MACD signal line', _plain),
+    'trend_slow': ('Slow average (stay invested)', _plain),
+    'trend_buffer': ('Sell this far below the slow average', _percent),
+    'trend_rebound': ('Buy back after a rebound of', _percent_or_off),
+    'mid_term_days': ('Mid-term comparison days', _plain),
+    'mid_term_buffer': ('Mid-term sell buffer', _percent),
+    'long_term_days': ('Long-term comparison days', _plain),
+    'long_term_buffer': ('Long-term sell buffer', _percent),
     'timeframe': ('Trading style', _plain),
     'swing_sma_days': ('Swing SMA days', _plain),
     'swing_buffer': ('Swing buffer', _percent),

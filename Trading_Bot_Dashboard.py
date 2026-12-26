@@ -53,6 +53,7 @@ from tradingbot.rh_session import LoginReminder, RobinhoodSession, default_token
 from tradingbot.secret_store import SecretsFileError, SecretStore
 from tradingbot.settings import SettingsFile
 from tradingbot.storage import Store
+from tradingbot.suggestions import StockFinder
 from tradingbot.web import Services, create_app
 from tradingbot.web import auth as web_auth
 from tradingbot.web.server import open_server
@@ -203,6 +204,7 @@ AUTOPILOT = Autopilot(
 MARKET_REGIME = MarketRegimeDetector(BROKER, _bot_login_check)
 # Re-tests the strategy after every trading day; the thread starts with the server
 TESTER = StrategyTester(BROKER, SETTINGS, STORE, _bot_login_check, notifier=NOTIFIER)
+FINDER = StockFinder(BROKER, _bot_login_check)  # suggests stocks to watch when the owner asks
 
 SERVICES = Services(
     is_cloud=IS_CLOUD,
@@ -220,6 +222,7 @@ SERVICES = Services(
     env_file_path=ENV_FILE_PATH,
     price_history=PriceHistory(BROKER, STORE, _bot_login_check),
     tester=TESTER,
+    finder=FINDER,
     notifier=NOTIFIER,
     autopilot=AUTOPILOT,
     rh_agent=RH_AGENT,

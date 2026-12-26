@@ -23,7 +23,7 @@ from .backtest import DEFAULT_SPREAD_PCT, run_backtest
 from .market_clock import ET
 from .performance import max_drawdown
 from .preferences import candidates, drawdown_limit, preferences_from, score
-from .settings import default_settings, is_swing
+from .settings import default_settings, is_swing, stocks_from, style_name
 from .strategy import STRATEGIES
 
 TRADING_DAYS_PER_YEAR = 252
@@ -59,6 +59,13 @@ STRATEGY_KEYS = (
     'macd_fast',
     'macd_slow',
     'macd_signal',
+    'trend_slow',
+    'trend_buffer',
+    'trend_rebound',
+    'mid_term_days',
+    'mid_term_buffer',
+    'long_term_days',
+    'long_term_buffer',
     'stop_loss_pct',
     'take_profit_pct',
     'max_cash_per_stock',
@@ -75,6 +82,10 @@ PARAMETER_KEYS = {
     'bollinger': ('bb_period', 'bb_std'),
     'sma_cross': ('cross_fast', 'cross_slow'),
     'macd': ('macd_fast', 'macd_slow', 'macd_signal'),
+    'trend_hold': ('trend_slow', 'trend_buffer', 'trend_rebound'),
+    'mid_term': ('mid_term_days', 'mid_term_buffer'),
+    'long_term': ('long_term_days', 'long_term_buffer'),
+    'buy_hold': (),
 }
 RISK_KEYS = ('stop_loss_pct', 'max_cash_per_stock')
 
@@ -107,10 +118,34 @@ def describe(settings):
         'bollinger': lambda: f'{p("bb_period")} days, {p("bb_std"):g} deviations',
         'sma_cross': lambda: f'{p("cross_fast")} / {p("cross_slow")} days',
         'macd': lambda: f'{p("macd_fast")} / {p("macd_slow")} / {p("macd_signal")} days',
+        'trend_hold': lambda: (
+            f'{p("trend_slow")} days, sell {p("trend_buffer"):.0%} below, buy back {p("trend_rebound"):.0%} above the low'
+        ),
+        'mid_term': lambda: f'{p("mid_term_days")} days, sell {p("mid_term_buffer"):.0%} below',
+        'long_term': lambda: f'{p("long_term_days")} days, sell {p("long_term_buffer"):.0%} below',
+        'buy_hold': lambda: 'no sell signal',
     }[name]()
     stop = p('stop_loss_pct') or 0
     stop_text = f'{stop:.0%} stop-loss' if stop else 'no stop-loss'
     return f'{STRATEGIES[name]}, {details}, {stop_text}'
+
+
+def in_use(settings):
+    """
+    The setup the bot trades with now, for the Strategy pages: {'name', 'details'}.
+
+    Intraday has no numbers here: describe() gives the daily ones, which that style does not use.
+    """
+    stocks = len(stocks_from(settings))
+    watched = f'{stocks} {"stock" if stocks == 1 else "stocks"}'
+    if is_swing(settings):
+        return {'name': style_name(settings), 'details': f'{describe(settings)} · {watched}'}
+    stop = settings.get('stop_loss_pct') or 0
+    stop_text = f'{stop:.0%} stop-loss' if stop else 'no stop-loss'
+    return {
+        'name': style_name(settings),
+        'details': f'{STRATEGIES[settings.get("strategy", "sma")]}, {stop_text} · {watched}',
+    }
 
 
 def to_bars(history, symbols):

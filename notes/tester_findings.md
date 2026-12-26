@@ -7,7 +7,7 @@ The single place where findings are described and classified. The work to fix on
 
 ## 1. Unresolved defects
 
-None at the moment.
+None open.
 
 ## 2. Improvements to check
 

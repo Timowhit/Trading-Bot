@@ -13,8 +13,14 @@ const STRATEGY_FIELDS = [
     ['crossSlow', 'cross_slow', 30],
     ['macdFast', 'macd_fast', 12],
     ['macdSlow', 'macd_slow', 26],
-    ['macdSignal', 'macd_signal', 9]
+    ['macdSignal', 'macd_signal', 9],
+    ['trendSlow', 'trend_slow', 200],
+    ['midTermDays', 'mid_term_days', 126],
+    ['longTermDays', 'long_term_days', 252]
 ];
+
+// Trading styles that are a strategy of their own (DAILY_STRATEGIES in tradingbot/strategy.py)
+const LONG_STYLES = ['mid_term', 'long_term', 'buy_hold'];
 
 let builtinPresets = {};
 let customPresets = {};
@@ -77,21 +83,26 @@ function populateForm(settings) {
     document.getElementById('stopLossPct').value = pct(settings.stop_loss_pct, 0.05);
     document.getElementById('takeProfitPct').value = pct(settings.take_profit_pct, 0);
     document.getElementById('maxInvestedPct').value = pct(settings.max_invested_pct, 0.8);
-    document.getElementById('maxSimilarPct').value = pct(settings.max_similar_pct, 0.5);
+    document.getElementById('maxSimilarPct').value = pct(settings.max_similar_pct, 0.8);
     document.getElementById('maxDailyLossPct').value = pct(settings.max_daily_loss_pct, 0.05);
     document.getElementById('limitOffsetPct').value = pct(settings.limit_offset_pct, 0.001);
     document.getElementById('pdtGuard').checked = settings.pdt_guard !== false;
-    document.getElementById('strategySelect').value = settings.strategy || 'sma';
+    const long = LONG_STYLES.includes(settings.strategy);
+    document.getElementById('strategySelect').value = long ? 'sma' : settings.strategy || 'sma';
     STRATEGY_FIELDS.forEach(([id, key, dflt]) => {
         document.getElementById(id).value = settings[key] ?? dflt;
     });
+    document.getElementById('trendBufferPct').value = pct(settings.trend_buffer, 0.05);
+    document.getElementById('trendReboundPct').value = pct(settings.trend_rebound, 0.08);
+    document.getElementById('midTermBufferPct').value = pct(settings.mid_term_buffer, 0.03);
+    document.getElementById('longTermBufferPct').value = pct(settings.long_term_buffer, 0.05);
     updateStrategyFields();
-    const swing = settings.timeframe === 'swing';
-    document.getElementById(swing ? 'timeframeSwing' : 'timeframeIntraday').checked = true;
+    const style = long ? settings.strategy : settings.timeframe === 'swing' ? 'swing' : 'intraday';
+    document.querySelector(`input[name="timeframe"][value="${style}"]`).checked = true;
     document.getElementById('swingSmaDays').value = settings.swing_sma_days || 20;
     document.getElementById('swingBufferPct').value = pct(settings.swing_buffer, 0.03);
     document.getElementById('swingLeadMinutes').value = settings.swing_decision_lead_minutes || 15;
-    updateSwingFields();
+    updateStyleFields();
     document.getElementById('notifyTrades').checked = settings.notify_trades !== false;
     document.getElementById('notifyHalts').checked = settings.notify_halts !== false;
     document.getElementById('notifyErrors').checked = settings.notify_errors !== false;
@@ -101,6 +112,7 @@ function populateForm(settings) {
 // Get current form values
 function getFormValues() {
     const stocksRaw = document.getElementById('stocks').value;
+    const style = chosenStyle();
     return {
         stocks: stocksRaw
             .split(',')
@@ -118,15 +130,19 @@ function getFormValues() {
         stop_loss_pct: (parseFloat(document.getElementById('stopLossPct').value) || 0) / 100,
         take_profit_pct: (parseFloat(document.getElementById('takeProfitPct').value) || 0) / 100,
         max_invested_pct: (parseFloat(document.getElementById('maxInvestedPct').value) || 80) / 100,
-        max_similar_pct: (parseFloat(document.getElementById('maxSimilarPct').value) || 50) / 100,
+        max_similar_pct: (parseFloat(document.getElementById('maxSimilarPct').value) || 80) / 100,
         max_daily_loss_pct: (parseFloat(document.getElementById('maxDailyLossPct').value) || 0) / 100,
         limit_offset_pct: (parseFloat(document.getElementById('limitOffsetPct').value) || 0) / 100,
         pdt_guard: document.getElementById('pdtGuard').checked,
-        strategy: document.getElementById('strategySelect').value,
+        strategy: LONG_STYLES.includes(style) ? style : document.getElementById('strategySelect').value,
         ...Object.fromEntries(
             STRATEGY_FIELDS.map(([id, key, dflt]) => [key, parseFloat(document.getElementById(id).value) || dflt])
         ),
-        timeframe: document.getElementById('timeframeSwing').checked ? 'swing' : 'intraday',
+        trend_buffer: (parseFloat(document.getElementById('trendBufferPct').value) || 0) / 100,
+        trend_rebound: (parseFloat(document.getElementById('trendReboundPct').value) || 0) / 100,
+        mid_term_buffer: (parseFloat(document.getElementById('midTermBufferPct').value) || 0) / 100,
+        long_term_buffer: (parseFloat(document.getElementById('longTermBufferPct').value) || 0) / 100,
+        timeframe: style === 'intraday' ? 'intraday' : 'swing',
         swing_sma_days: parseInt(document.getElementById('swingSmaDays').value) || 20,
         swing_buffer: (parseFloat(document.getElementById('swingBufferPct').value) || 3) / 100,
         swing_decision_lead_minutes: parseInt(document.getElementById('swingLeadMinutes').value) || 15,
@@ -369,12 +385,18 @@ async function sendTestNotification() {
 loadNotificationStatus();
 
 // ---------------- Trading style ----------------
-function updateSwingFields() {
-    const swing = document.getElementById('timeframeSwing').checked;
-    document.getElementById('swingFields').style.display = swing ? 'block' : 'none';
+function chosenStyle() {
+    return document.querySelector('input[name="timeframe"]:checked').value;
 }
-document.querySelectorAll('input[name="timeframe"]').forEach((r) => r.addEventListener('change', updateSwingFields));
-updateSwingFields();
+
+function updateStyleFields() {
+    const style = chosenStyle();
+    document.querySelectorAll('.style-fields').forEach((el) => {
+        el.style.display = el.dataset.style.split(' ').includes(style) ? 'block' : 'none';
+    });
+}
+document.querySelectorAll('input[name="timeframe"]').forEach((r) => r.addEventListener('change', updateStyleFields));
+updateStyleFields();
 
 // ---------------- Helpers ----------------
 function escapeHtml(text) {

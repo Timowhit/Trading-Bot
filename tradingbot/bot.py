@@ -25,6 +25,7 @@ from .settings import (
     make_market_clock,
     stocks_from,
     strategy_params,
+    style_name,
     trading_mode,
     trading_settings,
 )
@@ -73,7 +74,6 @@ def initial_state():
         'equity': 0,  # Real account equity
         'trade_log': [],  # Recent trades shown on the dashboard (newest first)
         'configured_stocks': [],  # Symbols the user monitors
-        'strategy_shown_this_session': False,
         'active_preset': None,
     }
 
@@ -125,7 +125,10 @@ class BotRunner:
         self.state = initial_state()
         self.lock = threading.Lock()  # guards self.state
         self.stop_event = threading.Event()
+        self.halt_pressed = None  # the last halt since this program started; only resume() clears it
         self.thread = None
+        self.clearing_orders = False  # clear_open_orders() is at work, so the loop must not start
+        self.reported_open_orders = False  # the owner knows an order could not be cancelled yet
 
     # ---------------- control ----------------
     @property
@@ -176,6 +179,8 @@ class BotRunner:
         with self.lock:  # check-and-set under one lock so two callers can't both start it
             if self.state['running']:
                 return False, 'Bot is already running'
+            if self.clearing_orders:
+                return False, 'The bot is still cancelling its open real orders. Try again in a moment.'
             self.state['running'] = True
         # Clear the stop flag before reading the halt: one pressed from here on sets it again
         self.stop_event.clear()
@@ -186,7 +191,7 @@ class BotRunner:
             log.error(f'Settings file is unreadable: {e}')
             self.set(running=False)
             return False, "The settings file can't be read, so the bot was not started. Fix or restore it first."
-        halted = settings.get('trading_halted')
+        halted = self.halted(settings)
         problem = None
         if halted:
             problem = f'Trading is halted: {halted.get("reason")}. Resume it from the dashboard first.'
@@ -206,28 +211,106 @@ class BotRunner:
         self.stop_event.set()
         return True, 'Stop signal sent'
 
+    def halted(self, settings):
+        """
+        {'at', 'reason'} of the halt in force, plus 'unsaved' when it is not on disk, or None. A halt
+        counts from the moment it is pressed, so a start at the same time, or a settings file that
+        can't be saved, doesn't undo it.
+        """
+        return settings.get('trading_halted') or self.halt_pressed
+
     def halt(self, reason):
-        """Kill switch: stop the bot and keep it stopped (even across restarts) until resumed."""
-        self.stop_event.set()  # first, so trading stops even if the settings can't be saved
-        self.settings.update(
-            trading_halted={'at': dt.datetime.now().isoformat(timespec='seconds'), 'reason': reason},
-            automation_enabled=False,
-        )
+        """
+        Kill switch: stop the bot and keep it stopped (even across restarts) until resumed.
+        Raises when the settings can't be saved: trading is stopped, but only until the program restarts.
+        """
+        # Both before saving, and in this order: start() clears the stop flag and then looks for a halt
+        self.halt_pressed = {'at': dt.datetime.now().isoformat(timespec='seconds'), 'reason': reason}
+        self.stop_event.set()
+        not_saved = None
+        try:
+            self.settings.update(trading_halted=self.halt_pressed, automation_enabled=False)
+        except Exception as e:
+            not_saved = e
+            self.halt_pressed = {**self.halt_pressed, 'unsaved': True}
+            log.error(f'The halt could not be saved, so it ends if the program restarts: {e}')
         self.record_event('halt', reason)
         log.warning(f'Trading halted: {reason}')
-        self.notifier.notify(
-            'halt',
-            '🛑 Trading halted',
-            f'{reason}\nThe bot stays stopped until you press Resume on the dashboard.',
-            priority='urgent',
-        )
+        lasts = 'The bot stays stopped until you press Resume on the dashboard.'
+        if not_saved:
+            lasts = 'The halt could not be saved: the bot is stopped, but may trade again if the program restarts.'
+        self.notifier.notify('halt', '🛑 Trading halted', f'{reason}\n{lasts}', priority='urgent')
+        if not_saved:
+            raise not_saved
 
     def resume(self):
         """Clear a halt. The daily loss limit counts again from here, or it would halt at once."""
         for mode in ('PAPER', 'LIVE'):
             DayState(self.store, mode).forget_equity()
         self.settings.update(trading_halted=None)
+        self.halt_pressed = None
         self.record_event('resume')
+
+    # ---------------- orders left open ----------------
+    def clear_open_orders(self):
+        """
+        Cancel the real orders the bot left open when it died or lost Robinhood, and book what filled.
+        Sends no order, so it works during a halt and in every trading mode. Does nothing while the bot
+        runs, which looks after its own orders; start() is refused meanwhile, or a fill could be booked
+        twice. Returns False while an order is still open or unaccounted for: call it again later.
+        """
+        with self.lock:  # the same check-and-set as start()
+            if self.state['running'] or self.clearing_orders:
+                return True
+            self.clearing_orders = True
+        try:
+            with self.paper_lock:
+                found = [dict(order) for order in self.live.orders]
+            if not found:
+                self.reported_open_orders = False
+                return True
+            problem = self.order_problem()
+            if not problem:
+                executor = self._make_executor('LIVE', self._leftover_recorder())
+                executor.is_live = lambda: False  # whatever the settings say, this one only cancels
+                self._report_fills(executor.close(MarketClock.now()), 'LIVE')
+            with self.paper_lock:
+                left = [dict(order) for order in self.live.orders]
+            self._report_open_orders(found, left, problem)
+            return not left
+        finally:
+            with self.lock:
+                self.clearing_orders = False
+
+    def _leftover_recorder(self):
+        try:
+            settings = self.settings.load()
+        except Exception as e:
+            log.warning(f"The settings can't be read, so open orders are cancelled without them: {e}")
+            settings = {}  # only decides how a fill is remembered, with the day-trade guard on
+        return self._risk_recorder(settings, self.clock_factory(settings), 'LIVE')
+
+    def _report_open_orders(self, found, left, problem):
+        """Tell the owner once that orders could not be cancelled, and once that none are open any more."""
+
+        def names(orders):
+            return ', '.join(f'{o["side"]} {o["shares"]:g} {o["symbol"]}' for o in orders)
+
+        if not left:
+            self.reported_open_orders = False
+            message = f'No real order is open any more. Left open when the bot stopped: {names(found)}.'
+            log.info(message)
+            self.notifier.notify('error', 'No real orders left open', message, priority='high')
+        elif not self.reported_open_orders:
+            self.reported_open_orders = True
+            message = (
+                f'The bot is not running, but these real orders may still be open and could fill: {names(left)}. '
+                'It keeps trying to cancel them. To be sure, check them in the Robinhood app.'
+            )
+            if problem:
+                message += f' Reason: {problem}'
+            log.error(message)
+            self.notifier.notify('error', '⚠️ Real orders may still be open', message, priority='urgent')
 
     # ---------------- state ----------------
     def snapshot(self):
@@ -283,8 +366,9 @@ class BotRunner:
             if fill.side == 'BUY':
                 guard.record_buy(fill.symbol, today)
             else:
-                guard.record_sell(fill.symbol, today)
-                if fill.reason.startswith('Stop-loss'):
+                guard.record_sell(fill.symbol, today, fill.sold_on)
+                # Buying back at once what the owner just sold would undo their decision
+                if fill.reason.startswith('Stop-loss') or fill.sold_on:
                     DayState(self.store, mode).add_stopped_out(fill.symbol, today)
             self.store.set_json(f'pdt:{mode}', guard.to_state())
 
@@ -337,16 +421,25 @@ class BotRunner:
             log.warning(message)
             self.notifier.notify('error', '⚠️ Order problem', message, priority='high')
 
+        def is_live():
+            self._check_not_stopped()  # again: comparing quotes and holdings took a while
+            return trading_mode(self.settings.load()) == 'LIVE'
+
         return LiveExecutor(
             self.broker,
             self.order_connection,
-            lambda: trading_mode(self.settings.load()) == 'LIVE',
+            is_live,
             self.live,
             self.paper_lock,
             on_problem=on_problem,
             on_event=self._record_or_fail,  # no real order without its record
             on_fill=on_fill,
         )
+
+    def _check_not_stopped(self):
+        """The kill switch or Stop may have been pressed while the bot waited for an answer."""
+        if self.stop_event.is_set():
+            raise OrderNotPlaced('The bot was stopped before the order was placed')
 
     def _new_session(self, settings, clock):
         mode = trading_mode(settings)
@@ -372,7 +465,7 @@ class BotRunner:
 
     def _describe(self, run):
         settings, strategy = run.settings, run.strategy
-        style = 'daily swing' if is_swing(settings) else 'intraday'
+        style = style_name(settings).lower()
         summary = f'{STRATEGIES.get(strategy.name, strategy.name)}, {style}, {run.executor.mode.lower()} account'
         log.info(f'Monitoring stocks: {", ".join(run.watched)}')
         log.info(f'Strategy: {summary} (needs {strategy.lookback} prices)')
@@ -389,7 +482,7 @@ class BotRunner:
     def _run_session(self):
         """Trade with the current settings. Returns True to reload them, False when the bot should stop."""
         settings = self.settings.load()
-        if settings.get('trading_halted'):
+        if self.halted(settings):
             return False
         clock = self.clock_factory(settings)
         run = self._new_session(settings, clock)
@@ -414,7 +507,7 @@ class BotRunner:
             raise
         finally:
             now = MarketClock.now()
-            self._report_fills(run.executor.close(now), run)
+            self._report_fills(run.executor.close(now), run.executor.mode)
             self.record_event('stop', why)
 
     def _settings_changed(self, run):
@@ -429,7 +522,7 @@ class BotRunner:
             run.settings_ok = False
             return None
         run.settings_ok = True
-        if latest.get('trading_halted'):
+        if self.halted(latest):
             return 'halted'
         return 'changed' if trading_settings(latest) != trading_settings(run.settings) else None
 
@@ -451,7 +544,7 @@ class BotRunner:
             if change:
                 return change == 'changed'
             now = MarketClock.now()
-            self._report_fills(run.executor.settle(now), run)
+            self._report_fills(run.executor.settle(now), run.executor.mode)
 
             market = clock.status()
             self.set(market=market)
@@ -541,9 +634,8 @@ class BotRunner:
         except Exception as e:
             log.warning(f'Daily summary failed: {e}')
 
-    def _report_fills(self, fills, run):
+    def _report_fills(self, fills, mode):
         """Dashboard log and notification for fills. The executor has already saved them."""
-        mode = run.executor.mode
         for fill in fills:
             result = '' if fill.pnl is None else f' P/L ${fill.pnl:+,.2f}'
             log.info(f'{mode} {fill.side} {fill.shares:g} {fill.symbol} @ ${fill.price} ({fill.reason}){result}')
@@ -612,6 +704,7 @@ class BotRunner:
                 book.start(starting, now_et)
                 log.info(f'Paper portfolio started with ${starting:,.2f}')
         executor.begin(cash)
+        self._report_fills(executor.reconcile(now_et), executor.mode)
         value_prices, unpriced = self._value_prices(book, price_dict)
         with self.paper_lock:
             book_equity, book_cash = book.equity(value_prices), book.cash
@@ -698,12 +791,13 @@ class BotRunner:
                 if decision.action:
                     place = executor.buy if decision.action == 'BUY' else executor.sell
                     try:
+                        self._check_not_stopped()
                         fills = place(stock, decision.shares, decision.limit, decision.reason, now_et)
                     except OrderNotPlaced as e:
                         log.warning(f'{stock}: {decision.action} skipped: {e}')
                         decisions[stock] = str(e)
                         continue
-                    self._report_fills(fills, run)
+                    self._report_fills(fills, executor.mode)
                 elif held > 0:
                     log.debug(f'{stock}: holding {held:g} shares')
 

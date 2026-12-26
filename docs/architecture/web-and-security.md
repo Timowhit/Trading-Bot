@@ -22,7 +22,7 @@
 
 ## Pages and look
 
-- App pages extend `templates/base.html` and set `{% block nav %}` to get the header; add a new page to `links` in `templates/_site_header.html`.
+- App pages extend `templates/base.html` and set `{% block nav %}` to get the header; add a new page to `sections` in `templates/_site_header.html`.
 - Shared tokens and components are in `static/css/theme.css`; a page's own file holds only what is specific to it and never redefines a token.
 - Status is a dot plus a word, so color is never the only cue. Text keeps 4.5:1 contrast in both themes.
 - `asset()` adds a content hash, so a new page never pairs with an old script.

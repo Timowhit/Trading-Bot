@@ -329,7 +329,7 @@ def test_after_a_restart_matching_holdings_allow_new_positions(live, rh, store):
 
 def test_after_a_restart_missing_shares_stop_every_new_position(live, rh, store):
     buy_and_fill(live, rh)
-    rh.outside = {'AAA': -2}  # sold in the Robinhood app while the bot was off
+    rh.outside = {'AAA': -2}  # gone without an order: a transfer or a reverse split
     ex = restarted(live, store)
     for _ in range(2):
         with pytest.raises(OrderNotPlaced, match='say 5 AAA, but the brokerage shows 3'):
@@ -376,3 +376,168 @@ def test_fills_not_booked_yet_are_not_a_mismatch(live, rh):
     rh.fill()
     live.buy('CCC', 1, 10.0, 'dip', NOW)
     assert len(rh.placed) == 4 and live.problems == []
+
+
+# ---------------- shares the owner sold by hand ----------------
+def money_adds_up(live):
+    """Cash plus the cost of what is held equals the starting cash plus every profit booked."""
+    cost = sum(p['shares'] * p['avg_cost'] for p in live.book.positions.values())
+    profit = sum(t['pnl'] for t in live.book.store.trades() if t['side'] == 'SELL')
+    return live.book.cash + cost == pytest.approx(live.book.starting_cash + profit)
+
+
+@pytest.mark.parametrize('sold', [5, 2])
+def test_shares_sold_by_hand_are_booked_at_their_real_price_and_buying_resumes(live, rh, store, sold):
+    buy_and_fill(live, rh)
+    rh.trade_by_hand('SELL', 'AAA', sold, 90.0)
+    with pytest.raises(OrderNotPlaced, match='No new positions'):  # not settled yet
+        live.buy('BBB', 1, 10.0, 'dip', NOW)
+    [fill] = live.reconcile(later(60))
+    assert (fill.side, fill.symbol, fill.shares, fill.price, fill.pnl) == ('SELL', 'AAA', sold, 90.0, -10.0 * sold)
+    assert live.book.shares('AAA') == 5 - sold and live.book.cash == 500 + sold * 90 and money_adds_up(live)
+    live.buy('BBB', 1, 10.0, 'dip', NOW)
+    assert rh.placed[-1]['symbol'] == 'BBB'
+    assert live.reconcile(later(120)) == restarted(live, store).reconcile(later(180)) == []  # booked once
+    assert len([t for t in store.trades() if t['side'] == 'SELL']) == 1
+
+
+def test_a_sale_by_hand_while_the_bot_was_off_is_booked_after_the_restart(live, rh, store):
+    buy_and_fill(live, rh)
+    rh.trade_by_hand('SELL', 'AAA', 2, 90.0)
+    ex = restarted(live, store)
+    assert [f.shares for f in ex.reconcile(later(60))] == [2]
+    ex.sell('AAA', ex.book.shares('AAA'), 80.0, 'Stop-loss', NOW)
+    assert rh.placed[-1]['quantity'] == 3  # not the 5 it once had, which Robinhood would refuse
+
+
+def test_a_hand_sale_that_fills_in_parts_is_booked_as_it_fills(live, rh):
+    buy_and_fill(live, rh)
+    order = rh.trade_by_hand('SELL', 'AAA', 5, 90.0, filled=2)
+    assert [(f.shares, f.price) for f in live.reconcile(later(60))] == [(2, 90.0)]
+    rh.fill(order, price=96.0)  # the average of all 5, so the last 3 went at 100
+    assert [(f.shares, f.price) for f in live.reconcile(later(120))] == [(3, 100.0)]
+    assert live.book.cash == pytest.approx(500 + 5 * 96) and money_adds_up(live)
+
+
+def test_the_bots_own_sales_are_never_taken_for_the_owners(live, rh, store):
+    buy_and_fill(live, rh)
+    live.sell('AAA', 2, 110.0, 'peak', NOW)
+    rh.fill()
+    assert live.reconcile(later(2)) == []  # its own order is still open in the book
+    live.settle(later(3))
+    rh.outside = {'AAA': -2}  # and now 2 shares disappear without an order
+    ex = restarted(live, store)
+    assert ex.reconcile(later(4)) == [] and ex.book.shares('AAA') == 3
+
+
+def test_sales_from_before_the_position_explain_nothing(live, rh):
+    rh.outside = {'AAA': 5}
+    rh.trade_by_hand('SELL', 'AAA', 5, 50.0)  # the owner's own shares, earlier
+    buy_and_fill(live, rh)
+    rh.outside = {'AAA': 0}
+    assert live.reconcile(later(60)) == [] and live.book.shares('AAA') == 5
+
+
+@pytest.mark.parametrize('trouble', ['transfer', 'part explained', 'no price'])
+def test_missing_shares_without_a_matching_sale_are_not_guessed_at(live, rh, store, trouble):
+    buy_and_fill(live, rh)
+    if trouble == 'transfer':
+        rh.outside = {'AAA': -5}
+    else:
+        order = rh.trade_by_hand('SELL', 'AAA', 2, 90.0)
+        if trouble == 'part explained':
+            rh.outside = {'AAA': -1}
+        else:
+            order['average_price'] = None
+    assert live.reconcile(later(60)) == []
+    assert live.book.shares('AAA') == 5 and live.book.cash == 500 and len(store.trades()) == 1
+    with pytest.raises(OrderNotPlaced, match='No new positions'):
+        live.buy('BBB', 1, 10.0, 'dip', NOW)
+
+
+@pytest.mark.parametrize('orders_readable', [True, False])
+@pytest.mark.parametrize('restart', [False, True])
+def test_selling_the_rest_does_not_hide_missing_shares(live, rh, store, restart, orders_readable):
+    buy_and_fill(live, rh)
+    rh.outside = {'AAA': -2}
+    working = rh.traded
+    if not orders_readable:
+
+        def fail(symbol):
+            raise ConnectionError('gone')
+
+        rh.traded = fail
+    assert live.reconcile(later(60)) == []
+    rh.traded = working
+    live.sell('AAA', 5, 80.0, 'Stop-loss', later(60))  # accepted, nothing filled yet
+    ex = restarted(live, store) if restart else live
+    with pytest.raises(OrderNotPlaced, match='say 5 AAA, but the brokerage shows 3'):
+        ex.buy('BBB', 1, 10.0, 'dip', NOW)
+    assert [o['side'] for o in rh.placed] == ['BUY', 'SELL']
+    assert ex.book.shares('AAA') == 5 and ex.book.cash == 500 and len(store.trades()) == 1
+
+
+def test_a_stale_holdings_list_changes_nothing(live, rh):
+    before = rh.positions()
+    buy_and_fill(live, rh)
+    fresh, rh.positions = rh.positions, lambda: before  # doesn't show the bot's own purchase yet
+    assert live.reconcile(later(60)) == [] and live.book.shares('AAA') == 5
+    with pytest.raises(OrderNotPlaced, match='No new positions'):
+        live.buy('BBB', 1, 10.0, 'dip', NOW)
+    rh.positions = fresh
+    rh.trade_by_hand('SELL', 'AAA', 5, 90.0)
+    rh.positions = lambda: {'AAA': 5.0}  # doesn't show the owner's sale yet
+    assert live.reconcile(later(120)) == []
+    rh.positions = fresh
+    assert [f.shares for f in live.reconcile(later(180))] == [5]
+
+
+@pytest.mark.parametrize('read', ['positions', 'traded'])
+def test_a_failed_read_books_nothing_and_is_repeated(live, rh, read):
+    buy_and_fill(live, rh)
+    rh.trade_by_hand('SELL', 'AAA', 5, 90.0)
+    working = getattr(rh, read)
+
+    def fail(*args):
+        raise ConnectionError('gone')
+
+    setattr(rh, read, fail)
+    assert live.reconcile(later(60)) == [] and live.book.shares('AAA') == 5
+    with pytest.raises(OrderNotPlaced):
+        live.buy('BBB', 1, 10.0, 'dip', NOW)
+    setattr(rh, read, working)
+    assert len(live.reconcile(later(120))) == 1
+    live.buy('BBB', 1, 10.0, 'dip', NOW)
+
+
+def test_nothing_is_bought_while_earlier_orders_cannot_be_read(live, rh):
+    def fail(symbol):
+        raise ConnectionError('gone')
+
+    rh.traded = fail
+    with pytest.raises(OrderNotPlaced, match='could not be compared'):
+        live.buy('AAA', 1, 10.0, 'dip', NOW)
+    assert rh.placed == [] and live.book.orders == []
+
+
+def test_a_hand_sale_that_cannot_be_saved_is_booked_once_later(live, rh, store, monkeypatch):
+    buy_and_fill(live, rh)
+    rh.trade_by_hand('SELL', 'AAA', 5, 90.0)
+
+    def full(*args, **kwargs):
+        raise sqlite3.OperationalError('disk full')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(store, 'record_trade', full)
+        assert live.reconcile(later(60)) == []
+    assert live.book.shares('AAA') == 5 and live.book.cash == 500
+    assert len(live.reconcile(later(120))) == 1 and live.reconcile(later(180)) == [] and money_adds_up(live)
+
+
+def test_shares_bought_back_by_hand_leave_the_books_alone(live, rh):
+    buy_and_fill(live, rh)
+    rh.trade_by_hand('SELL', 'AAA', 5, 90.0)
+    rh.trade_by_hand('BUY', 'AAA', 5, 80.0)
+    assert live.reconcile(later(60)) == [] and live.book.shares('AAA') == 5
+    rh.trade_by_hand('SELL', 'AAA', 1, 70.0)
+    assert [f.shares for f in live.reconcile(later(120))] == [1]

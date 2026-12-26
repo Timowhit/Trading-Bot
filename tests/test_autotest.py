@@ -11,6 +11,7 @@ from tradingbot.autotest import StrategyTester, apply_recommendation, last_finis
 from tradingbot.market_clock import ET, MarketClock
 from tradingbot.settings import SettingsFile, default_settings
 from tradingbot.storage import KEEP_BACKTESTS, Store
+from tradingbot.strategy import DAILY_STRATEGIES, STRATEGIES
 
 HISTORY = waves()
 LAST_DAY = HISTORY[-1][0]
@@ -127,6 +128,29 @@ def test_failure_is_reported_and_retried_later(bench):
 def test_symbols_without_prices_are_listed(bench):
     run = bench(stocks=['X', 'GONE']).tester.check()
     assert run['symbols'] == ['X'] and run['missing_symbols'] == ['GONE']
+
+
+@pytest.mark.parametrize('strategy', ['mid_term', 'long_term', 'buy_hold'])
+def test_a_style_for_holding_longer_is_never_ended_automatically(bench, strategy):
+    b = bench(auto_apply_backtest=True, strategy=strategy, stop_loss_pct=0.0)
+    run = {
+        'settings_hash': 'x',
+        'verdict': 'switch',
+        'current': {'comparable': True},
+        'tested': {'stats': {'annual_return': 0.1, 'max_drawdown': 0.1}},
+        'recommendation': {'description': 'Something else', 'changes': {'strategy': 'rsi'}},
+    }
+    b.tester._follow_up(run)
+    assert b.settings.load()['strategy'] == strategy
+    assert 'Review it' in b.notifier.sent[0][2]
+
+
+@pytest.mark.parametrize('strategy', ['mid_term', 'long_term', 'buy_hold'])
+def test_long_styles_are_tested_as_the_current_strategy(bench, strategy):
+    run = bench(strategy=strategy).tester.check()
+    assert run['current']['comparable'] and run['current']['description'].startswith(STRATEGIES[strategy])
+    picked = [run['recommendation']['changes']['strategy']] if run['recommendation'] else []
+    assert not set(picked) & set(DAILY_STRATEGIES)  # the test never puts the owner into one
 
 
 def test_recommendation_waits_when_automatic_switching_is_off_and_is_notified_once(bench):

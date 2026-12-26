@@ -4,74 +4,17 @@
 }
 
 .page-header {
-    text-align: center;
     margin-bottom: 20px;
+}
+.in-use {
+    margin-bottom: 20px;
+    padding: 20px;
+}
+.in-use .muted {
+    color: var(--muted);
 }
 h1 {
-    font-size: 2.2rem;
-    margin-bottom: 10px;
-}
-.subtitle {
-    font-size: 1.1rem;
-}
-
-/* Quick actions bar */
-.quick-actions {
-    display: flex;
-    justify-content: center;
-    gap: 15px;
-    margin-bottom: 20px;
-    flex-wrap: wrap;
-}
-.btn-quick {
-    padding: 12px 30px;
-    border: none;
-    border-radius: 10px;
-    font-size: 1rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all 0.3s ease;
-    text-decoration: none;
-}
-.btn-skip {
-    background: transparent;
-    color: var(--text-strong);
-    border: 1px solid var(--border-strong);
-}
-.btn-skip:hover {
-    background: var(--surface-raised);
-}
-.btn-saved {
-    background: var(--accent);
-    color: var(--on-accent);
-}
-.btn-saved:hover {
-    background: color-mix(in srgb, var(--accent) 88%, var(--text-strong));
-}
-
-.countdown-container {
-    text-align: center;
-    margin: 16px 0;
-    padding: 14px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-}
-.countdown-text {
-    color: var(--muted);
-    font-size: 0.9rem;
-}
-.countdown-timer {
-    font-stretch: var(--stretch-display);
-    font-size: 2rem;
-    font-weight: 650;
-    color: var(--text-strong);
-    font-variant-numeric: tabular-nums;
-    margin: 2px 0;
-}
-.countdown-action {
-    color: var(--muted);
-    font-size: 0.85rem;
+    font-size: 1.7rem;
 }
 
 .market-banner {
@@ -84,7 +27,7 @@ h1 {
 }
 .market-condition {
     font-stretch: var(--stretch-display);
-    font-size: 1.6rem;
+    font-size: 1.15rem;
     font-weight: 650;
     color: var(--text-strong);
     margin-bottom: 8px;
@@ -204,13 +147,6 @@ h1 {
     border-radius: 4px;
     font-size: 0.8rem;
     font-weight: 500;
-}
-
-.saved-strategy-card {
-    border-style: dashed;
-}
-.saved-strategy-card:hover {
-    border-color: var(--border-strong);
 }
 
 /* Action buttons */

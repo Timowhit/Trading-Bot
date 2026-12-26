@@ -6,7 +6,7 @@ strategies it tests (candidates()) and the way it ranks them (score()), so two p
 watching the same symbols can get different recommendations.
 """
 
-from .strategy import STRATEGIES
+from .strategy import DAILY_STRATEGIES, STRATEGIES
 
 # drawdown_weight: how many points of yearly return one point of drawdown costs in the score.
 # stop_losses / max_cash_per_stock: the only risk settings the optimizer may choose from.
@@ -37,6 +37,9 @@ RISK_PROFILES = {
 # A drawdown past the user's limit costs this much per point on top of the profile's weight
 OVER_LIMIT_WEIGHT = 2.0
 
+# What the automatic test may choose from. Holding for months or for good is the user's own choice.
+TESTED_STRATEGIES = {name: label for name, label in STRATEGIES.items() if name not in DAILY_STRATEGIES}
+
 MIN_DRAWDOWN_LIMIT = 0.02
 MAX_DRAWDOWN_LIMIT = 0.9
 
@@ -59,6 +62,10 @@ def _cross(fast, slow):
 
 def _macd(fast, slow, signal):
     return {'strategy': 'macd', 'macd_fast': fast, 'macd_slow': slow, 'macd_signal': signal}
+
+
+def _trend_hold(slow, buffer, rebound):
+    return {'strategy': 'trend_hold', 'trend_slow': slow, 'trend_buffer': buffer, 'trend_rebound': rebound}
 
 
 # Short on purpose: every extra variation is another chance for one to look good by luck.
@@ -88,6 +95,9 @@ HORIZONS = {
             _cross(10, 30),
             _cross(20, 50),
             _macd(12, 26, 9),
+            _trend_hold(200, 0.05, 0.08),
+            _trend_hold(200, 0.03, 0.08),
+            _trend_hold(150, 0.05, 0.08),
         ),
     },
     'months': {
@@ -100,6 +110,9 @@ HORIZONS = {
             _cross(20, 100),
             _cross(50, 200),
             _macd(24, 52, 18),
+            _trend_hold(200, 0.05, 0.08),
+            _trend_hold(200, 0.03, 0.08),
+            _trend_hold(150, 0.05, 0.08),
         ),
     },
 }
@@ -111,7 +124,7 @@ def default_preferences():
         'risk_tolerance': 'balanced',
         'horizon': 'weeks',
         'max_drawdown_pct': None,  # None = the risk profile's own limit
-        'strategies': list(STRATEGIES),
+        'strategies': list(TESTED_STRATEGIES),
     }
 
 
@@ -146,9 +159,9 @@ def validate_preferences(value):
     chosen = prefs['strategies']
     if not isinstance(chosen, list) or not chosen:
         return None, 'strategies must list at least one strategy'
-    if any(not isinstance(name, str) or name not in STRATEGIES for name in chosen):
-        return None, f'strategies may only contain: {", ".join(STRATEGIES)}'
-    prefs['strategies'] = [name for name in STRATEGIES if name in chosen]
+    if any(not isinstance(name, str) or name not in TESTED_STRATEGIES for name in chosen):
+        return None, f'strategies may only contain: {", ".join(TESTED_STRATEGIES)}'
+    prefs['strategies'] = [name for name in TESTED_STRATEGIES if name in chosen]
     return prefs, None
 
 

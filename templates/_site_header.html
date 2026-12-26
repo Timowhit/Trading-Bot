@@ -1,19 +1,26 @@
 {# Shared header for the signed-in app pages. Pages opt in with {% block nav %}<page key>{% endblock %}. #}
-{% set links = [
-    ('dashboard', '/?skip_strategy=1', 'Dashboard'),
-    ('strategy', '/select-strategy', 'Strategy'),
-    ('backtests', '/backtests', 'Backtests'),
-    ('journal', '/journal', 'Journal'),
-    ('performance', '/performance', 'Performance'),
-    ('activity', '/activity', 'Activity'),
-    ('settings', '/settings', 'Settings'),
+{# Four sections. The first page of a section is the one its link opens; the others are its sub-tabs. #}
+{% set sections = [
+    ('Home', [('dashboard', '/', 'Home')]),
+    ('Strategy', [('backtests', '/backtests', 'Recommended'), ('strategy', '/select-strategy', 'Pick a preset')]),
+    ('Results', [
+        ('performance', '/performance', 'Performance'),
+        ('journal', '/journal', 'Trades'),
+        ('activity', '/activity', 'Activity'),
+    ]),
+    ('Settings', [('settings', '/settings', 'Settings')]),
 ] %}
+{% set here = namespace(section='', pages=[]) %}
+{% for name, pages in sections if active_nav in pages | map(attribute=0) %}
+    {% set here.section = name %}
+    {% set here.pages = pages %}
+{% endfor %}
 <header class="site-header">
     <div class="site-header__bar">
-        <a class="brand" href="/?skip_strategy=1">{% include '_mark.html' %}Trading Bot</a>
+        <a class="brand" href="/">{% include '_mark.html' %}Trading Bot</a>
         <nav class="site-nav" aria-label="Main">
-            {% for key, href, label in links %}
-                <a href="{{ href }}"{% if key == active_nav %} class="is-current" aria-current="page"{% endif %}>{{ label }}</a>
+            {% for name, pages in sections %}
+                <a href="{{ pages[0][1] }}"{% if name == here.section %} class="is-current" aria-current="{{ 'page' if pages | length == 1 else 'true' }}"{% endif %}>{{ name }}</a>
             {% endfor %}
         </nav>
         <div class="site-header__tools">
@@ -41,3 +48,10 @@
         </div>
     </div>
 </header>
+{% if here.pages | length > 1 %}
+    <nav class="sub-nav" aria-label="{{ here.section }}">
+        {% for key, href, label in here.pages %}
+            <a href="{{ href }}"{% if key == active_nav %} class="is-current" aria-current="page"{% endif %}>{{ label }}</a>
+        {% endfor %}
+    </nav>
+{% endif %}

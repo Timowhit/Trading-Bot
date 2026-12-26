@@ -32,7 +32,7 @@ PWA_MANIFEST = """{
 
 
 SERVICE_WORKER_JS = """
-const CACHE_NAME = 'trading-bot-v1';
+const CACHE_NAME = 'trading-bot-v2';
 const urlsToCache = [
     '/',
     '/settings',
