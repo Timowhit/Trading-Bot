@@ -366,8 +366,9 @@ class BotRunner:
             if fill.side == 'BUY':
                 guard.record_buy(fill.symbol, today)
             else:
-                guard.record_sell(fill.symbol, today)
-                if fill.reason.startswith('Stop-loss'):
+                guard.record_sell(fill.symbol, today, fill.sold_on)
+                # Buying back at once what the owner just sold would undo their decision
+                if fill.reason.startswith('Stop-loss') or fill.sold_on:
                     DayState(self.store, mode).add_stopped_out(fill.symbol, today)
             self.store.set_json(f'pdt:{mode}', guard.to_state())
 
@@ -703,6 +704,7 @@ class BotRunner:
                 book.start(starting, now_et)
                 log.info(f'Paper portfolio started with ${starting:,.2f}')
         executor.begin(cash)
+        self._report_fills(executor.reconcile(now_et), executor.mode)
         value_prices, unpriced = self._value_prices(book, price_dict)
         with self.paper_lock:
             book_equity, book_cash = book.equity(value_prices), book.cash

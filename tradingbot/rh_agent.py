@@ -149,6 +149,27 @@ class RobinhoodAgent:
                 held[symbol] = float(shares)
         return {symbol: shares for symbol, shares in held.items() if shares}
 
+    def traded(self, symbol):
+        """See OrderConnection. An order that can't be read raises: skipping it would hide a trade."""
+        found = {}
+        for row in self._orders_for(symbol):
+            filled = _number(row.get('cumulative_quantity'))
+            if filled == 0:
+                continue
+            side, number, created = str(row.get('side')).upper(), row.get('id'), row.get('created_at')
+            price = _number(row.get('average_price'))
+            readable = isinstance(number, str) and number and isinstance(created, str)
+            if not readable or side not in ('BUY', 'SELL') or filled < 0 or price <= 0:
+                raise AgentError('Robinhood gave an order this bot cannot read')
+            found[number] = {
+                'id': number,
+                'side': side,
+                'filled': float(filled),
+                'average_price': float(price),
+                'created_at': _time(created),
+            }
+        return list(found.values())
+
     def needs_approval(self):
         """True when Robinhood holds the bot's orders until the owner approves them."""
         data = self._read('get_trade_approval_setting', {'account_number': self._account_number()})

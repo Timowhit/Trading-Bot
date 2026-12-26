@@ -95,6 +95,14 @@ class PaperPortfolio:
         """Real orders without a final outcome yet (LIVE only). Call save() after changing one."""
         return self._state.setdefault('orders', [])
 
+    @property
+    def counted(self):
+        """
+        {symbol: {order id: [shares, dollars]}}: how much of each order for that stock, the owner's own
+        included, this book already accounts for (LIVE only). Call save() after changing it.
+        """
+        return self._state.setdefault('counted', {})
+
     def save(self):
         self._save()
 

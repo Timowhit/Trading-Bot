@@ -82,4 +82,12 @@ Not covered by a test. Do not describe these as safe.
 
 Tested only against a simulated Robinhood; the connection is switched off. Each case and its safe behavior is in [automated-trading.md](automated-trading.md), with tests in `tests/test_execution.py` and `tests/test_rh_agent.py`: lost reply, partial fill, refusal, an order still open when the bot stops, a restart with open orders, and an order that cannot be checked.
 
-Holdings that differ from Robinhood's, or can't be read, stop buying (`test_after_a_restart_missing_shares_stop_every_new_position`, `test_nothing_is_bought_while_holdings_cannot_be_read`). Shares the owner sold outside the bot stay in its book, and it has no way yet to correct that (CLD-023).
+Holdings that differ from Robinhood's, or can't be read, stop buying (`test_after_a_restart_missing_shares_stop_every_new_position`, `test_nothing_is_bought_while_holdings_cannot_be_read`).
+
+| What breaks | Safe behavior | Test in `tests/test_execution.py` |
+|---|---|---|
+| The owner sells all or part of the bot's shares by hand | Booked once at the real price; buying resumes; sales use the shares that are left | `test_shares_sold_by_hand_are_booked_at_their_real_price_and_buying_resumes`, `test_a_sale_by_hand_while_the_bot_was_off_is_booked_after_the_restart` |
+| The list of holdings is out of date | Nothing is booked, and nothing is bought while it differs from the bot's records | `test_a_stale_holdings_list_changes_nothing` |
+| Holdings or orders can't be read | Nothing is booked or bought; asked again at the next check | `test_a_failed_read_books_nothing_and_is_repeated` |
+| Shares are missing and no sale explains all of them | The records stay as they are; no new positions (CLD-028) | `test_missing_shares_without_a_matching_sale_are_not_guessed_at` |
+| The database refuses the correction | None of it is saved; booked once at the next check | `test_a_hand_sale_that_cannot_be_saved_is_booked_once_later` |

@@ -26,6 +26,7 @@ KINDS = {
     'order': ('Order sent', 'orders'),
     'cancel': ('Order cancelled', 'orders'),
     'refused': ('Order refused', 'orders'),
+    'reconciled': ('Shares sold by hand', 'orders'),
 }
 
 GROUPS = {'settings': 'Settings', 'bot': 'Starts, stops and halts', 'account': 'Accounts', 'orders': 'Real orders'}
