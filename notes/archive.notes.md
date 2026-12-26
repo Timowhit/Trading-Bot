@@ -174,6 +174,12 @@ Permanent record. Open work lives in [actions.md](actions.md). Add new records a
 - **Evidence:** [the study](future/2026-12-26-missed-profit-gap.md); `tests/test_strategies.py`, `tests/test_swing.py` (live equals backtest). Not run on the owner's own funds.
 - **Outcome:** a new strategy, `trend_hold`, joins the ones the backtester tries. It beat RSI in two of three unseen periods and lost in one, so it is not a proven replacement. The gap can't be closed without larger falls. Follow-up: SHR-008.
 
+### SHR-008: Raise the limit on stocks that move together
+
+- **Source:** the owner's decision card. **Owner:** Engineer and Claude. **Final status:** Decided and built, 2026-12-26, in force once its pull request merges.
+- **Evidence:** `tests/test_investment_limits.py`; figures in [the study](future/2026-12-26-missed-profit-gap.md).
+- **Outcome:** the default is 80% instead of 50%. A settings file that already holds 50% keeps it until the owner changes it on the Settings page.
+
 ## 2. Work finished before this list (moved from `Action.md`, 2026-12-24)
 
 "Owner" items were ticked by the owner and not re-checked. `Action.md` itself is in git history at commit `f415a59`.

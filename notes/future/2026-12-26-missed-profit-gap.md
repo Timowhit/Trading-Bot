@@ -40,5 +40,5 @@ C has two stocks, so 25% of the cash per buy keeps it under both limits.
 
 ## Left for the owner
 
-- Raising the similar-stock limit is the most direct way to capture more, and falls grow with it (SHR-008).
+- Raising the similar-stock limit is the most direct way to capture more, and falls grow with it. **Decided 2026-12-26:** raised to 80% (SHR-008).
 - Always holding one fund earned 0.9 to 1.3 points a year more than `trend_hold` alone, as tabled, with larger falls in B and C. The engine can do it with a small change. Not built.

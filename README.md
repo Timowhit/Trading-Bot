@@ -269,7 +269,7 @@ stock's signal shows the price that would trigger the next buy or sell.
 | Take-profit | off | Sells a position this far above its average cost. |
 | Daily loss limit | 5% | Halts trading (until you press Resume) if equity drops this much from the first check of the day. |
 | Most invested in total | 80% | Share of the portfolio that may be in stocks at once. |
-| Most in stocks that move together | 50% | Share that may be in stocks that rise and fall together, such as QQQ and SPY. |
+| Most in stocks that move together | 80% | Share that may be in stocks that rise and fall together, such as QQQ and SPY. |
 | Limit order offset | 0.1% | How far past the price limit orders go so they fill (minimum 1 cent). |
 | PDT guard | on | Under $25k, holds a position overnight rather than make a 4th day trade in 5 trading days. |
 
@@ -314,7 +314,7 @@ Edit `bot_settings.json` directly:
 | `sma_window` | 8 - 15 | Number of data points for SMA calculation |
 | `max_cash_per_stock` | 0.12 - 0.30 | Max portfolio % per single trade |
 | `max_invested_pct` | 0.8 | Most of the portfolio in stocks at once; the rest stays cash |
-| `max_similar_pct` | 0.5 | Most of the portfolio in stocks that move together, such as QQQ, SPY and VOO |
+| `max_similar_pct` | 0.8 | Most of the portfolio in stocks that move together, such as QQQ, SPY and VOO |
 | `min_shares_to_buy` | 1 | Minimum shares to execute a buy |
 | `check_interval` | 20 - 60 | Seconds between price checks |
 
@@ -439,7 +439,7 @@ python -m tradingbot.backtest --csv prices.csv
 python -m tradingbot.backtest --symbols QQQ --settings bot_settings.json
 ```
 
-A backtest starts from the bot's default limits (5% stop-loss, 5% daily loss limit, 80% invested, 50% in
+A backtest starts from the bot's default limits (5% stop-loss, 5% daily loss limit, 80% invested, 80% in
 stocks that move together, day-trade guard on)
 and obeys them as the bot does. After a daily loss limit it stops trading for the rest of the test, since
 the bot waits for you to press **Resume**; the report says when that happened. To see what a strategy does

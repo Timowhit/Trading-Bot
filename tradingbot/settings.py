@@ -64,7 +64,7 @@ def default_settings():
         'stop_loss_pct': 0.05,  # Sell if a position falls 5% below its avg cost (0 = off)
         'take_profit_pct': 0.0,  # Sell if a position rises this much above avg cost (0 = off)
         'max_invested_pct': 0.8,  # At most 80% of the portfolio in stocks, the rest stays cash
-        'max_similar_pct': 0.5,  # At most 50% in stocks that move together (tradingbot/risk.py)
+        'max_similar_pct': 0.8,  # At most 80% in stocks that move together (tradingbot/risk.py)
         'max_daily_loss_pct': 0.05,  # Halt trading if equity drops 5% in a day (0 = off)
         'pdt_guard': True,  # Block the 4th day trade in 5 days on accounts under $25k
         'extra_market_holidays': [],  # Extra 'YYYY-MM-DD' dates the market is closed
