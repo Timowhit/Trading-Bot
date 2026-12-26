@@ -58,7 +58,7 @@ async function load() {
             .join('');
     } catch {
         rows.innerHTML =
-            '<tr><td colspan="8" class="empty">Couldn\'t load the journal. Are you still logged in?</td></tr>';
+            '<tr><td colspan="8" class="empty">Couldn\'t load the trades. Are you still logged in?</td></tr>';
     }
 }
 document.getElementById('symbol').addEventListener('keydown', (e) => {

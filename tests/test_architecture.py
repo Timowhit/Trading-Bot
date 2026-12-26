@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = ROOT / 'tradingbot'
 SOURCES = sorted(PACKAGE.rglob('*.py'))
 # Decisions and calculations: the same input always gives the same answer
-PURE = ('strategy', 'engine', 'risk', 'performance')
+PURE = ('strategy', 'engine', 'risk', 'performance', 'next_steps')
 IMPURE_IMPORTS = {'flask', 'sqlite3', 'socket', 'urllib', 'requests', 'robin_stocks', 'os', 'random', 'time'}
 # robin_stocks is handed in by the entry point; only the backtester's history download imports it
 ROBIN_STOCKS_ALLOWED = {'backtest.py'}

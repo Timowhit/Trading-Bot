@@ -17,7 +17,7 @@ Find what you are changing on the left, then check what else it reaches. Skip ro
 | Money or performance figures | `tradingbot/performance.py` and `tradingbot/paper.py` feed the dashboard, performance page, CSV, daily summary and backtest report |
 | Market hours, holidays, dates | Pattern Day Trader window, swing decision time, daily loss reset, daily summary, DST weeks |
 | A route | Login or the reviewed public list (`tests/test_route_access.py`); POST for changes; the page script that calls it; README endpoint table |
-| A page, script or style | CSP, labels, both themes, phone width; the header `links`; the service worker cache; `tests/test_pages.py` |
+| A page, script or style | CSP, labels, both themes, phone width; the header `sections`; links into folded sections; the service worker cache; `tests/test_pages.py` |
 | Login, credentials, secrets | Cloud and local mode; first run; the rate limit; file permissions; nothing in logs or responses |
 | An environment variable | `.env.example`, `render.yaml`, README; the app still starts without it if optional |
 | A dependency | `requirements.txt` pin, Windows and Python 3.10 support, `pip-audit` |

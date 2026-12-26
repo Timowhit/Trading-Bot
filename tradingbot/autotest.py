@@ -69,7 +69,7 @@ def apply_recommendation(settings_file, store, run, automatic=False):
     if error:
         return error
     settings_file.update(
-        'Switched by the automatic backtest' if automatic else 'Applied from the Backtests page',
+        'Switched by the automatic backtest' if automatic else 'Applied from the Strategy page',
         **changes,
         preset_applied=None,  # the setup no longer matches a preset
         strategy_source='backtest',
@@ -244,5 +244,5 @@ class StrategyTester:
             'Strategy changed' if applied else 'A better strategy was found',
             f'{run["recommendation"]["description"]}\n'
             f'On prices it had not seen: {stats["annual_return"]:+.1%} a year, largest fall {stats["max_drawdown"]:.1%}.\n'
-            + ('It was applied to your paper portfolio.' if applied else 'Review it on the Backtests page.'),
+            + ('It was applied to your paper portfolio.' if applied else 'Review it on the Strategy page.'),
         )

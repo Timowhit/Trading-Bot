@@ -45,14 +45,16 @@ async function logout() {
     }
 }
 
-// On a phone the links scroll sideways: bring the current page's link into view.
-function showCurrentLink() {
-    const nav = document.querySelector('.site-nav');
-    const link = nav && nav.querySelector('.is-current');
-    if (link) {
-        nav.scrollLeft = link.offsetLeft - nav.offsetLeft - (nav.clientWidth - link.offsetWidth) / 2;
+// A link such as /settings#alerts leads to a folded section: open it, then show it
+function openLinkedSection() {
+    const target = location.hash.length > 1 && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    const fold = target && target.closest('details');
+    if (fold) {
+        fold.open = true;
+        target.scrollIntoView();
     }
 }
+window.addEventListener('hashchange', openLinkedSection);
 
 updateThemeButton();
-showCurrentLink();
+openLinkedSection();

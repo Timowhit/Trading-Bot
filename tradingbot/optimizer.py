@@ -23,7 +23,7 @@ from .backtest import DEFAULT_SPREAD_PCT, run_backtest
 from .market_clock import ET
 from .performance import max_drawdown
 from .preferences import candidates, drawdown_limit, preferences_from, score
-from .settings import default_settings, is_swing
+from .settings import default_settings, is_swing, stocks_from, style_name
 from .strategy import STRATEGIES
 
 TRADING_DAYS_PER_YEAR = 252
@@ -128,6 +128,24 @@ def describe(settings):
     stop = p('stop_loss_pct') or 0
     stop_text = f'{stop:.0%} stop-loss' if stop else 'no stop-loss'
     return f'{STRATEGIES[name]}, {details}, {stop_text}'
+
+
+def in_use(settings):
+    """
+    The setup the bot trades with now, for the Strategy pages: {'name', 'details'}.
+
+    Intraday has no numbers here: describe() gives the daily ones, which that style does not use.
+    """
+    stocks = len(stocks_from(settings))
+    watched = f'{stocks} {"stock" if stocks == 1 else "stocks"}'
+    if is_swing(settings):
+        return {'name': style_name(settings), 'details': f'{describe(settings)} · {watched}'}
+    stop = settings.get('stop_loss_pct') or 0
+    stop_text = f'{stop:.0%} stop-loss' if stop else 'no stop-loss'
+    return {
+        'name': style_name(settings),
+        'details': f'{STRATEGIES[settings.get("strategy", "sma")]}, {stop_text} · {watched}',
+    }
 
 
 def to_bars(history, symbols):

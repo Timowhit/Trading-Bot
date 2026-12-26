@@ -1,11 +1,7 @@
-/* global hideChanges, showChanges */
-/* exported applySelectedStrategy, selectStrategy, useSavedStrategy */
+/* global showChanges */
+/* exported applySelectedStrategy, selectStrategy */
 // Functions above are called from data-click/data-submit/data-change in the page (static/js/actions.js).
 
-const REDIRECT_SECONDS = 30;
-
-let countdown = REDIRECT_SECONDS;
-let countdownInterval;
 let selectedStrategy = null;
 
 function cardName(key) {
@@ -13,61 +9,7 @@ function cardName(key) {
 }
 
 function openDashboard() {
-    window.location.href = '/?skip_strategy=1';
-}
-
-// Without a choice the dashboard opens and the settings stay as they are
-function startCountdown() {
-    countdownInterval = setInterval(() => {
-        countdown--;
-        document.getElementById('countdownTimer').textContent = countdown;
-        if (countdown <= 0) {
-            clearInterval(countdownInterval);
-            openDashboard();
-        }
-    }, 1000);
-}
-
-function stopCountdown() {
-    clearInterval(countdownInterval);
-    document.getElementById('countdownContainer').hidden = true;
-}
-
-// Add a card for the settings in use
-async function showSavedSettings() {
-    try {
-        const saved = await (await fetch('/api/settings')).json();
-        if (!saved.stocks || !saved.stocks.length) return;
-        document.getElementById('savedBtn').hidden = false;
-        const more = saved.stocks.length - 5;
-        document.getElementById('strategyGrid').insertAdjacentHTML(
-            'afterbegin',
-            `<div class="strategy-card saved-strategy-card" data-click="selectStrategy" data-arg="saved" id="card-saved">
-                <div class="strategy-header"><div class="strategy-title">Your saved strategy</div></div>
-                <div class="strategy-desc">Continue with your previously configured settings</div>
-                <div class="strategy-details">
-                    <div class="detail-row">
-                        <span class="detail-label">Buffer</span>
-                        <span class="detail-value">${(saved.trading_buffer * 100).toFixed(1)}%</span>
-                    </div>
-                    <div class="detail-row">
-                        <span class="detail-label">SMA</span>
-                        <span class="detail-value">${Number(saved.sma_window)} periods</span>
-                    </div>
-                </div>
-                <div class="etf-list"></div>
-            </div>`
-        );
-        const tags = [...saved.stocks.slice(0, 5), ...(more > 0 ? [`+${more}`] : [])];
-        for (const text of tags) {
-            const tag = document.createElement('span');
-            tag.className = 'etf-tag';
-            tag.textContent = text;
-            document.querySelector('#card-saved .etf-list').append(tag);
-        }
-    } catch (e) {
-        console.error('Error fetching settings:', e);
-    }
+    window.location.href = '/';
 }
 
 function showChange(id, percent) {
@@ -104,7 +46,6 @@ async function fetchMarketCondition() {
 
 // Choose a card and list what it would change
 async function selectStrategy(key) {
-    stopCountdown();
     document.querySelectorAll('.strategy-card').forEach((card) => {
         card.classList.toggle('selected', card.id === 'card-' + key);
     });
@@ -112,20 +53,10 @@ async function selectStrategy(key) {
 
     const apply = document.getElementById('applyBtn');
     apply.disabled = true; // until the changes are on screen
-    if (key === 'saved') {
-        hideChanges();
-        apply.disabled = false;
-        return;
-    }
     if (await showChanges(`${cardName(key)} would change`, { preset: key })) {
         apply.disabled = false;
         apply.scrollIntoView({ block: 'nearest' });
     }
-}
-
-function useSavedStrategy() {
-    selectStrategy('saved');
-    applySelectedStrategy();
 }
 
 async function applySelectedStrategy() {
@@ -151,9 +82,7 @@ async function applySelectedStrategy() {
     }
     alert(message || 'Could not apply the strategy. Try again.');
     btn.disabled = false;
-    btn.textContent = 'Apply selected strategy';
+    btn.textContent = 'Apply this preset';
 }
 
-startCountdown();
-showSavedSettings();
 fetchMarketCondition();

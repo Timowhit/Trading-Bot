@@ -287,6 +287,9 @@ async function resetPaper() {
     load();
 }
 
+// A chart can only be measured once its section is open
+document.querySelectorAll('details.fold').forEach((fold) => fold.addEventListener('toggle', drawCharts));
+
 let resizeTimer;
 window.addEventListener('resize', () => {
     clearTimeout(resizeTimer);

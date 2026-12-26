@@ -13,9 +13,23 @@ How the dashboard looks and why. Tokens live in `static/css/theme.css`; a page's
 - **Old numbers never look current.** When status or account data can't be refreshed, the dashboard says so
   (`showNotice()` in `static/js/dashboard.js`). An amount that was never loaded shows as a dash, not $0.00.
 
-## Dashboard order
+## Four sections
 
-Bot state and controls, then the account being traded, then what the bot will do next (the watchlist, with each
+Home, Strategy, Results and Settings, so all of them fit on a phone. A section with several pages shows them as sub-tabs
+(`sections` in `templates/_site_header.html`). The addresses did not change when seven tabs became four (2026-12-26).
+
+- **Simple first, everything still there.** A page opens on what most visits need. The rest sits in a
+  `<details class="card fold">` whose title and one line about its contents always show. The trading account, the stocks and
+  the three main safety limits are never folded, and the kill switch stays at the top of Home.
+- **A link can open a folded section:** `/settings#alerts` (`openLinkedSection()` in `static/js/site.js`).
+- **A chart in a folded section** must be drawn again on its `toggle` event, because it has no width while closed.
+- **Suggested next steps** on Home come from `tradingbot/next_steps.py`: at most three, each only a link to the page where the
+  owner decides. A strategy suggestion always gives buy and hold beside it.
+- **Settings saves from a bar that stays in view,** with the answer next to the button.
+
+## Home order
+
+Bot state and controls, then the account being traded, then suggested next steps, then what the bot will do next (the watchlist, with each
 price between its buy and sell triggers), then what it did. In LIVE mode the Robinhood account takes the first,
 wide position and the equity chart moves into it.
 

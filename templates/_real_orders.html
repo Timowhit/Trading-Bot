@@ -1,11 +1,12 @@
 {# Connecting Robinhood Agentic Trading. Behavior: static/js/real_orders.js; routes: tradingbot/web/agent.py. #}
-<section class="card trading-account" id="realOrders" aria-labelledby="realOrdersTitle">
-    <h2 id="realOrdersTitle">Real orders</h2>
+<details class="card fold trading-account" id="realOrders">
+    <summary><span class="fold__title">Real orders</span><span class="fold__about">The Robinhood connection for your real account</span></summary>
+    <div class="fold__body">
     <p id="realOrdersNow" class="trading-account__now">Checking the connection…</p>
     <p class="card-description">
         Real orders go through Robinhood Agentic Trading. Robinhood opens a separate account for the bot, and the bot
         can only trade the money you move there. Connecting doesn't start real trading: the bot stays on paper until
-        you switch below.
+        you switch under Trading account.
     </p>
 
     <button type="button" id="realOrdersConnect" class="btn btn-secondary" data-click="connectRealOrders" hidden>
@@ -28,4 +29,5 @@
     </button>
 
     <p id="realOrdersMessage" class="trading-account__message" role="status"></p>
-</section>
+    </div>
+</details>
