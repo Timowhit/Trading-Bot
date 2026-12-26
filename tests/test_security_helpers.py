@@ -34,7 +34,7 @@ def test_secret_store_migrates_and_restricts_permissions(tmp_path):
     assert set(moved) == {'rh_token', 'dashboard_password_hash'}
     assert json.loads(settings.read_text()) == {'stocks': ['QQQ']}
     assert store.get('rh_token') == 'abc'
-    mode = stat.S_IMODE(os.stat(store.path).st_mode)
-    assert mode == 0o600
+    if os.name != 'nt':  # Windows has no owner-only permission bits
+        assert stat.S_IMODE(os.stat(store.path).st_mode) == 0o600
     store.delete('rh_token')
     assert store.get('rh_token') is None

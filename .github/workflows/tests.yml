@@ -69,6 +69,7 @@ jobs:
       - run: python -m pytest -q
       # No Robinhood login is set here, so this can't reach an account
       - name: Start the dashboard with its launcher, then a second copy
+        if: ${{ !cancelled() }} # report both, even when a test fails
         shell: pwsh
         env:
           SETTINGS_FILE: ${{ runner.temp }}\dashboard\bot_settings.json
