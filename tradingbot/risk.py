@@ -172,9 +172,11 @@ class PDTGuard:
     def record_buy(self, symbol, today):
         self.buys[symbol] = today.isoformat()
 
-    def record_sell(self, symbol, today):
-        if self.is_day_trade(symbol, today):
-            self.day_trades.append(today.isoformat())
+    def record_sell(self, symbol, today, sold_on=None):
+        """`sold_on`: the day of a sale that is only recorded now, `today`."""
+        day = sold_on or today
+        if self.is_day_trade(symbol, day):
+            self.day_trades.append(day.isoformat())
         self.buys.pop(symbol, None)
         # Forget day trades that have left the window
         window = self._window(today)

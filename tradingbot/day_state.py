@@ -1,7 +1,8 @@
 """
 What the bot must remember for the rest of the trading day, saved so that a restart
-doesn't reset it: the daily loss limit's starting point, symbols sold by a stop-loss,
-and whether the daily swing decision has been made. Paper and live are kept apart.
+doesn't reset it: the daily loss limit's starting point, symbols sold by a
+stop-loss or by the owner, and whether the daily swing decision has been made. Paper and
+live are kept apart.
 
 Nothing is kept in memory: when a trade is undone, what was saved with it is undone as well.
 """
