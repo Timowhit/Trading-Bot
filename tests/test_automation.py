@@ -530,6 +530,24 @@ def test_live_bot_goes_on_trading_after_the_owner_sells_its_shares(live_bot):
     assert not [text for event, text in b.sent if event == 'error']
 
 
+def test_live_bot_buys_nothing_while_shares_are_missing_without_a_sale(live_bot):
+    b = live_bot
+    b.settings.update(stocks=['AAA', 'BBB'])
+    both = lambda a, b: {'AAA': a, 'BBB': b}  # noqa: E731
+    b.play(
+        *[both(100, 100)] * 3,
+        both(95, 100),
+        lambda: b.rh.fill(price=95),
+        both(95, 100),
+        lambda: b.rh.outside.update(AAA=-2),  # a transfer
+        both(110, 90),  # sells AAA and would buy BBB in the same check
+        both(110, 90),
+    )
+    assert [(o['side'], o['symbol']) for o in b.rh.placed] == [('BUY', 'AAA'), ('SELL', 'AAA')]
+    assert b.trades() == [('LIVE', 'BUY', 'AAA', 5)] and b.runner.live.shares('AAA') == 5
+    assert len([text for event, text in b.sent if event == 'error' and 'brokerage shows 3' in text]) == 1
+
+
 def test_a_stock_the_owner_sold_is_not_bought_back_that_day(live_bot):
     b = live_bot
     b.play(100, 100, 100, 95, lambda: b.rh.fill(price=95), 95, sold_by_hand(b, 5, 95), 95, 100, 100, 100, 90, 90)

@@ -100,7 +100,7 @@ The stock isn't bought again that day, as after a stop-loss. A sale on the day o
 | Crash or failed write while booking a fill | Nothing is saved; the fill is booked once at the next look |
 | Any order can't be checked | No new positions until it can |
 | The owner sold the bot's shares by hand | Books the sale from Robinhood's order at the next check, then goes on |
-| The account holds fewer shares than the bot's book, in any stock, and no sale explains it | No new positions until they match; tells the user once. Sells still go out |
+| The account holds fewer shares than the bot's book, in any stock, and no sale explains it | No new positions until they match; tells the user once. Sells still go out, and an open one doesn't hide the gap |
 | It holds more shares than the book of the stock to buy | That stock isn't bought: it could be a fill the bot never heard of |
 | Holdings can't be read | No buy; tells the user once |
 | Quote missing or over 5 minutes old, or stock halted | No buy |
