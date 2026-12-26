@@ -25,6 +25,8 @@ After five failed checks in a row the bot stops, forgets the cached login and le
 
 A trade, the cash and shares it moves, the day trade or stop-loss it must be remembered as and, for a real order, how much of it is filled are one database transaction (`book_fill` in `tradingbot/execution.py`, `PaperPortfolio.atomic`, `Store.transaction`). If the program dies or a write fails part way, none of it is saved and the bot's own copy goes back too: a paper trade did not happen, and a real fill is booked at the next look at the order. Never save one of them on its own. The day-trade guard and the day's state are read from the database each time, never kept in memory, so an undone trade leaves no trace in them.
 
+A halt counts from the moment it is pressed, before it is in the settings file (`BotRunner.halted`). If the file can't be saved, the halt holds until the program restarts, and the owner is told so.
+
 Resume clears the day's starting equity, so the loss limit counts again from that moment.
 
 ## Paper or real account
@@ -47,7 +49,7 @@ The owner's five conditions (SHR-002, 2026-12-25). Real orders stay off until al
 
 1. Robinhood's written OK, including the hosted dashboard's redirect address. Robinhood said yes to the program on 2026-12-24, for personal, noncommercial use; the address is still open.
 2. A paper run on the hosted bot that matches the backtests.
-3. A kill-switch test, and no trade lost in a crash (QA-018, fixed).
+3. A kill-switch test, and no trade lost in a crash (QA-018, fixed). Automated: `tests/test_kill_switch_and_crashes.py`. Still open: the test on the hosted bot (CLD-024) and orders left open by a crash (CLD-027).
 4. A first real order at a very small size, watched by the owner.
 5. After a restart or a lost connection, holdings are compared with Robinhood before any new position. Built: `LiveExecutor` does it before every buy.
 
@@ -91,7 +93,7 @@ The owner's five conditions (SHR-002, 2026-12-25). Real orders stay off until al
 | Quote missing or over 5 minutes old, or stock halted | No buy |
 | A held stock has no price | No new positions; values it at the last saved price, so a loss isn't hidden |
 | Settings can't be read | No new positions; tells the user |
-| Kill switch during a pass | No further orders in that pass; open ones cancelled |
+| Kill switch during a pass | No further orders in that pass, also not one being prepared; open ones cancelled. Not cancelled if the program dies first (QA-021) |
 | Strategy buys too often | At most 20 buy orders a day. Sells are not capped |
 
 ## Limits to know about
@@ -103,4 +105,4 @@ The owner's five conditions (SHR-002, 2026-12-25). Real orders stay off until al
 - If the user sells shares the bot bought, the book keeps them and new positions stop. The bot can't correct its own book yet (CLD-023).
 - One copy of the bot per account: two would not know about each other's orders.
 
-Tests: `tests/test_execution.py`, `tests/test_automation.py`, `tests/test_failure_modes.py`, `tests/test_trade_atomicity.py`, `tests/test_rh_agent.py`.
+Tests: `tests/test_execution.py`, `tests/test_automation.py`, `tests/test_failure_modes.py`, `tests/test_kill_switch_and_crashes.py`, `tests/test_trade_atomicity.py`, `tests/test_rh_agent.py`.
