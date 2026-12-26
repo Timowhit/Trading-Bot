@@ -56,7 +56,7 @@ def test_static_files_referenced_by_templates_are_served(load_app):
     m, c, _ = load_app()
     refs = set()
     for name in os.listdir(TEMPLATES):
-        with open(os.path.join(TEMPLATES, name)) as f:
+        with open(os.path.join(TEMPLATES, name), encoding='utf-8') as f:
             refs |= set(re.findall(r"asset\('([^']+)'\)", f.read()))
     assert refs
     for ref in refs:
@@ -94,7 +94,7 @@ def test_page_stylesheets_do_not_redefine_theme_tokens():
     css_dir = os.path.join(os.path.dirname(TEMPLATES), 'static', 'css')
     for name in os.listdir(css_dir):
         if name != 'theme.css':
-            with open(os.path.join(css_dir, name)) as f:
+            with open(os.path.join(css_dir, name), encoding='utf-8') as f:
                 assert ':root' not in f.read(), name
 
 
@@ -140,7 +140,7 @@ def test_cloud_locked_page_also_sends_csp(load_app):
 def test_page_scripts_do_not_build_inline_handlers_or_styles():
     js_dir = os.path.join(os.path.dirname(TEMPLATES), 'static', 'js')
     for name in os.listdir(js_dir):
-        with open(os.path.join(js_dir, name)) as f:
+        with open(os.path.join(js_dir, name), encoding='utf-8') as f:
             source = f.read()
         assert 'style="' not in source, name
         assert not re.search(r'\son(click|change|submit|input|load)=', source), name
@@ -156,7 +156,7 @@ def test_every_data_action_names_a_function_in_the_page_script(load_app):
         scripts = re.findall(r'<script src="/static/(js/[^"?]+)', html)
         source = ''
         for script in scripts:
-            with open(os.path.join(static, script)) as f:
+            with open(os.path.join(static, script), encoding='utf-8') as f:
                 source += f.read()
         for name in re.findall(r'data-(?:click|submit|change)="(\w+)"', html):
             assert re.search(rf'^(async )?function {name}\(', source, re.M), (path, name)
@@ -240,7 +240,7 @@ def test_every_setting_the_script_reads_is_on_the_settings_page(load_app, monkey
     """A control lost in a move would stop the form from loading or saving."""
     m, c = signed_in(load_app, monkeypatch)
     html = c.get('/settings').get_data(as_text=True)
-    with open(os.path.join(os.path.dirname(TEMPLATES), 'static', 'js', 'settings.js')) as f:
+    with open(os.path.join(os.path.dirname(TEMPLATES), 'static', 'js', 'settings.js'), encoding='utf-8') as f:
         source = f.read()
     ids = set(re.findall(r"getElementById\('(\w+)'\)", source)) | set(re.findall(r"^    \['(\w+)', '", source, re.M))
     assert len(ids) > 40
@@ -303,7 +303,7 @@ def test_dashboard_says_which_money_is_traded_without_javascript(load_app, monke
 def test_every_element_the_dashboard_script_uses_exists(load_app, monkeypatch):
     """A renamed or removed id would stop every update after it, leaving old numbers on screen."""
     html = signed_in_dashboard(load_app, monkeypatch)
-    with open(os.path.join(os.path.dirname(TEMPLATES), 'static', 'js', 'dashboard.js')) as f:
+    with open(os.path.join(os.path.dirname(TEMPLATES), 'static', 'js', 'dashboard.js'), encoding='utf-8') as f:
         ids = set(re.findall(r"getElementById\('(\w+)'\)", f.read()))
     assert len(ids) > 15
     assert not [i for i in ids if f'id="{i}"' not in html]
@@ -311,7 +311,7 @@ def test_every_element_the_dashboard_script_uses_exists(load_app, monkeypatch):
 
 def test_starting_the_real_account_asks_first():
     """The page's data-mode decides, not the badge's wording, which a redesign can change."""
-    with open(os.path.join(os.path.dirname(TEMPLATES), 'static', 'js', 'dashboard.js')) as f:
+    with open(os.path.join(os.path.dirname(TEMPLATES), 'static', 'js', 'dashboard.js'), encoding='utf-8') as f:
         start = f.read().split('async function startBot()')[1].split('fetch(')[0]
     assert "documentElement.dataset.mode === 'LIVE'" in start and 'confirm(' in start
 
