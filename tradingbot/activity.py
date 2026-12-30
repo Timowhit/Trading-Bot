@@ -111,6 +111,7 @@ LABELS = {
     'trend_slow': ('Slow average (stay invested)', _plain),
     'trend_buffer': ('Sell this far below the slow average', _percent),
     'trend_rebound': ('Buy back after a rebound of', _percent_or_off),
+    'core_pct': ('Core always held', _percent),
     'mid_term_days': ('Mid-term comparison days', _plain),
     'mid_term_buffer': ('Mid-term sell buffer', _percent),
     'long_term_days': ('Long-term comparison days', _plain),

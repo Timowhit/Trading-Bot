@@ -105,6 +105,18 @@ def test_every_candidate_is_a_valid_swing_setup(risk, horizon):
         assert validate_risk_settings({**default_settings(), **changes}) is None
 
 
+@pytest.mark.parametrize('risk, cores', [('conservative', set()), ('balanced', set()), ('aggressive', {0.5})])
+def test_the_core_follows_the_risk_level(risk, cores):
+    tested = candidates({**default_preferences(), 'risk_tolerance': risk})
+    assert {c['core_pct'] for c in tested if c['strategy'] == 'core_trend'} == cores
+
+
+def test_the_core_style_is_not_tested_for_a_real_account():
+    settings = swing_settings(preferences={'risk_tolerance': 'aggressive', 'strategies': ['core_trend', 'rsi']})
+    paper, live = (evaluate({'X': waves()}, {**settings, 'trading_mode': mode}) for mode in ('paper', 'live'))
+    assert paper['setups_tested'] - live['setups_tested'] == 6
+
+
 def test_candidates_respect_the_strategy_choice():
     tested = candidates({**default_preferences(), 'strategies': ['rsi']})
     assert tested and {c['strategy'] for c in tested} == {'rsi'}
@@ -130,7 +142,7 @@ def test_the_default_goal_ranks_by_return_per_fall_within_the_limit():
 
 
 def test_any_holding_time_compares_every_style():
-    tested = candidates({**default_preferences(), 'horizon': 'any'})
+    tested = candidates({**default_preferences(), 'horizon': 'any', 'risk_tolerance': 'aggressive'})
     assert {c['strategy'] for c in tested} == set(STRATEGIES)
     assert len({tuple(sorted(c.items())) for c in tested}) == len(tested)
 

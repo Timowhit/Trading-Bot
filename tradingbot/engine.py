@@ -10,6 +10,8 @@ from dataclasses import dataclass
 from .risk import exit_levels, exit_reason, limit_price
 from .strategy import STRATEGIES
 
+CORE_STYLE = 'core_trend'  # the only strategy that sells and buys back part of a position
+
 
 @dataclass
 class Decision:
@@ -24,7 +26,7 @@ def _strategy_label(settings):
     return STRATEGIES.get(name, name)
 
 
-def decide(signal, price, held_shares, avg_cost, cash, settings, allow_buy=True, room=None):
+def decide(signal, price, held_shares, avg_cost, cash, settings, allow_buy=True, room=None, full_shares=0):
     """
     Args:
         signal: 'BUY' / 'SELL' / 'HOLD' / 'WAIT' from the strategy
@@ -35,7 +37,8 @@ def decide(signal, price, held_shares, avg_cost, cash, settings, allow_buy=True,
         settings: dict with max_cash_per_stock, min_shares_to_buy,
                   limit_offset_pct, stop_loss_pct, take_profit_pct
         allow_buy: False blocks new buys (same day as a stop-loss or a sale by hand of this symbol)
-        room: risk.Room, the most a new position may cost; needed for every order that may be a buy
+        room: risk.Room, the most a buy may cost; needed for every order that may be a buy
+        full_shares: shares held after the last buy, before any partial sale (see core_shares)
     """
     if price <= 0:
         return Decision(None, reason='No price')
@@ -53,6 +56,18 @@ def decide(signal, price, held_shares, avg_cost, cash, settings, allow_buy=True,
                 limit_price(price, 'SELL', offset),
                 f'{label}: {change:+.1%} vs avg cost ${avg_cost:,.2f}',
             )
+        core = core_shares(full_shares or held_shares, settings)
+        if signal == 'SELL' and core:
+            if held_shares <= core:
+                return Decision(None, reason=f'Keeping the core of {held_shares:g} shares through the decline')
+            return Decision(
+                'SELL',
+                held_shares - core,
+                limit_price(price, 'SELL', offset),
+                f'{_strategy_label(settings)}: sell signal, {core} shares kept',
+            )
+        if signal == 'BUY' and wants_more(held_shares, full_shares, settings):
+            return _buy(price, cash, settings, allow_buy, room, offset, most=int(full_shares - held_shares))
         if signal == 'SELL':
             return Decision(
                 'SELL', held_shares, limit_price(price, 'SELL', offset), f'{_strategy_label(settings)}: sell signal'
@@ -60,18 +75,36 @@ def decide(signal, price, held_shares, avg_cost, cash, settings, allow_buy=True,
         return Decision(None, reason='Holding')
 
     if signal == 'BUY':
-        if not allow_buy:
-            return Decision(None, reason='Re-entry blocked until next trading day: sold by a stop-loss or sold by hand')
-        budget = cash * settings.get('max_cash_per_stock', 0.15)
-        limited = room is not None and room.dollars < budget
-        shares = int((room.dollars if limited else budget) / price)
-        if shares < settings.get('min_shares_to_buy', 1):
-            if limited:
-                return Decision(None, reason=f'{room.reason}: ${room.dollars:,.2f} left, too little to buy')
-            return Decision(None, reason=f'Budget ${budget:,.2f} buys fewer than the minimum shares')
-        return Decision('BUY', shares, limit_price(price, 'BUY', offset), f'{_strategy_label(settings)}: buy signal')
-
+        return _buy(price, cash, settings, allow_buy, room, offset)
     return Decision(None, reason='No signal')
+
+
+def core_shares(full_shares, settings):
+    """How many of a position's shares are kept when the strategy says sell. 0 for every style but one."""
+    if settings.get('strategy') != CORE_STYLE:
+        return 0
+    return int(full_shares * settings.get('core_pct', 0.0))
+
+
+def wants_more(held_shares, full_shares, settings):
+    """Whether a buy signal should buy back what the core style sold of a position it still holds."""
+    return settings.get('strategy') == CORE_STYLE and held_shares > 0 and full_shares - held_shares >= 1
+
+
+def _buy(price, cash, settings, allow_buy, room, offset, most=None):
+    """The buy decision for a new position, or for at most `most` shares more of one."""
+    if not allow_buy:
+        return Decision(None, reason='Re-entry blocked until next trading day: sold by a stop-loss or sold by hand')
+    budget = cash * settings.get('max_cash_per_stock', 0.15)
+    limited = room is not None and room.dollars < budget
+    shares = int((room.dollars if limited else budget) / price)
+    if most is not None:
+        shares = min(shares, most)
+    if shares < settings.get('min_shares_to_buy', 1):
+        if limited:
+            return Decision(None, reason=f'{room.reason}: ${room.dollars:,.2f} left, too little to buy')
+        return Decision(None, reason=f'Budget ${budget:,.2f} buys fewer than the minimum shares')
+    return Decision('BUY', shares, limit_price(price, 'BUY', offset), f'{_strategy_label(settings)}: buy signal')
 
 
 def next_levels(price, avg_cost, trigger, settings):

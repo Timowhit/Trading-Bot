@@ -9,6 +9,7 @@ history. The engine (engine.py) then applies position sizing and risk rules.
     sma_cross  Trend following: hold while a fast SMA is above a slow SMA
     macd       Trend following: hold while the MACD line is above its signal line
     trend_hold Stay invested; leave in a long decline and come back early after a rebound
+    core_trend The signals of trend_hold, but decide() keeps `core_pct` of the shares when they say sell
     mid_term   Momentum over months: own what costs more than it did half a year ago
     long_term  The same over a year, for holding months to years
     buy_hold   Buy once and keep it
@@ -29,6 +30,7 @@ STRATEGIES = {
     'sma_cross': 'Moving-average crossover (trend)',
     'macd': 'MACD (trend)',
     'trend_hold': 'Stay invested, step aside in declines',
+    'core_trend': 'Always hold a core, follow the trend with the rest',
     'mid_term': 'Mid-term momentum',
     'long_term': 'Long-term momentum',
     'buy_hold': 'Buy and hold',
@@ -339,10 +341,9 @@ class TrendHoldStrategy(PriceStrategy):
         rebound: rise from the recent low that counts as a rebound (0.08 = 8%, 0 = off)
     """
 
-    name = 'trend_hold'
-
-    def __init__(self, stocks, slow=200, buffer=0.05, rebound=0.08):
+    def __init__(self, stocks, slow=200, buffer=0.05, rebound=0.08, name='trend_hold'):
         super().__init__(stocks)
+        self.name = name
         self.slow, self.buffer, self.rebound = slow, buffer, rebound
         self.lookback = max(slow, TREND_LOW_BARS)
 
@@ -450,12 +451,13 @@ def make_strategy(settings, stocks):
             int(settings.get('macd_slow', 26)),
             int(settings.get('macd_signal', 9)),
         )
-    if name == 'trend_hold':
+    if name in ('trend_hold', 'core_trend'):
         return TrendHoldStrategy(
             stocks,
             int(settings.get('trend_slow', 200)),
             float(settings.get('trend_buffer', 0.05)),
             float(settings.get('trend_rebound', 0.08)),
+            name,
         )
     if name in ('mid_term', 'long_term'):
         default_days, default_buffer = (126, 0.03) if name == 'mid_term' else (252, 0.05)

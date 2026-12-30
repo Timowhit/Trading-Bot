@@ -122,7 +122,7 @@ def buy_room(symbol, equity, invested, closes, settings):
     total, similar = settings['max_invested_pct'], settings['max_similar_pct']
     in_total = equity * total - sum(invested.values())
     group = moving_together(symbol, invested, closes)
-    in_group = equity * similar - sum(invested[s] for s in group)
+    in_group = equity * similar - invested.get(symbol, 0) - sum(invested[s] for s in group)
     if in_total <= in_group:
         return Room(round(max(in_total, 0), 6), f'At most {total:.0%} of the money may be invested')
     alike = f' with {", ".join(sorted(group))}' if group else ''

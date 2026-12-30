@@ -233,6 +233,7 @@
                     <option value="sma_cross">Moving-average crossover: ride trends (fast above slow)</option>
                     <option value="macd">MACD: ride trends (MACD above its signal line)</option>
                     <option value="trend_hold">Stay invested: hold, step aside in long declines, buy back on a rebound</option>
+                    <option value="core_trend">Core plus trend: always hold part, follow the trend with the rest (paper only)</option>
                 </select>
             </div>
             <div class="strategy-fields" data-strategy="sma">
@@ -326,7 +327,17 @@
                     <div class="help-text">12 / 26 / 9 is the classic setting.</div>
                 </div>
             </div>
-            <div class="strategy-fields" data-strategy="trend_hold">
+            <div class="strategy-fields" data-strategy="core_trend">
+                <div class="form-group">
+                    <label for="corePct">Core Always Held</label>
+                    <div class="input-with-suffix">
+                        <input type="number" id="corePct" step="5" min="0" max="90" value="50">
+                        <span class="input-suffix">%</span>
+                    </div>
+                    <div class="help-text">Share of each position kept when the trend turns down. More core = larger falls. A stop-loss still sells everything.</div>
+                </div>
+            </div>
+            <div class="strategy-fields" data-strategy="trend_hold core_trend">
                 <div class="form-group">
                     <label for="trendSlow">Slow Average</label>
                     <div class="input-with-suffix">

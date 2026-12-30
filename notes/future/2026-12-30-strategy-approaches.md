@@ -39,6 +39,18 @@ It cuts false alarms by two thirds. It did not show better switches on real pric
 
 The finished checks (CLD-031, every style compared, ranked by ratio) gave 9 recommendations on 300 random price sets, 3.0%: 6 of 150 without a rise and 3 of 150 with a rise of 0.03% a day. Not repeated on real prices.
 
+## The finished core style (CLD-032)
+
+Through the real engine, with 35% of cash per buy and a 10% stop-loss, on the same five price sets. Ratio (return per year / largest fall):
+
+| | L | D | M | F | S |
+|---|---|---|---|---|---|
+| Buy and hold | 0.12 (6.6% / 55%) | 0.11 (6.0% / 56%) | 0.43 (6.3% / 15%) | 0.28 (10.0% / 36%) | 0.24 (15.6% / 64%) |
+| `trend_hold` | 0.19 (4.3% / 23%) | 0.14 (3.4% / 25%) | 0.10 (1.8% / 18%) | 0.39 (7.7% / 20%) | 0.29 (13.3% / 46%) |
+| `core_trend`, 50% core | 0.17 (4.9% / 29%) | 0.17 (4.7% / 28%) | 0.65 (5.6% / 9%) | 0.37 (7.4% / 20%) | 0.29 (14.8% / 51%) |
+
+It had a better ratio than buy and hold in all five and earned less a year in all five. Against `trend_hold` alone it was better in two, worse in two and level in one, and it fell further in three. A 70% core also beat buy and hold's ratio in all five, a 30% core in four; without a stop-loss the 50% core lost to buy and hold in M. These are the prices the idea was found on, so this is a reason to try it on paper, not proof.
+
 ## Suggested stocks
 
 Picking 5 of 20 large US stocks each quarter from 1995 to 2022, against the average of all 20 over the next quarter: by past periods with the same market state +0.32% (t 0.5), by four-year ratio +0.63% (t 1.0), by six-month rise +0.87% (t 1.2). None is reliable, so suggestions are ideas for the owner and are never added automatically.

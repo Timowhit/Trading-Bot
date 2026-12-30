@@ -35,6 +35,7 @@ const SETTING_LABELS = {
     trend_slow: ['Slow average (days)', String],
     trend_buffer: ['Sell below the average by', (v) => pct(v, 0)],
     trend_rebound: ['Buy back after a rebound of', (v) => (v ? pct(v, 0) : 'off')],
+    core_pct: ['Core always held', (v) => pct(v, 0)],
     mid_term_days: ['Compare with the price (days ago)', String],
     mid_term_buffer: ['Sell below that price by', (v) => pct(v, 0)],
     long_term_days: ['Compare with the price (days ago)', String],

@@ -14,7 +14,7 @@ import time
 from dataclasses import dataclass, field
 
 from .day_state import DayState
-from .engine import decide
+from .engine import decide, wants_more
 from .execution import LIVE_BOOK_KEY, LiveExecutor, OrderNotPlaced, PaperExecutor
 from .fall_state import FallState
 from .market_clock import ET, MarketClock
@@ -23,6 +23,7 @@ from .paper import PaperPortfolio
 from .preferences import drawdown_limit, preferences_from
 from .risk import SIMILAR_WINDOW_DAYS, DailyLossGuard, PDTGuard, buy_room
 from .settings import (
+    core_style_problem,
     is_swing,
     make_market_clock,
     stocks_from,
@@ -171,7 +172,7 @@ class BotRunner:
             return 'Set how much real money the bot may use before trading your real account.'
         if not settings.get('max_daily_loss_pct'):
             return 'Set a daily loss limit in Settings before trading your real account.'
-        return None
+        return core_style_problem(settings)
 
     @property
     def running(self):
@@ -797,6 +798,8 @@ class BotRunner:
                 with self.paper_lock:
                     held = book.shares(stock)
                     avg_cost = book.avg_cost(stock)
+                    # Never more of a stock that is off the list
+                    full = book.full_shares(stock) if stock in run.stocks else held
                 if held <= 0 and stock not in run.stocks:
                     decisions[stock] = 'No longer on your list'
                     continue
@@ -805,7 +808,7 @@ class BotRunner:
                     log.debug(f'{stock}: {waiting}')
                     decisions[stock] = waiting
                     continue
-                buying = signal == 'BUY' and held <= 0
+                buying = signal == 'BUY' and (held <= 0 or wants_more(held, full, settings))
                 room = self._buy_room(run, stock, book_equity, value_prices, now_et) if buying else None
                 decision = decide(
                     signal,
@@ -816,6 +819,7 @@ class BotRunner:
                     settings,
                     allow_buy=not run.day.was_stopped_out(stock, today),
                     room=room,
+                    full_shares=full,
                 )
                 if decision.action == 'BUY' and no_new_positions:
                     decision.action, decision.reason = None, no_new_positions
