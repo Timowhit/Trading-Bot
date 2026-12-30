@@ -54,7 +54,6 @@ Nothing open at the moment.
 
 ### 4.3 Choosing strategies (REQ-007)
 
-- [ ] **CLD-031** — Rank tests by yearly return divided by largest fall, compare every holding style in one test, recommend a switch only when at least 90% sure and better than buy and hold, and decide once a quarter. | Owner: Claude | Status: Not Started | Priority: Unprioritized | Origin: REQ-007
 - [ ] **CLD-032** — A style that always holds a core and follows the trend with the rest, with the core sized by the risk level (0%, 0%, 50%). Paper first. | Owner: Claude | Status: Not Started | Priority: Unprioritized | Origin: REQ-007
 - [ ] **CLD-033** — A card on Home that suggests one stock or fund at a time, with Add and Ignore. | Owner: Claude | Status: Not Started | Priority: Unprioritized | Origin: REQ-007
 

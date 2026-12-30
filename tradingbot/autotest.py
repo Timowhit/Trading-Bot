@@ -3,6 +3,8 @@ Continuous backtesting: a background thread that re-tests the user's strategy an
 alternatives for their preferences (optimizer.py) after every trading day, and again
 whenever the stocks, strategy, risk rules or preferences change.
 
+Tests run daily, but the answer only counts once per `decide_every` preference (a quarter by default).
+
 Each run is saved in the database. On paper money a recommended strategy is used right away
 (the `auto_apply_backtest` setting); on a real account, or when it would end
 intraday trading or a style meant for holding longer, it waits for the user to apply it.
@@ -17,7 +19,7 @@ import threading
 from .market_clock import MarketClock
 from .notify import NullNotifier
 from .optimizer import STRATEGY_KEYS, TEST_DAYS, TRADING_DAYS_PER_YEAR, Cancelled, evaluate
-from .preferences import preferences_from
+from .preferences import DECISION_PERIODS, preferences_from
 from .settings import default_settings, stocks_from, validate_risk_settings
 from .strategy import DAILY_STRATEGIES
 
@@ -27,7 +29,7 @@ HISTORY_DAYS = 5 * TRADING_DAYS_PER_YEAR  # the most Robinhood gives for daily b
 CHECK_SECONDS = 300  # how often to look for a new day or changed settings
 RETRY_SECONDS = 1800  # wait after a failed run
 CLOSE_SETTLE = dt.timedelta(minutes=30)  # daily closes are final a little after the bell
-METHOD_VERSION = 4  # raise when optimizer.py or backtest.py changes its results, so saved runs are redone
+METHOD_VERSION = 5  # raise when optimizer.py or backtest.py changes its results, so saved runs are redone
 
 
 def settings_hash(settings):
@@ -49,6 +51,17 @@ def last_finished_day(clock, now):
     if session and now < session[1] + CLOSE_SETTLE:
         today -= dt.timedelta(days=1)
     return clock.trading_days_back(today, 1)[0]
+
+
+DECIDED_KEY = 'backtest_decided'  # the last day a test's answer counted
+
+
+def next_decision(store, prefs):
+    """The first day whose test may change the strategy again, as a date. None = the next test may."""
+    decided = store.get_json(DECIDED_KEY)
+    if not decided:
+        return None
+    return dt.date.fromisoformat(decided) + dt.timedelta(days=DECISION_PERIODS[prefs['decide_every']][1])
 
 
 def apply_recommendation(settings_file, store, run, automatic=False):
@@ -76,6 +89,7 @@ def apply_recommendation(settings_file, store, run, automatic=False):
         strategy_applied_at=dt.datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
     )
     store.mark_backtest_applied(run['id'], MarketClock.now(), automatic)
+    store.set_json(DECIDED_KEY, run['tested_through'])
     return None
 
 
@@ -210,13 +224,22 @@ class StrategyTester:
             'tested_through': day.isoformat(),
             'missing_symbols': missing,
         }
+        due = next_decision(self.store, preferences_from(settings))
+        run['counts'] = due is None or day >= due  # False: too soon after the last decision, only shown
         run['id'] = self.store.record_backtest(now, run)
         log.info(f'Strategy test finished: {run["summary"]}')
         return run
 
     def _follow_up(self, run):
-        """Tell the user about a new recommendation, and apply it if they asked for that."""
+        """
+        On a day that counts: tell the user about a recommendation, and apply it if they asked for that.
+        One that waits for the user stays open, so the next test can still withdraw it.
+        """
+        if not run['counts']:
+            return
         if run['verdict'] != 'switch':
+            if run['verdict'] == 'keep':
+                self.store.set_json(DECIDED_KEY, run['tested_through'])
             return
         settings = self.settings.load()
         applied = False

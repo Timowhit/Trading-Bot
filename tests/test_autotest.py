@@ -7,11 +7,11 @@ import pytest
 from test_app_security import load_app, login  # noqa: F401  (fixture)
 from test_optimizer import swing_settings, waves
 
-from tradingbot.autotest import StrategyTester, apply_recommendation, last_finished_day
+from tradingbot.autotest import DECIDED_KEY, StrategyTester, apply_recommendation, last_finished_day
 from tradingbot.market_clock import ET, MarketClock
 from tradingbot.settings import SettingsFile, default_settings
 from tradingbot.storage import KEEP_BACKTESTS, Store
-from tradingbot.strategy import DAILY_STRATEGIES, STRATEGIES
+from tradingbot.strategy import STRATEGIES
 
 HISTORY = waves()
 LAST_DAY = HISTORY[-1][0]
@@ -136,6 +136,7 @@ def test_a_style_for_holding_longer_is_never_ended_automatically(bench, strategy
     run = {
         'settings_hash': 'x',
         'verdict': 'switch',
+        'counts': True,
         'current': {'comparable': True},
         'tested': {'stats': {'annual_return': 0.1, 'max_drawdown': 0.1}},
         'recommendation': {'description': 'Something else', 'changes': {'strategy': 'rsi'}},
@@ -149,8 +150,6 @@ def test_a_style_for_holding_longer_is_never_ended_automatically(bench, strategy
 def test_long_styles_are_tested_as_the_current_strategy(bench, strategy):
     run = bench(strategy=strategy).tester.check()
     assert run['current']['comparable'] and run['current']['description'].startswith(STRATEGIES[strategy])
-    picked = [run['recommendation']['changes']['strategy']] if run['recommendation'] else []
-    assert not set(picked) & set(DAILY_STRATEGIES)  # the test never puts the owner into one
 
 
 def test_recommendation_waits_when_automatic_switching_is_off_and_is_notified_once(bench):
@@ -171,6 +170,44 @@ def test_auto_apply_changes_only_the_strategy_on_paper(bench):
     assert b.store.backtest(run['id'])['applied']['automatic'] is True
     assert after['stocks'] == ['X'] and 'preset_applied' not in after
     assert b.tester.check()['verdict'] == 'keep'  # the new setup is tested, and stays
+
+
+def test_a_switch_is_considered_once_a_quarter(bench):
+    b = bench(auto_apply_backtest=True)
+    b.store.set_json(DECIDED_KEY, (LAST_DAY - dt.timedelta(days=90)).isoformat())
+    before = b.settings.load()
+    run = b.tester.check()
+    assert run['verdict'] == 'switch' and run['counts'] is False  # the test still runs and is shown
+    assert b.settings.load() == before and b.notifier.sent == []
+
+    b.store.set_json(DECIDED_KEY, (LAST_DAY - dt.timedelta(days=91)).isoformat())
+    b.tester._requested = True
+    run = b.tester.check()
+    assert run['counts'] is True and b.settings.load()['strategy'] == run['recommendation']['changes']['strategy']
+    assert b.store.get_json(DECIDED_KEY) == LAST_DAY.isoformat()
+
+
+def test_deciding_to_stay_also_waits_a_quarter_but_an_open_recommendation_does_not(bench):
+    b = bench()
+    assert b.tester.check()['verdict'] == 'switch'
+    assert b.store.get_json(DECIDED_KEY) is None  # still waiting for the owner, so the next test counts too
+    b.settings.update(preferences={'strategies': ['buy_hold']})
+    assert b.tester.check()['verdict'] == 'keep'
+    assert b.store.get_json(DECIDED_KEY) == LAST_DAY.isoformat()
+
+
+def test_the_owner_may_decide_after_every_test(bench):
+    b = bench(auto_apply_backtest=True, preferences={'risk_tolerance': 'aggressive', 'decide_every': 'day'})
+    b.store.set_json(DECIDED_KEY, LAST_DAY.isoformat())
+    assert b.tester.check()['counts'] is True
+
+
+def test_the_owner_may_apply_a_recommendation_before_the_quarter_is_over(bench):
+    b = bench()
+    b.store.set_json(DECIDED_KEY, (LAST_DAY - dt.timedelta(days=5)).isoformat())
+    run = b.tester.check()
+    assert run['counts'] is False
+    assert apply_recommendation(b.settings, b.store, run) is None
 
 
 def test_automatic_switching_is_on_by_default_for_paper():
@@ -238,7 +275,7 @@ def saved_run(module, tmp_path, settings_file):
 def test_api_shows_and_applies_the_latest_run(load_app, tmp_path):
     m, c, settings_file = load_app()
     empty = c.get('/api/backtests').get_json()
-    assert empty['latest'] is None and empty['history'] == [] and empty['preferences']['horizon'] == 'weeks'
+    assert empty['latest'] is None and empty['history'] == [] and empty['preferences']['horizon'] == 'any'
     run_id = saved_run(m, tmp_path, settings_file)
     data = c.get('/api/backtests').get_json()
     assert data['latest']['id'] == run_id and data['latest_is_current'] is True
