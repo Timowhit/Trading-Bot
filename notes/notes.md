@@ -14,6 +14,7 @@ From the owner, 2026-12-24 (part spoken): improve the trading strategies; backte
 | New look for the pages | REQ-004 (done, archived) |
 | Mid-term, long-term and buy-and-hold styles; suggested stocks and funds (2026-12-26) | REQ-005 |
 | Fewer tabs and a simpler page with suggestions, "while still having the power and options" (2026-12-26) | REQ-006 |
+| Choose strategies by the highest ratio of profit to loss within the owner's risk limit (2026-12-30) | REQ-007 |
 | A list of ideas and plans, run through together, the owner approving decisions as they come | this list |
 
 ## 2. Plan
@@ -36,6 +37,8 @@ The order Claude proposes. Each step depends on the one before.
 
 Most recent first. The owner's words are quoted.
 
+- **2026-12-30, largest fall (decision card):** when the portfolio has fallen as far as the owner accepts, the bot keeps its holdings, tells the owner and buys nothing new until they press Resume. Before, that limit only filtered backtests. Built as CLD-030.
+- **2026-12-30, choosing strategies (decision card):** build the plan of REQ-007 on paper: the profit-to-loss goal, all styles, a 90% proof bar, a held core plus trend-following, and Add or Ignore suggestions. No approach tested reliably beat buy and hold.
 - **2026-12-30, missing shares (decision card, was CLD-028):** keep the manual path. No button clears a missing-share hold; the owner buys back or sells by hand, and the bot buys nothing new until the account matches. Revisit before real orders.
 - **2026-12-26, simpler page (decision card):** four sections (Home, Strategy, Results, Settings) instead of seven tabs, suggestions on Home, advanced options folded, and the app opens on Home instead of asking for a strategy. Nothing is deleted. Built as REQ-006.
 - **2026-12-25, before real orders (decision card, was SHR-002):** the owner approved five conditions, listed in [automated-trading.md](../docs/architecture/automated-trading.md#before-real-orders). They replace Claude's earlier proposal of 3 months and 30 trades.

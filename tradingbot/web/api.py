@@ -168,6 +168,7 @@ def get_status():
     data['robinhood_login'] = S.rh_session.login_life() if S.rh_session.logged_in else None
     data['market'] = make_market_clock(settings).status()
     data['halted'] = S.runner.halted(settings)
+    data['buying_paused'] = S.runner.buying_paused()
     data['timeframe'] = 'swing' if is_swing(settings) else 'intraday'
     data['style'] = style_name(settings)
     data['swing_lead_minutes'] = settings.get('swing_decision_lead_minutes', 15)
@@ -232,6 +233,16 @@ def resume_bot():
     """Clear a halt so the bot can be started again."""
     S.runner.resume()
     return jsonify({'success': True, 'message': 'Halt cleared. You can start the bot again.'})
+
+
+@bp.route('/api/bot/resume-buying', methods=['POST'])
+@require_auth
+def resume_buying():
+    """Let the bot buy again after the portfolio fell as far as the owner accepts. It clears no halt."""
+    if not S.runner.resume_buying():
+        return jsonify({'success': False, 'message': 'New buys are not paused.'}), 409
+    message = 'The bot may buy again. The next fall is measured from the value at its next check.'
+    return jsonify({'success': True, 'message': message})
 
 
 def book_summary_now(book):

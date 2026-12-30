@@ -286,7 +286,9 @@ def test_backtest_and_bot_apply_the_investment_limits_alike(tmp_path, monkeypatc
         steps = related_prices(seed)
         folder = tmp_path / str(seed)
         folder.mkdir()
-        journal, _ = play_bot(folder, monkeypatch, steps, settings, 10_000.0, daily=True)
+        # These prices fall over 20%, where only the bot pauses new buys (docs/architecture/trading-engine.md)
+        saved = {**settings, 'preferences': {'max_drawdown_pct': 0.9}}
+        journal, _ = play_bot(folder, monkeypatch, steps, saved, 10_000.0, daily=True)
         bars = [(ts, s, p) for ts, prices in steps[:-1] for s, p in prices.items()]
         limited = run_backtest(bars, {**settings, 'spread_pct': 0}, 10_000.0)['trade_list']
         free = run_backtest(bars, {**settings, 'spread_pct': 0, 'max_invested_pct': 1, 'max_similar_pct': 1}, 10_000.0)

@@ -58,7 +58,8 @@
                     </div>
                     <div>
                         <label for="limit">Largest fall you accept (%)</label>
-                        <input id="limit" type="number" min="2" max="90" step="any" placeholder="From risk level">
+                        <input id="limit" type="number" min="2" max="90" step="any" placeholder="From risk level" aria-describedby="limitHelp">
+                        <p class="muted" id="limitHelp">Tests refuse strategies that fell further. If your portfolio falls this far from its highest value, the bot buys nothing new until you press Resume buying on Home.</p>
                     </div>
                 </div>
                 <fieldset>

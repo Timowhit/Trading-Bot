@@ -16,9 +16,11 @@ from dataclasses import dataclass, field
 from .day_state import DayState
 from .engine import decide
 from .execution import LIVE_BOOK_KEY, LiveExecutor, OrderNotPlaced, PaperExecutor
+from .fall_state import FallState
 from .market_clock import ET, MarketClock
 from .notify import NullNotifier, daily_summary_message, trade_message
 from .paper import PaperPortfolio
+from .preferences import drawdown_limit, preferences_from
 from .risk import SIMILAR_WINDOW_DAYS, DailyLossGuard, PDTGuard, buy_room
 from .settings import (
     is_swing,
@@ -54,6 +56,7 @@ class Session:
     day: DayState
     clock: object
     loss_guard: DailyLossGuard
+    fall_limit: float  # largest fall the owner accepts, 0.2 = 20%
     settings_ok: bool = True  # False while the settings file can't be read
     iteration: int = 0
     closes: dict = field(default_factory=dict)  # symbol -> (day fetched, retry after, [(date, close)])
@@ -124,6 +127,7 @@ class BotRunner:
         self.reported_login_error = None
         self.state = initial_state()
         self.lock = threading.Lock()  # guards self.state
+        self.fall_lock = threading.Lock()  # guards what FallState saves
         self.stop_event = threading.Event()
         self.halt_pressed = None  # the last halt since this program started; only resume() clears it
         self.thread = None
@@ -250,6 +254,39 @@ class BotRunner:
         self.settings.update(trading_halted=None)
         self.halt_pressed = None
         self.record_event('resume')
+
+    # ---------------- largest fall the owner accepts ----------------
+    def _fall_state(self, mode):
+        return FallState(self.store, mode, self.live if mode == 'LIVE' else self.paper)
+
+    def buying_paused(self):
+        """{'at', 'reason'} while new buys are paused in the account being traded, or None."""
+        with self.fall_lock:
+            return self._fall_state(self.mode).paused
+
+    def resume_buying(self):
+        """The owner lets the bot buy again after a fall. A halt stays. Returns False if nothing was paused."""
+        with self.fall_lock:
+            resumed = self._fall_state(self.mode).resume()
+        if resumed:
+            self.record_event('resume_buys')
+        return resumed
+
+    def _check_fall(self, run, equity, now):
+        """Pause new buys once the portfolio is as far below its highest value as the owner accepts."""
+        with self.fall_lock:
+            paused, started = self._fall_state(run.executor.mode).check(equity, run.fall_limit, now)
+        if started:
+            log.warning(f'New buys are paused: {paused["reason"]}')
+            self.record_event('pause_buys', paused['reason'])
+            self.notifier.notify(
+                'halt',
+                '⏸️ New buys paused',
+                f'{paused["reason"]}\nThe bot keeps what it holds, still follows its sell rules, and buys nothing new '
+                'until you press Resume buying on the dashboard.',
+                priority='urgent',
+            )
+        return paused
 
     # ---------------- orders left open ----------------
     def clear_open_orders(self):
@@ -461,6 +498,7 @@ class BotRunner:
             day=day,
             clock=clock,
             loss_guard=DailyLossGuard(settings.get('max_daily_loss_pct', 0.0), day.date, day.start_equity),
+            fall_limit=drawdown_limit(preferences_from(settings)),
         )
 
     def _describe(self, run):
@@ -522,6 +560,7 @@ class BotRunner:
             run.settings_ok = False
             return None
         run.settings_ok = True
+        run.fall_limit = drawdown_limit(preferences_from(latest))  # preferences don't restart the strategy
         if self.halted(latest):
             return 'halted'
         return 'changed' if trading_settings(latest) != trading_settings(run.settings) else None
@@ -529,7 +568,7 @@ class BotRunner:
     def _loop(self, run, clock):
         """
         Repeat until stopped: settings unchanged? -> fills of open orders -> market open? ->
-        prices -> daily loss check -> signal per stock -> decision (stop-loss, take-profit,
+        prices -> daily loss check -> largest-fall check -> signal per stock -> decision (stop-loss, take-profit,
         PDT, cooldown) -> order -> dashboard state -> wait
         """
         settings = run.settings
@@ -719,8 +758,11 @@ class BotRunner:
             self.halt(loss_message)
             return False
 
+        paused = self._check_fall(run, book_equity, now_et)
         no_new_positions = None
-        if not run.settings_ok:
+        if paused:
+            no_new_positions = f'New buys are paused: {paused["reason"]}'
+        elif not run.settings_ok:
             no_new_positions = "No new positions: the settings can't be read"
         elif unpriced:
             no_new_positions = f'No new positions: no current price for {", ".join(unpriced)}'

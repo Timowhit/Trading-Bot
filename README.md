@@ -272,6 +272,7 @@ stock's signal shows the price that would trigger the next buy or sell.
 | Stop-loss | 5% | Sells a position this far below its average cost. No re-buying that stock until the next trading day. |
 | Take-profit | off | Sells a position this far above its average cost. |
 | Daily loss limit | 5% | Halts trading (until you press Resume) if equity drops this much from the first check of the day. |
+| Largest fall you accept | 20% | In **Strategy > Your preferences**; it follows your risk level (10%, 20% or 35%) unless you set your own. At that fall from the portfolio's highest value the bot keeps what it holds and buys nothing new until you press Resume buying. |
 | Most invested in total | 80% | Share of the portfolio that may be in stocks at once. |
 | Most in stocks that move together | 80% | Share that may be in stocks that rise and fall together, such as QQQ and SPY. |
 | Limit order offset | 0.1% | How far past the price limit orders go so they fill (minimum 1 cent). |
@@ -617,6 +618,7 @@ so a slow or broken channel never delays trading. The daily summary is sent only
 | `/api/bot/stop` | POST | Stop the trading bot and keep it stopped |
 | `/api/bot/halt` | POST | Kill switch: stop and stay stopped until resumed |
 | `/api/bot/resume` | POST | Clear a halt |
+| `/api/bot/resume-buying` | POST | Allow new buys again after the portfolio fell to your limit |
 | `/healthz` | GET | Health check (no login, no account data) |
 | `/api/next-steps` | GET | Suggestions for the Home page |
 | `/api/backtests` | GET | Strategy tests, newest first |
