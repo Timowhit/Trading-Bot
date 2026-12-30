@@ -19,6 +19,8 @@ KINDS = {
     'problem': ('Bot could not start', 'bot'),
     'halt': ('Trading halted', 'bot'),
     'resume': ('Halt cleared', 'bot'),
+    'pause_buys': ('New buys paused', 'bot'),
+    'resume_buys': ('New buys allowed again', 'bot'),
     'mode': ('Account switched', 'account'),
     'login': ('Robinhood login', 'account'),
     'connect': ('Real orders connection', 'account'),

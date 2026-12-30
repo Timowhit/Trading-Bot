@@ -14,6 +14,8 @@ Tests are in `tests/test_failure_modes.py` unless named.
 | A quote is missing for a stock we hold | Not treated as a fall to $0: no stop-loss, no halt | `test_missing_price_never_trades_a_held_position` |
 | A quote is blank, text, NaN, infinite or negative | Becomes "no price" | `test_broker_turns_unusable_quotes_into_no_price` |
 | One symbol causes an error | The other symbols still trade | `test_one_broken_symbol_does_not_stop_the_others` |
+| The portfolio falls as far as the owner accepts | New buys pause, sales go on, the owner is told once; holds across restarts, settings saves, a recovery and a cleared halt | `test_at_the_limit_the_bot_holds_buys_nothing_and_tells_the_owner_once`, `test_the_pause_survives_a_restart_a_settings_save_and_a_new_strategy`, `test_clearing_a_halt_keeps_the_pause` in `tests/test_fall_limit.py` |
+| The pause on new buys can't be saved | That check fails before any order and is tried again | `test_no_buy_when_the_pause_cannot_be_saved` in `tests/test_fall_limit.py` |
 | Equity falls past the daily limit | Halt before any other order; stays halted after a restart | `test_daily_loss_limit_halts_before_any_other_order_and_survives_a_restart` |
 | Kill switch pressed during a pass | Remaining symbols are not traded | `test_halt_during_a_pass_stops_the_remaining_symbols` |
 | Kill switch pressed while the bot waits for an answer it needs for a buy | That buy is not placed, on paper or in a real account | `test_kill_switch_while_the_bot_prepares_a_buy_stops_that_buy`, `test_kill_switch_during_the_last_checks_before_a_real_order_stops_it` in `tests/test_kill_switch_and_crashes.py` |

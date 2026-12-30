@@ -36,6 +36,7 @@ broker prices -> strategy signal -> decide() -> PDT guard -> executor fill and j
 - Open real buy orders count as invested. Each stock's daily prices are fetched once a day, only when there is a buy signal while something is held.
 - Shares are whole numbers. Percentages are fractions (0.05 is 5%).
 - The kill switch and the daily loss limit write `trading_halted`. `start()` refuses while it is set, and a halt in the middle of a pass stops the remaining symbols.
+- At the largest fall the owner accepts (`drawdown_limit()`), measured from the portfolio's highest value, new buys pause (owner's decision, 2026-12-30). Signals, stop-losses and other sales go on. `FallState` in `tradingbot/fall_state.py` saves the best profit and the pause per account, so both survive restarts, settings saves and presets. Only `resume_buying()` ends a pause, and the next fall then counts from the value at the next check. Clearing a halt does not end it. It applies to paper and real accounts.
 - Swing mode decides once per trading day, `swing_decision_lead_minutes` before the close, using completed daily closes plus the current price. Today's partial bar is excluded.
 
 ## Where a backtest differs from the live bot
@@ -45,6 +46,7 @@ Known differences, with those under "Known limits" in [continuous-backtesting.md
 | Difference | Effect |
 |---|---|
 | One price per bar instead of a check every `check_interval` seconds | Moves inside a bar are missed |
+| No pause on new buys at the largest accepted fall, as nobody is there to press Resume buying | A test that falls past the limit goes on buying. It is refused as a recommendation for that fall |
 | Similarity is judged on the bars in the test, not on six months of daily prices from the broker | A test of a few days of intraday bars treats all stocks as moving together, so it may buy less |
 | No slippage beyond the limit offset and the assumed spread, no partial fills, no taxes | Results are optimistic, most of all for frequent trading |
 
@@ -60,4 +62,4 @@ Symbols chosen today for a test of past years already survived those years. Say 
 
 ## Tests
 
-`tests/test_strategies.py` (signals), `tests/test_risk_engine.py` (decisions, guards), `tests/test_investment_limits.py`, `tests/test_swing.py` (parity and swing timing), `tests/test_backtest.py`, `tests/test_bot_runner.py`, `tests/test_journal_paper_loop.py` (the whole loop), `tests/test_failure_modes.py`.
+`tests/test_strategies.py` (signals), `tests/test_risk_engine.py` (decisions, guards), `tests/test_investment_limits.py`, `tests/test_fall_limit.py` (pause on new buys), `tests/test_swing.py` (parity and swing timing), `tests/test_backtest.py`, `tests/test_bot_runner.py`, `tests/test_journal_paper_loop.py` (the whole loop), `tests/test_failure_modes.py`.

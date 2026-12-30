@@ -6,6 +6,7 @@ Risk rules shared by the live bot loop and the backtester.
 - PDTGuard:         blocks the trade that would get a <$25k account flagged
                     as a Pattern Day Trader (4+ day trades in 5 trading days)
 - DailyLossGuard:   trips when equity falls a set % below the day's start
+- fall_from_best:   how far the portfolio is below its highest value
 - buy_room:         how much more may be invested, in total and in stocks that move together
 """
 
@@ -126,6 +127,15 @@ def buy_room(symbol, equity, invested, closes, settings):
         return Room(round(max(in_total, 0), 6), f'At most {total:.0%} of the money may be invested')
     alike = f' with {", ".join(sorted(group))}' if group else ''
     return Room(round(max(in_group, 0), 6), f'At most {similar:.0%} may be in stocks that move together{alike}')
+
+
+def fall_from_best(profit, best_profit, starting_cash):
+    """
+    How far a portfolio is below its highest value, 0.2 = 20%. It takes profits in dollars instead of
+    values, so changing how much money the bot may use counts as neither a gain nor a loss.
+    """
+    highest = starting_cash + best_profit
+    return max(best_profit - profit, 0) / highest if highest > 0 else 0.0
 
 
 class PDTGuard:

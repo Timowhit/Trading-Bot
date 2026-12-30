@@ -1,4 +1,4 @@
-/* exported killSwitch, refreshData, resumeTrading, startBot, stopBot */
+/* exported killSwitch, refreshData, resumeBuying, resumeTrading, startBot, stopBot */
 // Functions above are called from data-click/data-submit/data-change in the page (static/js/actions.js).
 /* global drawEquity, el, symbolLink */
 // Those come from static/js/charts.js and site.js.
@@ -148,7 +148,7 @@ function updateMode(mode) {
 }
 
 /**
- * Market status, PDT counter, last tick and halt banner
+ * Market status, PDT counter, last tick, halt and pause banners
  */
 function updateMarketLine(data) {
     const m = data.market || {};
@@ -187,6 +187,12 @@ function updateMarketLine(data) {
             `${data.halted.reason} (${new Date(data.halted.at).toLocaleString()})`;
     }
     banner.hidden = !data.halted;
+    const paused = data.buying_paused;
+    if (paused) {
+        document.getElementById('pauseReason').textContent =
+            `${paused.reason} Paused since ${new Date(paused.at).toLocaleString()}.`;
+    }
+    document.getElementById('pauseBanner').hidden = !paused;
     // One that could not be saved can be pressed again
     document.getElementById('killBtn').disabled = !!data.halted && !data.halted.unsaved;
 }
@@ -522,6 +528,18 @@ async function resumeTrading() {
         fetchStatus();
     } catch {
         alert('Error resuming');
+    }
+}
+
+async function resumeBuying() {
+    if (!confirm('Let the bot buy again? The next fall is measured from the value the portfolio has now.')) return;
+    try {
+        const response = await fetch('/api/bot/resume-buying', { method: 'POST' });
+        const data = await response.json();
+        if (!data.success) alert(data.message || 'Failed to resume buying');
+        fetchStatus();
+    } catch {
+        alert('Error resuming buying');
     }
 }
 

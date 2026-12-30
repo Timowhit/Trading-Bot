@@ -214,6 +214,12 @@ Permanent record. Open work lives in [actions.md](actions.md). Add new records a
 - **Evidence:** `test_selling_the_rest_does_not_hide_missing_shares` in `tests/test_execution.py` failed in all 4 cases before the fix, and `test_live_bot_buys_nothing_while_shares_are_missing_without_a_sale` in `tests/test_automation.py` runs the whole loop. Simulated Robinhood only.
 - **Outcome:** a sale placed while shares are already missing is marked in the saved order and never explains the gap, also after a restart. Left open: CLD-028 (a way for the owner to settle the gap) and a known gap in `docs/architecture/failure-modes.md`, shares that vanish while a sale is already open.
 
+### CLD-030: Pause new buys at the largest fall the owner accepts
+
+- **Source:** the owner's decision card, 2026-12-30 (REQ-007). **Owner:** Claude. **Final status:** Built 2026-12-30, in force once its pull request merges.
+- **Evidence:** `tests/test_fall_limit.py`: the exact limit, stop-losses during a pause, restarts, settings saves, a pause that can't be saved, both accounts, and the page. Simulated prices only; not tried on the hosted bot.
+- **Outcome:** the "Largest fall you accept" preference, which only filtered backtests, now also pauses new buys on the running bot. A portfolio older than this rule is measured from its saved history.
+
 ## 2. Work finished before this list (moved from `Action.md`, 2026-12-24)
 
 "Owner" items were ticked by the owner and not re-checked. `Action.md` itself is in git history at commit `f415a59`.

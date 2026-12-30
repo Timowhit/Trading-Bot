@@ -37,6 +37,12 @@
     <button class="btn btn-primary" data-click="resumeTrading">Resume</button>
 </div>
 
+<!-- Shown when the portfolio fell as far as the owner accepts: the bot runs, but buys nothing new -->
+<div id="pauseBanner" class="notice notice--halt" hidden>
+    <p><strong>New buys are paused.</strong> <span id="pauseReason"></span> The bot keeps what it holds and still follows its sell rules.</p>
+    <button class="btn btn-primary" data-click="resumeBuying">Resume buying</button>
+</div>
+
 <!-- Shown a few days before the Robinhood login ends -->
 <div id="loginBanner" class="notice" role="status" hidden>
     <p><strong>Your Robinhood login ends soon.</strong> <span id="loginBannerText"></span></p>

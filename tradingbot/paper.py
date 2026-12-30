@@ -87,6 +87,11 @@ class PaperPortfolio:
         return self._state.get('starting_cash', 0.0)
 
     @property
+    def started_at(self):
+        """When this portfolio began, or None. A reset begins a new one."""
+        return self._state.get('started_at')
+
+    @property
     def positions(self):
         return self._state.get('positions', {})
 
@@ -163,7 +168,7 @@ class PaperPortfolio:
             'cash': round(self.cash, 2),
             'equity': round(equity, 2),
             'starting_cash': start,
-            'started_at': self._state.get('started_at'),
+            'started_at': self.started_at,
             'pnl': round(equity - start, 2) if start else 0,
             'return_pct': (equity / start - 1) if start else 0,
             'positions': {
