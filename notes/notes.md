@@ -36,6 +36,7 @@ The order Claude proposes. Each step depends on the one before.
 
 Most recent first. The owner's words are quoted.
 
+- **2026-12-30, missing shares (decision card, was CLD-028):** keep the manual path. No button clears a missing-share hold; the owner buys back or sells by hand, and the bot buys nothing new until the account matches. Revisit before real orders.
 - **2026-12-26, simpler page (decision card):** four sections (Home, Strategy, Results, Settings) instead of seven tabs, suggestions on Home, advanced options folded, and the app opens on Home instead of asking for a strategy. Nothing is deleted. Built as REQ-006.
 - **2026-12-25, before real orders (decision card, was SHR-002):** the owner approved five conditions, listed in [automated-trading.md](../docs/architecture/automated-trading.md#before-real-orders). They replace Claude's earlier proposal of 3 months and 30 trades.
 - **2026-12-26, Robinhood's written confirmation (Support, in the owner's email):** a rule-based program on the owner's own account needs no separate approval for personal use; the hosted redirect address was submitted to be allowlisted (not yet confirmed); unattended orders are allowed once the owner authorizes the connection, unless trade approvals are on in the Robinhood app. Real orders stay off; the five conditions still apply.
