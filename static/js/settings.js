@@ -94,6 +94,7 @@ function populateForm(settings) {
     });
     document.getElementById('trendBufferPct').value = pct(settings.trend_buffer, 0.05);
     document.getElementById('trendReboundPct').value = pct(settings.trend_rebound, 0.08);
+    document.getElementById('corePct').value = pct(settings.core_pct, 0.5);
     document.getElementById('midTermBufferPct').value = pct(settings.mid_term_buffer, 0.03);
     document.getElementById('longTermBufferPct').value = pct(settings.long_term_buffer, 0.05);
     updateStrategyFields();
@@ -140,6 +141,7 @@ function getFormValues() {
         ),
         trend_buffer: (parseFloat(document.getElementById('trendBufferPct').value) || 0) / 100,
         trend_rebound: (parseFloat(document.getElementById('trendReboundPct').value) || 0) / 100,
+        core_pct: (parseFloat(document.getElementById('corePct').value) || 0) / 100,
         mid_term_buffer: (parseFloat(document.getElementById('midTermBufferPct').value) || 0) / 100,
         long_term_buffer: (parseFloat(document.getElementById('longTermBufferPct').value) || 0) / 100,
         timeframe: style === 'intraday' ? 'intraday' : 'swing',
@@ -409,7 +411,7 @@ function escapeHtml(text) {
 function updateStrategyFields() {
     const chosen = document.getElementById('strategySelect').value;
     document.querySelectorAll('.strategy-fields').forEach((el) => {
-        el.style.display = el.dataset.strategy === chosen ? 'block' : 'none';
+        el.style.display = el.dataset.strategy.split(' ').includes(chosen) ? 'block' : 'none';
     });
 }
 document.getElementById('strategySelect').addEventListener('change', updateStrategyFields);

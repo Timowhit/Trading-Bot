@@ -54,7 +54,6 @@ Nothing open at the moment.
 
 ### 4.3 Choosing strategies (REQ-007)
 
-- [ ] **CLD-032** — A style that always holds a core and follows the trend with the rest, with the core sized by the risk level (0%, 0%, 50%). Paper first. | Owner: Claude | Status: Not Started | Priority: Unprioritized | Origin: REQ-007
 - [ ] **CLD-033** — A card on Home that suggests one stock or fund at a time, with Add and Ignore. | Owner: Claude | Status: Not Started | Priority: Unprioritized | Origin: REQ-007
 
 ### 4.4 Pages

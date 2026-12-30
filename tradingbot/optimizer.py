@@ -20,6 +20,7 @@ import time
 from dataclasses import dataclass
 
 from .backtest import DEFAULT_SPREAD_PCT, run_backtest
+from .engine import CORE_STYLE
 from .market_clock import ET
 from .performance import max_drawdown
 from .preferences import candidates, drawdown_limit, preferences_from, return_per_fall, score
@@ -62,6 +63,7 @@ STRATEGY_KEYS = (
     'trend_slow',
     'trend_buffer',
     'trend_rebound',
+    'core_pct',
     'mid_term_days',
     'mid_term_buffer',
     'long_term_days',
@@ -83,6 +85,7 @@ PARAMETER_KEYS = {
     'sma_cross': ('cross_fast', 'cross_slow'),
     'macd': ('macd_fast', 'macd_slow', 'macd_signal'),
     'trend_hold': ('trend_slow', 'trend_buffer', 'trend_rebound'),
+    'core_trend': ('core_pct', 'trend_slow', 'trend_buffer', 'trend_rebound'),
     'mid_term': ('mid_term_days', 'mid_term_buffer'),
     'long_term': ('long_term_days', 'long_term_buffer'),
     'buy_hold': (),
@@ -112,15 +115,17 @@ def describe(settings):
     """Short text for a setup, e.g. 'Moving-average crossover (trend), 20 / 50, 8% stop-loss'."""
     name = settings.get('strategy', 'sma')
     p = settings.get
+    trend = (
+        f'{p("trend_slow")} days, sell {p("trend_buffer"):.0%} below, buy back {p("trend_rebound"):.0%} above the low'
+    )
     details = {
         'sma': lambda: f'{p("swing_sma_days")} days, {p("swing_buffer"):.1%} buffer',
         'rsi': lambda: f'{p("rsi_period")} days, buy below {p("rsi_buy_below"):g}, sell above {p("rsi_sell_above"):g}',
         'bollinger': lambda: f'{p("bb_period")} days, {p("bb_std"):g} deviations',
         'sma_cross': lambda: f'{p("cross_fast")} / {p("cross_slow")} days',
         'macd': lambda: f'{p("macd_fast")} / {p("macd_slow")} / {p("macd_signal")} days',
-        'trend_hold': lambda: (
-            f'{p("trend_slow")} days, sell {p("trend_buffer"):.0%} below, buy back {p("trend_rebound"):.0%} above the low'
-        ),
+        'trend_hold': lambda: trend,
+        'core_trend': lambda: f'keep {p("core_pct"):.0%}, {trend}',
         'mid_term': lambda: f'{p("mid_term_days")} days, sell {p("mid_term_buffer"):.0%} below',
         'long_term': lambda: f'{p("long_term_days")} days, sell {p("long_term_buffer"):.0%} below',
         'buy_hold': lambda: 'no sell signal',
@@ -419,6 +424,8 @@ def evaluate(history, settings, should_stop=lambda: False):
     setups = [base] if current_comparable else []
     seen = {_parameters(s) for s in setups}
     for changes in candidates(prefs):
+        if changes['strategy'] == CORE_STYLE and settings.get('trading_mode') == 'live':
+            continue  # that style is for paper only, so it could not be applied
         setup = {**base, **changes}
         if _parameters(setup) not in seen:
             seen.add(_parameters(setup))

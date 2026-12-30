@@ -316,6 +316,41 @@ def test_backtest_and_bot_trade_the_long_styles_alike(tmp_path, monkeypatch, str
     assert {t['side'] for t in replayed} == {'BUY', 'SELL'}
 
 
+def test_backtest_and_bot_keep_the_same_core(tmp_path, monkeypatch):
+    """Partial sales, buying back, and a stop-loss that sells the core too, day by day."""
+    settings = {
+        'strategy': 'core_trend',
+        'core_pct': 0.5,
+        'trend_slow': 30,
+        'trend_buffer': 0.02,
+        'trend_rebound': 0.05,
+    }
+    settings = {**settings, 'stop_loss_pct': 0.12, 'max_daily_loss_pct': 0}
+    clock, before_close = MarketClock(), dt.timedelta(minutes=10)
+    kept = bought_back = stopped = 0
+    for seed in range(3):
+        steps = [(clock.session(ts.date())[1] - before_close, prices) for ts, prices in related_prices(seed, days=300)]
+        folder = tmp_path / str(seed)
+        folder.mkdir()
+        saved = {**settings, 'timeframe': 'swing', 'preferences': {'max_drawdown_pct': 0.9}}
+        journal, _ = play_bot(folder, monkeypatch, steps, saved, 10_000.0, daily=True, waits=True)
+        bars = [(ts, s, p) for ts, prices in steps[:-1] for s, p in prices.items()]
+        replayed = run_backtest(bars, {**settings, 'spread_pct': 0}, 10_000.0)['trade_list']
+        columns = ('symbol', 'side', 'shares', 'price')
+        assert [tuple(t[k] for k in columns) for t in reversed(journal)] == [
+            tuple(t[k] for k in columns) for t in replayed
+        ], seed
+        held = dict.fromkeys('ABC', 0)
+        for trade in replayed:
+            bought_back += trade['side'] == 'BUY' and held[trade['symbol']] > 0
+            held[trade['symbol']] += trade['shares'] * (1 if trade['side'] == 'BUY' else -1)
+            kept += trade['side'] == 'SELL' and held[trade['symbol']] > 0
+            if trade['reason'].startswith('Stop-loss'):
+                stopped += 1
+                assert held[trade['symbol']] == 0
+    assert kept and bought_back and stopped  # each was really exercised
+
+
 def test_cli_reads_the_owners_limits_and_switches(tmp_path, capsys):
     csv = tmp_path / 'p.csv'
     csv.write_text(

@@ -23,7 +23,9 @@ broker prices -> strategy signal -> decide() -> PDT guard -> executor fill and j
 
 ## Invariants
 
-- One position per symbol: buy only when holding none, sell the whole position.
+- One position per symbol: buy only when holding none, sell the whole position. Only `core_trend` differs (next line).
+- `core_trend` has the signals of `trend_hold`. On a sell signal `decide()` keeps `core_pct` of the position, in whole shares, and on the next buy signal it buys back what is missing, within every limit. The book saves the size before the partial sale (`PaperPortfolio.full_shares`), so the core is not cut again the next day or after a restart. If a limit allows only part of the shares, what is then held becomes the full position. A stop-loss or take-profit sells the core too, and it returns only with the next buy signal. A stock taken off the list is never bought back.
+- `core_trend` is for paper only (`core_style_problem()`): saving it, applying it or starting with it on a real account is refused.
 - `trend_hold` is invested unless the price is `trend_buffer` below its slow average. A rebound of `trend_rebound` from the 63-price low, above the 20-price average, buys back below the slow average and outranks its sell signal.
 - `mid_term` and `long_term` own a stock that costs more than it did 126 or 252 trading days ago and sell once it is 3% or 5% below that price. `buy_hold` always says BUY, so only an exit rule sells.
 - Those three (`DAILY_STRATEGIES`) count days. `is_swing()` is true for them whatever `timeframe` says, and saving one with an intraday timeframe is refused. The default stop-loss is not loosened for them.

@@ -355,6 +355,7 @@ and with every preset. Periods count prices: one per check intraday, one per day
 | `sma_cross` | `cross_fast` SMA is above `cross_slow` SMA | fast SMA drops below slow | trend following |
 | `macd` | MACD(`macd_fast`, `macd_slow`) is above its `macd_signal` line | MACD drops below it | trend following |
 | `trend_hold` | price is above its `trend_slow` (200) average, or `trend_rebound` (8%) above its 63-price low and above its 20-price average | price is `trend_buffer` (5%) below the slow average and not rebounding | stay invested |
+| `core_trend` | as `trend_hold`; also buys back what it sold of a position | as `trend_hold`, but keeps `core_pct` (50%) of the shares; a stop-loss sells them all | always hold a core, follow the trend with the rest (paper only) |
 
 Stop-loss, take-profit, position sizing and the PDT guard apply to all of them. Compare them in the
 backtester before switching:

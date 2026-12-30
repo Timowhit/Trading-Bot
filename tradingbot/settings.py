@@ -12,6 +12,7 @@ import os
 import re
 import threading
 
+from .engine import CORE_STYLE
 from .market_clock import MarketClock
 from .preferences import default_preferences, upgrade_preferences, validate_preferences
 from .strategy import DAILY_STRATEGIES, STRATEGIES
@@ -71,7 +72,7 @@ def default_settings():
         'extra_market_holidays': [],  # Extra 'YYYY-MM-DD' dates the market is closed
         'paper_starting_cash': None,  # Paper portfolio start (None = your real cash at first run)
         # Strategy (tradingbot/strategy.py): sma, rsi, bollinger, sma_cross, macd,
-        # trend_hold, mid_term, long_term, buy_hold (the last three always decide once a day).
+        # trend_hold, core_trend (paper only), mid_term, long_term, buy_hold (the last three always decide once a day).
         # 'sma' uses sma_window/trading_buffer (or the swing_* values in swing mode); the others
         # use their own settings below, counted in bars (checks intraday, days in swing mode).
         'strategy': 'sma',
@@ -88,6 +89,7 @@ def default_settings():
         'trend_slow': 200,
         'trend_buffer': 0.05,  # sell 5% below the slow average
         'trend_rebound': 0.08,  # buy back 8% above the recent low (0 = wait for the slow average)
+        'core_pct': 0.5,  # core_trend: the share of a position that a sell signal never sells
         'mid_term_days': 126,  # compare with the price this many trading days ago (about six months)
         'mid_term_buffer': 0.03,  # sell 3% below that price
         'long_term_days': 252,  # about a year
@@ -301,11 +303,19 @@ STRATEGY_NUMBERS = {
     'trend_slow': (int, 20, 400),
     'trend_buffer': (float, 0, 0.3),
     'trend_rebound': (float, 0, 0.5),
+    'core_pct': (float, 0, 0.9),
     'mid_term_days': (int, 40, 189),
     'mid_term_buffer': (float, 0, 0.3),
     'long_term_days': (int, 190, 600),
     'long_term_buffer': (float, 0, 0.3),
 }
+
+
+def core_style_problem(settings):
+    """Why the core style can't be used with these settings, or None. The owner approved it for paper only."""
+    if settings.get('strategy') == CORE_STYLE and settings.get('trading_mode') == 'live':
+        return f'"{STRATEGIES[CORE_STYLE]}" is for paper trading only. Pick another strategy for your real account.'
+    return None
 
 
 def validate_strategy_settings(settings):
@@ -315,6 +325,9 @@ def validate_strategy_settings(settings):
         return f'strategy must be one of: {", ".join(STRATEGIES)}'
     if name in DAILY_STRATEGIES and settings.get('timeframe') != 'swing':
         return f'{STRATEGIES[name]} decides once a day, so it needs the timeframe "swing"'
+    problem = core_style_problem(settings)
+    if problem:
+        return problem
     defaults = default_settings()
     for key, (kind, low, high) in STRATEGY_NUMBERS.items():
         try:

@@ -9,6 +9,7 @@ watching the same symbols can get different recommendations.
 from .strategy import STRATEGIES
 
 # drawdown_weight: how many points of yearly return one point of drawdown costs in the score.
+# core_pct: the share always held by the core style; 0 leaves that style out, as it would equal trend_hold.
 # stop_losses / max_cash_per_stock: the only risk settings the optimizer may choose from.
 RISK_PROFILES = {
     'conservative': {
@@ -16,6 +17,7 @@ RISK_PROFILES = {
         'max_drawdown_pct': 0.10,
         'drawdown_weight': 1.0,
         'max_cash_per_stock': 0.15,
+        'core_pct': 0.0,
         'stop_losses': (0.05, 0.08),
     },
     'balanced': {
@@ -23,6 +25,7 @@ RISK_PROFILES = {
         'max_drawdown_pct': 0.20,
         'drawdown_weight': 0.5,
         'max_cash_per_stock': 0.25,
+        'core_pct': 0.0,
         'stop_losses': (0.08, 0.12),
     },
     'aggressive': {
@@ -30,6 +33,7 @@ RISK_PROFILES = {
         'max_drawdown_pct': 0.35,
         'drawdown_weight': 0.2,
         'max_cash_per_stock': 0.35,
+        'core_pct': 0.5,
         'stop_losses': (0.10, 0.0),  # 0 = no stop-loss
     },
 }
@@ -259,6 +263,10 @@ def candidates(prefs):
     merged into bot_settings.json as it is.
     """
     risk = RISK_PROFILES[prefs['risk_tolerance']]
+    variations = [*HORIZONS[prefs['horizon']]['variations']]
+    if risk['core_pct']:
+        core = {'strategy': 'core_trend', 'core_pct': risk['core_pct']}
+        variations += [{**v, **core} for v in variations if v['strategy'] == 'trend_hold']
     return [
         {
             'timeframe': 'swing',
@@ -266,7 +274,7 @@ def candidates(prefs):
             'stop_loss_pct': stop_loss,
             'max_cash_per_stock': risk['max_cash_per_stock'],
         }
-        for variation in HORIZONS[prefs['horizon']]['variations']
+        for variation in variations
         if prefs['strategies'] is None or variation['strategy'] in prefs['strategies']
         for stop_loss in risk['stop_losses']
     ]

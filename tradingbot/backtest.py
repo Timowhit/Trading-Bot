@@ -37,7 +37,7 @@ import json
 import math
 from collections import defaultdict
 
-from .engine import decide
+from .engine import decide, wants_more
 from .market_clock import ET
 from .performance import max_drawdown
 from .risk import SIMILAR_WINDOW_DAYS, DailyLossGuard, PDTGuard, buy_room
@@ -72,6 +72,7 @@ BOT_KEYS = (
     'trend_slow',
     'trend_buffer',
     'trend_rebound',
+    'core_pct',
     'mid_term_days',
     'mid_term_buffer',
     'long_term_days',
@@ -137,6 +138,7 @@ def run_backtest(bars, settings=None, starting_cash=10_000.0):
     cash = float(starting_cash)
     shares = defaultdict(float)
     avg_cost = defaultdict(float)
+    full = defaultdict(float)  # shares held right after the last buy
     last_price = {}
     first_price = {}
     trades = []
@@ -172,7 +174,7 @@ def run_backtest(bars, settings=None, starting_cash=10_000.0):
         for symbol, price in prices.items():
             signal = strategy.get_trade_signal(symbol, price)
             room = None
-            if signal == 'BUY' and not shares[symbol]:
+            if signal == 'BUY' and (not shares[symbol] or wants_more(shares[symbol], full[symbol], cfg)):
                 invested = {s: shares[s] * last_price[s] for s in symbols if shares[s]}
                 known = {s: [c for c in closes[s] if c[0] < day] for s in (symbol, *invested)} if invested else {}
                 room = buy_room(symbol, equity_now, invested, known, cfg)
@@ -185,14 +187,16 @@ def run_backtest(bars, settings=None, starting_cash=10_000.0):
                 cfg,
                 allow_buy=stopped_out.get(symbol) != day,
                 room=room,
+                full_shares=full[symbol],
             )
             if d.action == 'BUY':
                 fill = d.limit * (1 + half_spread)
                 if d.shares * fill > cash:
                     continue
                 cash -= d.shares * fill
-                avg_cost[symbol] = fill
-                shares[symbol] = d.shares
+                total = shares[symbol] + d.shares
+                avg_cost[symbol] = (shares[symbol] * avg_cost[symbol] + d.shares * fill) / total
+                shares[symbol] = full[symbol] = total
                 pdt_guard.record_buy(symbol, day)
             elif d.action == 'SELL':
                 allowed, _ = pdt_guard.sell_allowed(symbol, equity_now, day)
@@ -202,8 +206,9 @@ def run_backtest(bars, settings=None, starting_cash=10_000.0):
                 fill = d.limit * (1 - half_spread)
                 cash += d.shares * fill
                 pnl = round((fill - avg_cost[symbol]) * d.shares, 2)
-                shares[symbol] = 0
-                avg_cost[symbol] = 0
+                shares[symbol] -= d.shares
+                if not shares[symbol]:
+                    avg_cost[symbol] = full[symbol] = 0
                 pdt_guard.record_sell(symbol, day)
                 if d.reason.startswith('Stop-loss'):
                     stopped_out[symbol] = day

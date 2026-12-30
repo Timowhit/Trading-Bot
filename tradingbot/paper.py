@@ -126,6 +126,10 @@ class PaperPortfolio:
     def avg_cost(self, symbol):
         return self.positions.get(symbol, {}).get('avg_cost', 0.0)
 
+    def full_shares(self, symbol):
+        """Shares held right after the last buy: how large the position was before any partial sale."""
+        return max(self.shares(symbol), self.positions.get(symbol, {}).get('full', 0.0))
+
     def equity(self, prices):
         """Cash plus positions at `prices` (falls back to avg cost if a price is missing)."""
         value = self.cash
@@ -143,6 +147,7 @@ class PaperPortfolio:
         total = pos['shares'] + shares
         pos['avg_cost'] = (pos['shares'] * pos['avg_cost'] + cost) / total
         pos['shares'] = total
+        pos.pop('full', None)
         self._state['cash'] = self.cash - cost
         self._save()
 
@@ -153,6 +158,7 @@ class PaperPortfolio:
             raise ValueError(f"Paper portfolio holds {self.shares(symbol)} {symbol}, can't sell {shares}")
         avg = pos['avg_cost']
         pnl = (price - avg) * shares
+        pos.setdefault('full', pos['shares'])  # what a partial sale took it down from
         pos['shares'] -= shares
         if pos['shares'] <= 1e-9:
             del self.positions[symbol]

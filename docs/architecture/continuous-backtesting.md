@@ -16,6 +16,8 @@ prices the choice had not seen.
 - **Goal** (`goal`): `ratio` ranks by yearly return divided by largest fall, with falls under 2% counted as 2% and a steep
   cut once the fall passes the owner's limit. `balance` is the older score: return minus a penalty for the fall.
 - **Holding time** (`horizon`): `any` compares every variation of every style, also mid-term, long-term and buy and hold.
+- **Core**: `core_trend` is compared only at a risk level with a core (0% Conservative, 0% Balanced, 50% Aggressive), and never
+  for a real account.
 - **How sure** (`confidence`, 0.9): `chance_better()` cuts the unseen days into the same random 21-day blocks for both
   strategies, 400 times. It is the share of those in which the new one scores higher, not a forecast.
 - **Against buy and hold** the plain ratio is compared, so a fall past the limit never makes holding easier to beat.
