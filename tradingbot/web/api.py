@@ -134,7 +134,7 @@ def preview_settings():
     )
 
 
-def _check_symbols(symbols):
+def check_symbols(symbols):
     """
     Ask Robinhood about symbols that are new on the list. Returns (error, warning): an error when
     one doesn't exist or can't be bought, a warning when Robinhood couldn't be asked.
@@ -197,7 +197,7 @@ def handle_settings():
     warning = None
     if not error:
         known = stocks_from(before)
-        error, warning = _check_symbols([s for s in dict.fromkeys(settings['stocks']) if s not in known])
+        error, warning = check_symbols([s for s in dict.fromkeys(settings['stocks']) if s not in known])
     if error:
         return jsonify({'success': False, 'message': error}), 400
     # Write only what this request changed, so a kill switch pressed meanwhile isn't overwritten

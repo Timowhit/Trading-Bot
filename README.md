@@ -141,6 +141,7 @@ Trading-Bot/
 │   ├── optimizer.py           #   walk-forward test of your strategy and its alternatives
 │   ├── autotest.py            #   runs that test after every trading day
 │   ├── suggestions.py         #   stocks and funds that suited the chosen strategy
+│   ├── stock_ideas.py         #   one of them at a time, for the card on Home
 │   ├── backtest.py            #   replay history: python -m tradingbot.backtest
 │   ├── autopilot.py           #   keeps the bot running after restarts and errors
 │   ├── execution.py           #   paper fills and real orders behind one interface
@@ -414,6 +415,10 @@ python -m tradingbot.backtest --symbols QQQ SPY --swing
 python -m tradingbot.backtest --symbols QQQ SPY --swing --set swing_sma_days=50 --set swing_buffer=0.05
 ```
 
+**On Home** the bot shows one of them at a time, with **Add** and **Ignore**: the best one that beats the average of the
+list, is not on your list and does not move together with a stock on it. It never adds one by itself. An ignored one
+stays away for 90 days. It looks again once a week and when your setup changes. Turn it off with `suggest_stocks` in Settings.
+
 ### Continuous backtesting
 
 While the app runs and Robinhood is connected, it re-tests your strategy after every trading day, and
@@ -624,6 +629,8 @@ so a slow or broken channel never delays trading. The daily summary is sent only
 | `/api/bot/resume-buying` | POST | Allow new buys again after the portfolio fell to your limit |
 | `/healthz` | GET | Health check (no login, no account data) |
 | `/api/next-steps` | GET | Suggestions for the Home page |
+| `/api/stock-idea` | GET, POST | The stock or fund suggested on Home; add or ignore it |
+| `/api/stock-idea/look` | POST | Looks for one, if it is time to |
 | `/api/backtests` | GET | Strategy tests, newest first |
 | `/api/backtests/run`, `/apply` | POST | Test now, or use a recommended strategy |
 | `/api/journal` | GET | Trades (filters: `symbol`, `side`, `limit`) |

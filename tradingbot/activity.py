@@ -125,6 +125,7 @@ LABELS = {
     'notify_errors': ('Notify about errors', _plain),
     'notify_daily_summary': ('Notify with a daily summary', _plain),
     'notify_strategy': ('Notify about strategy changes', _plain),
+    'suggest_stocks': ('Suggest stocks on Home', _plain),
     'auto_backtest': ('Automatic backtests', _plain),
     'auto_apply_backtest': ('Switch strategy after a backtest', _plain),
     'preset_applied': ('Preset', _plain),

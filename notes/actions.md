@@ -38,7 +38,7 @@ Each has a recommendation. Claude continues with other work until it is answered
 - [ ] **REQ-005** — Mid-term, long-term and buy-and-hold trading styles, and suggested stocks and funds for an owner who is not sure what to watch. | Owner: Claude | Status: Needs Verification (built and tested on simulated prices; the suggestions have not yet run on Robinhood's prices, which Claude can't reach) | Priority: Unprioritized | Refs: `notes/future/2026-12-26-long-styles.md`
 - [ ] **REQ-006** — A simpler page: four sections instead of seven tabs, suggested next steps, advanced options folded away. | Owner: Claude | Status: Needs Verification (built and checked with sample data; the owner has not tried it on the hosted bot) | Priority: Unprioritized | Refs: `docs/architecture/design.md`
 
-- [ ] **REQ-007** — Choose strategies by the owner's goal: the highest ratio of profit to loss within their risk limit, for every holding style, with suggested stocks to add or ignore. Built in four steps, CLD-030 (archived) to CLD-033. | Owner: Claude | Status: In Progress | Priority: Unprioritized | Refs: [notes.md](notes.md) "Important decisions", [evidence](future/2026-12-30-strategy-approaches.md)
+- [ ] **REQ-007** — Choose strategies by the owner's goal: the highest ratio of profit to loss within their risk limit, for every holding style, with suggested stocks to add or ignore. Built in four steps, CLD-030 to CLD-033 (all archived). Left: check it on the hosted bot. | Owner: Claude | Status: Needs Verification | Priority: Unprioritized | Refs: [notes.md](notes.md) "Important decisions", [evidence](future/2026-12-30-strategy-approaches.md)
 
 ## 4. Claude can do alone
 
@@ -54,7 +54,7 @@ Nothing open at the moment.
 
 ### 4.3 Choosing strategies (REQ-007)
 
-- [ ] **CLD-033** — A card on Home that suggests one stock or fund at a time, with Add and Ignore. | Owner: Claude | Status: Not Started | Priority: Unprioritized | Origin: REQ-007
+Nothing open at the moment.
 
 ### 4.4 Pages
 

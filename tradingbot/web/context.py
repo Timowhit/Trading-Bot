@@ -31,6 +31,7 @@ class Services:
     price_history: Any  # tradingbot.price_history.PriceHistory
     tester: Any  # tradingbot.autotest.StrategyTester
     finder: Any  # tradingbot.suggestions.StockFinder
+    ideas: Any  # tradingbot.stock_ideas.StockIdeas
     notifier: Any = None  # tradingbot.notify.Notifier
     autopilot: Any = None  # tradingbot.autopilot.Autopilot
     rh_agent: Any = None  # tradingbot.rh_agent.RobinhoodAgent, real orders

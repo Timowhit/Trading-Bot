@@ -1,4 +1,4 @@
-/* exported killSwitch, refreshData, resumeBuying, resumeTrading, startBot, stopBot */
+/* exported addStockIdea, ignoreStockIdea, killSwitch, refreshData, resumeBuying, resumeTrading, startBot, stopBot */
 // Functions above are called from data-click/data-submit/data-change in the page (static/js/actions.js).
 /* global drawEquity, el, symbolLink */
 // Those come from static/js/charts.js and site.js.
@@ -483,6 +483,71 @@ async function fetchNextSteps() {
     }
 }
 
+let stockIdea = null;
+
+/**
+ * One stock or fund to add, or nothing. When a new search is due it runs in the background and
+ * the card appears on a later visit or refresh.
+ */
+async function fetchStockIdea() {
+    try {
+        const response = await fetch('/api/stock-idea');
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        const { idea, due } = await response.json();
+        stockIdea = idea;
+        document.getElementById('stockIdea').hidden = !idea;
+        if (idea) {
+            const title = `A ${idea.kind} to consider: ${idea.symbol}, ${idea.name}`;
+            document.getElementById('stockIdeaTitle').textContent = title;
+            document.getElementById('stockIdeaReasons').replaceChildren(
+                ...idea.reasons.map((reason) => {
+                    const item = document.createElement('li');
+                    const text = document.createElement('p');
+                    text.textContent = reason;
+                    item.append(text);
+                    return item;
+                })
+            );
+            document.getElementById('stockIdeaAdd').setAttribute('aria-label', `Add ${idea.symbol} to your list`);
+            document.getElementById('stockIdeaIgnore').setAttribute('aria-label', `Ignore ${idea.symbol}`);
+        }
+        if (due) await fetch('/api/stock-idea/look', { method: 'POST' });
+    } catch (e) {
+        console.error('Error fetching the suggested stock:', e);
+    }
+}
+
+async function answerStockIdea(action) {
+    const note = document.getElementById('stockIdeaNote');
+    const buttons = document.querySelectorAll('#stockIdea button');
+    if (!stockIdea) return;
+    buttons.forEach((button) => (button.disabled = true));
+    try {
+        const response = await fetch('/api/stock-idea', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ symbol: stockIdea.symbol, action })
+        });
+        const data = await response.json();
+        note.textContent = data.message || 'Something went wrong. Try again.';
+        await fetchStockIdea();
+    } catch {
+        note.textContent = "Couldn't reach the bot. Try again.";
+    } finally {
+        buttons.forEach((button) => (button.disabled = false));
+    }
+}
+
+function addStockIdea() {
+    const real = document.documentElement.dataset.mode === 'LIVE';
+    if (real && !confirm(`Add ${stockIdea.symbol}? The bot may then buy it with real money.`)) return;
+    answerStockIdea('add');
+}
+
+function ignoreStockIdea() {
+    answerStockIdea('ignore');
+}
+
 /**
  * Start the trading bot
  */
@@ -623,6 +688,7 @@ fetchStatus();
 refreshData();
 fetchEquityCurve();
 fetchNextSteps();
+fetchStockIdea();
 
 // Auto-refresh every 30 seconds
 setInterval(() => {
@@ -630,6 +696,7 @@ setInterval(() => {
 }, refreshInterval);
 setInterval(fetchEquityCurve, chartInterval);
 setInterval(fetchNextSteps, chartInterval);
+setInterval(fetchStockIdea, chartInterval);
 
 let resizeTimer;
 window.addEventListener('resize', () => {

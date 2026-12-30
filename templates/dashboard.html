@@ -87,6 +87,18 @@
     <ul id="nextStepsList"></ul>
 </section>
 
+<!-- One stock or fund to add to the list; nothing is added until the owner presses Add -->
+<section class="card next-steps" id="stockIdea" aria-labelledby="stockIdeaTitle" hidden>
+    <h2 id="stockIdeaTitle"></h2>
+    <ul id="stockIdeaReasons"></ul>
+    <p class="muted">Past prices only, not advice. Choosing stocks this way has not reliably done better than the average of the list.</p>
+    <div class="controls">
+        <button type="button" class="btn btn-primary" id="stockIdeaAdd" data-click="addStockIdea">Add</button>
+        <button type="button" class="btn btn-secondary" id="stockIdeaIgnore" data-click="ignoreStockIdea">Ignore</button>
+    </div>
+</section>
+<p id="stockIdeaNote" class="muted" role="status"></p>
+
 <section class="card">
     <h2>Watchlist</h2>
     <div id="holdingsTable">

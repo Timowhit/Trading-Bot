@@ -232,6 +232,12 @@ Permanent record. Open work lives in [actions.md](actions.md). Add new records a
 - **Evidence:** `tests/test_core_style.py` and `test_backtest_and_bot_keep_the_same_core`: partial sales, buying back, limits, stop-loss, restarts, refusal on a real account. Results on real prices are in [strategy-approaches](future/2026-12-30-strategy-approaches.md). Not run on the owner's stocks.
 - **Outcome:** a new strategy, `core_trend`, for paper only. The automatic test compares it at the Aggressive risk level, with a 50% core.
 
+### CLD-033: Suggest one stock or fund at a time on Home
+
+- **Source:** the owner's decision card, 2026-12-30 (REQ-007). **Owner:** Claude. **Final status:** Built 2026-12-30, in force once its pull request merges.
+- **Evidence:** `tests/test_stock_ideas.py`: which one is picked, the 90 days, restarts, failures, and that only the owner's Add changes the list. Home checked in a browser at 1200 and 390 px with made-up prices. Not tried with real Robinhood prices.
+- **Outcome:** a card with Add and Ignore, the past result beside the average, and how closely it moves with the owner's stocks. Off with `suggest_stocks`.
+
 ## 2. Work finished before this list (moved from `Action.md`, 2026-12-24)
 
 "Owner" items were ticked by the owner and not re-checked. `Action.md` itself is in git history at commit `f415a59`.
