@@ -1,12 +1,22 @@
-"""Stocks and funds that suited a strategy: start a search, read its result. Changes no setting."""
+"""Stocks and funds that suited a strategy: the search on the Settings page and the card on Home."""
 
 from flask import Blueprint, jsonify, request
 
-from .api import book_summary_now, merged_settings
+from ..settings import stocks_from
+from ..stock_ideas import IGNORED_DAYS
+from .api import book_summary_now, check_symbols, merged_settings
 from .auth import require_auth
 from .context import S
 
+CHANGED_BY = 'Added from the suggestion on Home'
+
 bp = Blueprint('suggestions', __name__)
+
+
+def _budget(settings):
+    """The most dollars one purchase may cost now, or None when the portfolio's value isn't known."""
+    equity = book_summary_now(S.runner.book).get('equity')
+    return equity * settings['max_cash_per_stock'] if equity else None
 
 
 @bp.route('/api/suggestions')
@@ -30,9 +40,52 @@ def api_suggestions_start():
     settings, _, error = merged_settings(S.settings.load(), incoming)
     if error:
         return jsonify({'success': False, 'message': error}), 400
-    equity = book_summary_now(S.runner.book).get('equity')
-    budget = equity * settings['max_cash_per_stock'] if equity else None
-    problem = S.finder.start(settings, budget)
+    problem = S.finder.start(settings, _budget(settings))
     if problem:
         return jsonify({'success': False, 'message': problem}), 409
     return jsonify({'success': True, 'message': 'Looking for stocks and funds'}), 202
+
+
+@bp.route('/api/stock-idea')
+@require_auth
+def api_stock_idea():
+    """{'idea': one stock or fund to add, or None, 'due': whether POST /api/stock-idea/look would search}."""
+    return jsonify(S.ideas.current(S.settings.load()))
+
+
+@bp.route('/api/stock-idea/look', methods=['POST'])
+@require_auth
+def api_stock_idea_look():
+    """Look for ideas in the background with the saved settings, if that is due. It changes no setting."""
+    settings = S.settings.load()
+    return jsonify({'success': True, 'started': S.ideas.look(settings, _budget(settings))}), 202
+
+
+@bp.route('/api/stock-idea', methods=['POST'])
+@require_auth
+def api_stock_idea_answer():
+    """
+    The owner's answer to the idea on the card: {"symbol": "GLD", "action": "add" or "ignore"}.
+    Only the idea shown now can be added, and Robinhood is asked first whether it can be traded.
+    """
+
+    def refuse(message, status):
+        return jsonify({'success': False, 'message': message}), status
+
+    data = request.get_json(silent=True)
+    data = data if isinstance(data, dict) else {}
+    symbol, action = data.get('symbol'), data.get('action')
+    if not isinstance(symbol, str) or action not in ('add', 'ignore'):
+        return refuse('Send a symbol, and add or ignore', 400)
+    idea = S.ideas.current(S.settings.load())['idea']
+    if not idea or idea['symbol'] != symbol:
+        return refuse('That suggestion is out of date. Reload the page.', 409)
+    if action == 'ignore':
+        S.ideas.ignore(symbol)
+        return jsonify({'success': True, 'message': f'{symbol} will not be suggested for {IGNORED_DAYS} days.'})
+    error, warning = check_symbols([symbol])
+    if error or warning:  # the owner didn't type it, so don't add it unchecked
+        return refuse(error or "Robinhood couldn't be asked whether it can be traded. Try again later.", 409)
+    # The list as saved at that moment, so a change made meanwhile isn't lost
+    S.settings.update(CHANGED_BY, stocks=lambda saved: list(dict.fromkeys([*stocks_from({'stocks': saved}), symbol])))
+    return jsonify({'success': True, 'message': f'{symbol} is on your list. The bot buys it only on a buy signal.'})

@@ -59,6 +59,15 @@ prices the choice had not seen.
 - `CANDIDATES` are companies that are large today, so their past is flattering. The page says so.
 - Evidence that the ranking helps is thin: [notes/future/2026-12-26-long-styles.md](../../notes/future/2026-12-26-long-styles.md).
 
+### The card on Home (`tradingbot/stock_ideas.py`)
+
+- `pick_idea()` takes the first pick that is not on the list, not ignored in the last 90 days, has a correlation below 0.8 with
+  every listed stock it can be compared with, and has a better return per fall than the average of everything compared.
+- `StockIdeas` keeps the last search in the database. It searches weekly and when the setup changes, only while Home is
+  open, and waits an hour after a failure. An idea found for another setup is never shown.
+- Only `POST /api/stock-idea` with `add` changes the list, only for the idea on the card, and only once Robinhood confirms it can be traded.
+- The card always gives the average beside the result, and says that choosing this way has not reliably beaten it.
+
 ## Known limits
 
 - The day-trade guard judges the simulated account's equity; the bot judges the real account's.
@@ -75,5 +84,5 @@ prices the choice had not seen.
 ## Tests
 
 `tests/test_optimizer.py` (look-ahead, noise, costs of being wrong) and `tests/test_autotest.py` (schedule,
-failures, applying, permissions). `tests/test_suggestions.py` covers the suggested stocks. `tests/test_backtest.py` runs the real bot loop and the backtest over the same
+failures, applying, permissions). `tests/test_suggestions.py` and `tests/test_stock_ideas.py` cover the suggested stocks. `tests/test_backtest.py` runs the real bot loop and the backtest over the same
 prices and compares every trade.

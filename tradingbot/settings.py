@@ -29,6 +29,7 @@ PROTECTED_SETTINGS = ('trading_halted', 'pdt_state', 'trading_mode', 'automation
 NOT_TRADING_SETTINGS = PROTECTED_SETTINGS[:2] + (
     'automation_enabled',
     'preferences',
+    'suggest_stocks',
     'auto_backtest',
     'auto_apply_backtest',
     'password_skipped',
@@ -108,6 +109,7 @@ def default_settings():
         'notify_strategy': True,
         # Continuous backtesting (tradingbot/autotest.py)
         'preferences': default_preferences(),  # risk, holding time, drawdown limit, strategies to consider
+        'suggest_stocks': True,  # a card on Home with one stock or fund to add (tradingbot/stock_ideas.py)
         'auto_backtest': True,  # re-test after every trading day and whenever the setup changes
         'auto_apply_backtest': True,  # switch to a recommended strategy by itself; real money always asks
     }
@@ -151,7 +153,7 @@ class SettingsFile:
 
     def update(self, changed_by='', /, **changes):
         """
-        Load, apply changes (a value of None removes the key), save.
+        Load, apply changes (None removes the key, a function gets the value now saved), save.
 
         Args:
             changed_by: for the activity record, when it was not the user on the Settings page.
@@ -161,6 +163,8 @@ class SettingsFile:
             settings = self.load()
             before = dict(settings)
             for key, value in changes.items():
+                if callable(value):
+                    value = value(settings.get(key))
                 if value is None:
                     settings.pop(key, None)
                 else:
@@ -281,7 +285,7 @@ def validate_risk_settings(settings):
     settings['preferences'], error = validate_preferences(settings.get('preferences'))
     if error:
         return error
-    for key, default in (('auto_backtest', True), ('auto_apply_backtest', True)):
+    for key, default in (('suggest_stocks', True), ('auto_backtest', True), ('auto_apply_backtest', True)):
         settings[key] = settings.get(key, default)
         if not isinstance(settings[key], bool):
             return f'{key} must be true or false'

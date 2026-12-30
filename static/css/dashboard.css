@@ -188,6 +188,12 @@ html[data-mode='LIVE'] .account--paper .big-number {
     color: var(--muted);
     font-size: 0.92rem;
 }
+.next-steps .muted {
+    margin-top: 12px;
+}
+.next-steps .controls {
+    margin-top: 12px;
+}
 .next-steps a {
     font-weight: 600;
     font-size: 0.92rem;

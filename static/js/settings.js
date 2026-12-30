@@ -94,6 +94,7 @@ function populateForm(settings) {
     });
     document.getElementById('trendBufferPct').value = pct(settings.trend_buffer, 0.05);
     document.getElementById('trendReboundPct').value = pct(settings.trend_rebound, 0.08);
+    document.getElementById('suggestStocks').checked = settings.suggest_stocks !== false;
     document.getElementById('corePct').value = pct(settings.core_pct, 0.5);
     document.getElementById('midTermBufferPct').value = pct(settings.mid_term_buffer, 0.03);
     document.getElementById('longTermBufferPct').value = pct(settings.long_term_buffer, 0.05);
@@ -141,6 +142,7 @@ function getFormValues() {
         ),
         trend_buffer: (parseFloat(document.getElementById('trendBufferPct').value) || 0) / 100,
         trend_rebound: (parseFloat(document.getElementById('trendReboundPct').value) || 0) / 100,
+        suggest_stocks: document.getElementById('suggestStocks').checked,
         core_pct: (parseFloat(document.getElementById('corePct').value) || 0) / 100,
         mid_term_buffer: (parseFloat(document.getElementById('midTermBufferPct').value) || 0) / 100,
         long_term_buffer: (parseFloat(document.getElementById('longTermBufferPct').value) || 0) / 100,
