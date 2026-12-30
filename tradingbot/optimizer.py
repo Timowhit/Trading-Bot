@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from .backtest import DEFAULT_SPREAD_PCT, run_backtest
 from .market_clock import ET
 from .performance import max_drawdown
-from .preferences import candidates, drawdown_limit, preferences_from, score
+from .preferences import candidates, drawdown_limit, preferences_from, return_per_fall, score
 from .settings import default_settings, is_swing, stocks_from, style_name
 from .strategy import STRATEGIES
 
@@ -34,7 +34,7 @@ MIN_FOLDS = 4  # fewer unseen quarters than this says too little: no verdict
 STARTING_CASH = 10_000.0
 
 MIN_ROUND_TRIPS = 8  # closed trades in the unseen quarters
-MIN_SCORE_GAIN = 0.01  # beat the current strategy by at least a point a year, or stay put
+CONFIDENCE_SIMULATIONS = 400
 MIN_WINNING_FOLDS = 0.5
 
 OUTCOME_SIMULATIONS = 400
@@ -220,6 +220,7 @@ def measure(returns, prefs):
         'total_return': total - 1,
         'annual_return': annual,
         'max_drawdown': worst,
+        'ratio': return_per_fall(annual, worst),
         'sharpe': mean / deviation * math.sqrt(TRADING_DAYS_PER_YEAR) if deviation else None,
         'score': score(annual, worst, prefs),
     }
@@ -256,6 +257,38 @@ def outcome_range(returns, prefs):
         'chance_of_loss': sum(t < 0 for t in totals) / len(totals),
         'chance_over_limit': broke_limit / len(totals),
     }
+
+
+def chance_better(returns, other, prefs):
+    """
+    How likely `returns` really suit the user better than `other`, 0.9 = 90%. Both are cut into the
+    same random months again and again; this is the share of those shuffles in which `returns` scored
+    higher. It says how much the result hangs on a few lucky months, not that the future is alike.
+    """
+    rng = random.Random(OUTCOME_SEED)
+    days, wins = len(returns), 0
+    for _ in range(CONFIDENCE_SIMULATIONS):
+        ours, theirs = [], []
+        while len(ours) < days:
+            start = rng.randrange(days - OUTCOME_BLOCK_DAYS + 1)
+            ours.extend(returns[start : start + OUTCOME_BLOCK_DAYS])
+            theirs.extend(other[start : start + OUTCOME_BLOCK_DAYS])
+        wins += _fit(ours[:days], prefs) > _fit(theirs[:days], prefs)
+    return wins / CONFIDENCE_SIMULATIONS
+
+
+def _fit(returns, prefs):
+    """measure()['score'] alone, in one pass."""
+    value = peak = 1.0
+    worst = 0.0
+    for r in returns:
+        value *= 1 + r
+        if value > peak:
+            peak = value
+        elif 1 - value / peak > worst:
+            worst = 1 - value / peak
+    annual = value ** (TRADING_DAYS_PER_YEAR / len(returns)) - 1 if value > 0 else -1.0
+    return score(annual, worst, prefs)
 
 
 def fold_starts(day_count):
@@ -300,9 +333,15 @@ def walk_forward(tracks, starts, days, prefs):
     return unseen, folds, round_trips
 
 
-def _checks(tested, held, current, folds, round_trips, prefs):
+def _checks(tested, held, current, folds, round_trips, prefs, chance):
     """Every test a recommendation must pass, as {key, label, passed} for the page."""
     limit = drawdown_limit(prefs)
+    # The plain ratio, so a fall past the limit doesn't make buying and holding easier to beat
+    beats = 'ratio' if prefs['goal'] == 'ratio' else 'score'
+    held_label = {
+        'ratio': f'More return per fall than buying and holding ({tested["ratio"]:.2f} against {held["ratio"]:.2f})',
+        'score': 'Suits your risk level better than buying and holding',
+    }[beats]
     checks = [
         (
             'trades',
@@ -315,14 +354,14 @@ def _checks(tested, held, current, folds, round_trips, prefs):
             f'Largest fall {tested["max_drawdown"]:.1%} stays within your {limit:.0%} limit',
             tested['max_drawdown'] <= limit,
         ),
-        ('buy_and_hold', 'Suits your risk level better than buying and holding', tested['score'] > held['score']),
+        ('buy_and_hold', held_label, tested[beats] > held[beats]),
     ]
     if current:
         checks.append(
             (
                 'current',
-                'Clearly better for your preferences than your current strategy',
-                tested['score'] >= current['score'] + MIN_SCORE_GAIN,
+                f'{chance:.0%} sure to suit you better than your current strategy (at least {prefs["confidence"]:.0%})',
+                chance >= prefs['confidence'],
             )
         )
         wins = sum(f['return'] >= f['current_return'] for f in folds)
@@ -404,7 +443,8 @@ def evaluate(history, settings, should_stop=lambda: False):
         fold['current_return'] = growth(current_returns[window])[-1] - 1 if current_comparable else None
 
     pick = _best(tracks, len(days) - TRAIN_DAYS, len(days), prefs)
-    checks = _checks(tested, held, current, folds, round_trips, prefs)
+    chance = chance_better(unseen, current_returns, prefs) if current_comparable else None
+    checks = _checks(tested, held, current, folds, round_trips, prefs, chance)
     already_best = current_comparable and pick is tracks[0]
     if already_best:
         verdict, summary = 'keep', 'Your current strategy is already the best fit for your preferences.'
@@ -444,6 +484,7 @@ def evaluate(history, settings, should_stop=lambda: False):
         'tested': {
             'stats': tested,
             'round_trips': round_trips,
+            'chance_better': chance,  # than the current strategy; None when that can't be tested
             'outcomes': outcome_range(unseen, prefs),
             # What the picks promised on the days they were chosen on. A big gap to
             # stats.annual_return means the past looked better than it was worth.

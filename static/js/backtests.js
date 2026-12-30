@@ -34,7 +34,11 @@ const SETTING_LABELS = {
     macd_signal: ['MACD signal (days)', String],
     trend_slow: ['Slow average (days)', String],
     trend_buffer: ['Sell below the average by', (v) => pct(v, 0)],
-    trend_rebound: ['Buy back after a rebound of', (v) => (v ? pct(v, 0) : 'off')]
+    trend_rebound: ['Buy back after a rebound of', (v) => (v ? pct(v, 0) : 'off')],
+    mid_term_days: ['Compare with the price (days ago)', String],
+    mid_term_buffer: ['Sell below that price by', (v) => pct(v, 0)],
+    long_term_days: ['Compare with the price (days ago)', String],
+    long_term_buffer: ['Sell below that price by', (v) => pct(v, 0)]
 };
 
 const $ = (id) => document.getElementById(id);
@@ -65,7 +69,7 @@ function emptyRow(columns, text) {
 
 function outcomeRow(name, part) {
     if (!part.stats) {
-        return row([name, 'Uses prices seconds apart, so daily prices can’t test it', '–', '–', '–', '–', '–']);
+        return row([name, 'Uses prices seconds apart, so daily prices can’t test it', '–', '–', '–', '–', '–', '–']);
     }
     const o = part.outcomes;
     return row([
@@ -73,6 +77,7 @@ function outcomeRow(name, part) {
         pct(part.stats.annual_return),
         pct(part.stats.total_return),
         pct(part.stats.max_drawdown),
+        part.stats.ratio == null ? '–' : part.stats.ratio.toFixed(2),
         pct(o.middle),
         `${pct(o.low)} / ${pct(o.high)}`,
         pct(o.chance_of_loss, 0)
@@ -152,17 +157,23 @@ function showVerdict(data) {
     $('verdictText').textContent = run.summary;
     const notes = [`Prices through ${run.tested_through}.`];
     if (!data.latest_is_current) notes.push('Your setup changed since this test; a new one is due.');
+    if (data.next_decision && data.next_decision > run.tested_through) {
+        notes.push(`The bot next considers a switch on ${data.next_decision}. You can change the strategy any time.`);
+    }
     if (run.missing_symbols.length) notes.push(`Left out for lack of prices: ${run.missing_symbols.join(', ')}.`);
     $('verdictNote').textContent = notes.join(' ');
 }
 
 function fillForm(data) {
     const prefs = data.preferences;
+    $('goal').value = prefs.goal;
     $('risk').value = prefs.risk_tolerance;
+    $('confidence').value = +(prefs.confidence * 100).toFixed(2);
+    $('decideEvery').value = prefs.decide_every;
     $('horizon').value = prefs.horizon;
     $('limit').value = prefs.max_drawdown_pct == null ? '' : +(prefs.max_drawdown_pct * 100).toFixed(2);
     for (const box of document.querySelectorAll('input[name="strategies"]')) {
-        box.checked = prefs.strategies.includes(box.value);
+        box.checked = prefs.strategies === null || prefs.strategies.includes(box.value);
     }
     $('autoTest').checked = data.auto_backtest;
     $('autoApply').checked = data.auto_apply_backtest;
@@ -244,7 +255,10 @@ async function savePreferences(event) {
     const limit = $('limit').value;
     const result = await post('/api/settings', {
         preferences: {
+            goal: $('goal').value,
             risk_tolerance: $('risk').value,
+            confidence: Number($('confidence').value) / 100,
+            decide_every: $('decideEvery').value,
             horizon: $('horizon').value,
             max_drawdown_pct: limit === '' ? null : Number(limit) / 100,
             strategies: [...document.querySelectorAll('input[name="strategies"]:checked')].map((box) => box.value)

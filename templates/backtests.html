@@ -43,6 +43,12 @@
             <form data-submit="savePreferences">
                 <div class="preference-grid">
                     <div>
+                        <label for="goal">Goal</label>
+                        <select id="goal">
+                            {% for key, label in goals.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div>
                         <label for="risk">Risk</label>
                         <select id="risk">
                             {% for key, profile in risk_profiles.items() %}
@@ -60,6 +66,16 @@
                         <label for="limit">Largest fall you accept (%)</label>
                         <input id="limit" type="number" min="2" max="90" step="any" placeholder="From risk level" aria-describedby="limitHelp">
                         <p class="muted" id="limitHelp">Tests refuse strategies that fell further. If your portfolio falls this far from its highest value, the bot buys nothing new until you press Resume buying on Home.</p>
+                    </div>
+                    <div>
+                        <label for="confidence">How sure before switching (%)</label>
+                        <input id="confidence" type="number" min="50" max="99" step="any" required>
+                    </div>
+                    <div>
+                        <label for="decideEvery">How often to consider a switch</label>
+                        <select id="decideEvery">
+                            {% for key, period in decision_periods.items() %}<option value="{{ key }}">{{ period[0] }}</option>{% endfor %}
+                        </select>
                     </div>
                 </div>
                 <fieldset>
@@ -87,7 +103,7 @@
                 <p class="muted" id="period"></p>
                 <div class="table-wrap" role="region" aria-label="Results of each approach" tabindex="0">
                     <table>
-                        <thead><tr><th>Approach</th><th>Per year</th><th>Total</th><th>Largest fall</th><th>Typical year</th><th>Bad year / good year</th><th>Chance of a losing year</th></tr></thead>
+                        <thead><tr><th>Approach</th><th>Per year</th><th>Total</th><th>Largest fall</th><th>Return ÷ fall</th><th>Typical year</th><th>Bad year / good year</th><th>Chance of a losing year</th></tr></thead>
                         <tbody id="outcomes"></tbody>
                     </table>
                 </div>

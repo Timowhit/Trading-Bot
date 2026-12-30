@@ -37,6 +37,8 @@ How sure: the share of 400 reshuffles of the unseen days, in blocks of 21, in wh
 
 It cuts false alarms by two thirds. It did not show better switches on real prices: the windows overlap and only 20 passed.
 
+The finished checks (CLD-031, every style compared, ranked by ratio) gave 9 recommendations on 300 random price sets, 3.0%: 6 of 150 without a rise and 3 of 150 with a rise of 0.03% a day. Not repeated on real prices.
+
 ## Suggested stocks
 
 Picking 5 of 20 large US stocks each quarter from 1995 to 2022, against the average of all 20 over the next quarter: by past periods with the same market state +0.32% (t 0.5), by four-year ratio +0.63% (t 1.0), by six-month rise +0.87% (t 1.2). None is reliable, so suggestions are ideas for the owner and are never added automatically.

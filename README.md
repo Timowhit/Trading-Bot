@@ -419,25 +419,27 @@ While the app runs and Robinhood is connected, it re-tests your strategy after e
 again whenever you change your stocks, strategy, stop-loss or preferences. Results are under
 **Strategy**.
 
-- **Your preferences** steer it: risk (conservative, balanced, aggressive), how long to hold (days, weeks,
-  months), the largest fall you accept, and which strategies to consider.
+- **Your preferences** steer it: the goal (by default the most profit for its largest fall), risk
+  (conservative, balanced, aggressive), how long to hold (any, days, weeks, months), the largest fall you
+  accept, which strategies to consider, how sure a test must be and how often the strategy may change.
 - **How it judges**: five years of daily prices are cut into quarters. Each quarter is traded with the setup
   that did best in the two years *before* it, so the results come only from prices the choice had not seen.
 - **When it recommends a change**: only if all six checks pass. Enough trades, a profit, a fall within your
-  limit, better for your risk level than buying and holding, clearly better than your current strategy, and
-  as good in at least half the quarters.
+  limit, more return per fall than buying and holding, at least 90% sure to suit you better than your current
+  strategy, and as good in at least half the quarters.
+- **How often it changes**: once a quarter at most. Tests still run daily and you can switch any time.
 - **What happens then**: on paper money the bot switches by itself (`auto_apply_backtest`). With real money,
-  or if the change would replace intraday trading with one decision a day, it waits for you to press
+  or if the change would end intraday trading or a mid-term, long-term or buy-and-hold style, it waits for you to press
   **Use this strategy**.
 - **Limits**: tests use daily closes, so an intraday strategy can't be judged. Dividends and taxes are left
   out. You pick the stocks today knowing how they did, which flatters every result. Random prices still
-  passed all the checks in 1 of 8 to 1 of 5 trials, so treat a recommendation as a lead, not proof.
+  passed all the checks in 9 of 300 trials, so treat a recommendation as a lead, not proof.
 
 | Setting | Default | |
 |---|---|---|
 | `auto_backtest` | `true` | test after every trading day and when the setup changes |
 | `auto_apply_backtest` | `true` | switch by itself on paper money |
-| `preferences` | balanced, weeks | `risk_tolerance`, `horizon`, `max_drawdown_pct`, `strategies` |
+| `preferences` | ratio, balanced, any, 0.9, quarter | `goal`, `risk_tolerance`, `horizon`, `max_drawdown_pct`, `strategies`, `confidence`, `decide_every` |
 
 Code: `tradingbot/preferences.py` (preferences → setups to test), `optimizer.py` (the test),
 `autotest.py` (when it runs, saving, applying), `web/backtests.py` (page and API).

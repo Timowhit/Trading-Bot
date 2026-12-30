@@ -11,6 +11,20 @@ prices the choice had not seen.
 | `tradingbot/next_steps.py` | Suggests a recommendation that can still be applied, on Home |
 | `tradingbot/web/backtests.py` | `/backtests` (Strategy: Recommended) and `/api/backtests`, `/run`, `/apply` |
 
+## How a recommendation is judged
+
+- **Goal** (`goal`): `ratio` ranks by yearly return divided by largest fall, with falls under 2% counted as 2% and a steep
+  cut once the fall passes the owner's limit. `balance` is the older score: return minus a penalty for the fall.
+- **Holding time** (`horizon`): `any` compares every variation of every style, also mid-term, long-term and buy and hold.
+- **How sure** (`confidence`, 0.9): `chance_better()` cuts the unseen days into the same random 21-day blocks for both
+  strategies, 400 times. It is the share of those in which the new one scores higher, not a forecast.
+- **Against buy and hold** the plain ratio is compared, so a fall past the limit never makes holding easier to beat.
+- **How often** (`decide_every`, a quarter): tests run daily, but only a run with `counts` may switch or notify. The clock
+  (`backtest_decided`) restarts when a test says to stay or a change is applied. A recommendation waiting for the owner
+  leaves it alone, so the next test can withdraw it. The owner can apply any current recommendation at any time.
+- Preferences saved before goals existed keep the owner's choices; a holding time and strategy list still at the old
+  defaults move to the new ones (`upgrade_preferences()`, on load).
+
 ## Invariants
 
 - **Same engine.** Every setup is replayed by `run_backtest`, so it uses `make_strategy()` and `decide()`.
@@ -28,7 +42,8 @@ prices the choice had not seen.
 - **One way in.** Only `apply_recommendation()` writes a recommendation. It validates it, refuses it if the
   setup changed since the test, and marks the run as applied and by whom.
 - **Automatic switching is for paper only** (owner's decision, 2026-12-24). It needs `trading_mode` to be exactly
-  `paper` or unset, and never ends intraday trading or a `DAILY_STRATEGIES` style by itself. Those styles are tested as the current strategy but never recommended (`TESTED_STRATEGIES`). Any other mode waits for the owner.
+  `paper` or unset, and never ends intraday trading or a `DAILY_STRATEGIES` style by itself. Those styles can be
+  recommended, so on paper the bot may move into one, but leaving it waits for the owner. So does any other mode.
 - It never touches `stocks`, the trading mode, a halt, the daily loss limit or the investment limits. It can change the stop-loss
   and the share of cash per buy, and the page lists those before they are applied.
 
@@ -49,8 +64,8 @@ prices the choice had not seen.
   Partial fills and orders that never fill are not modelled.
 - Daily closes only: intraday strategies are reported as not testable, not guessed.
 - Survivorship bias: today's list of stocks was chosen knowing how they did.
-- On 100 sets of random prices (3 symbols, 5 years) 12 still produced a recommendation. A second
-  100 sets gave 20, and 22 once the spread was charged (2026-12-25). The checks reduce luck; they don't remove it.
+- On 300 sets of random prices (3 symbols, 5 years, RSI as the current strategy) 9 still produced a recommendation
+  (2026-12-30, `METHOD_VERSION` 5). The checks reduce luck; they don't remove it.
 - Picking the best of the last two years often picks badly. Why the bot trails buy and hold, with figures:
   [notes/future/2026-12-26-missed-profit-gap.md](../../notes/future/2026-12-26-missed-profit-gap.md).
 - The daily loss limit is left out, as it can't trip with one decision a day.

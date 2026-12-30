@@ -38,7 +38,7 @@ def next_steps(settings, run, run_is_current, channels):
         At most MAX_STEPS dicts, most useful first: {'title', 'text', 'action': link text, 'href'}
     """
     steps = []
-    if run and run.get('verdict') == 'switch' and run_is_current:
+    if run and run.get('verdict') == 'switch' and run_is_current and run.get('counts', True):
         steps.append(
             {
                 'title': 'A tested strategy fits your preferences better',

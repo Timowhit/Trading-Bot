@@ -2,11 +2,12 @@
 
 from flask import Blueprint, jsonify, redirect, render_template, request
 
-from ..autotest import apply_recommendation, settings_hash
+from ..autotest import apply_recommendation, next_decision, settings_hash
 from ..credentials import credentials_exist
 from ..next_steps import next_steps
 from ..optimizer import in_use
-from ..preferences import HORIZONS, RISK_PROFILES, TESTED_STRATEGIES, preferences_from
+from ..preferences import DECISION_PERIODS, GOALS, HORIZONS, RISK_PROFILES, preferences_from
+from ..strategy import STRATEGIES
 from .auth import require_auth
 from .context import S
 
@@ -26,7 +27,9 @@ def backtests_page():
         in_use=in_use(S.settings.load()),
         risk_profiles=RISK_PROFILES,
         horizons=HORIZONS,
-        strategies=TESTED_STRATEGIES,
+        strategies=STRATEGIES,
+        goals=GOALS,
+        decision_periods=DECISION_PERIODS,
     )
 
 
@@ -46,8 +49,10 @@ def api_backtests():
     """The newest run in full, older ones in brief, and the preferences in use."""
     settings = S.settings.load()
     latest = S.store.latest_backtest()
+    due = next_decision(S.store, preferences_from(settings))
     return jsonify(
         {
+            'next_decision': due and due.isoformat(),
             'latest': latest,
             # False: the settings changed since that run, so it can't be applied any more
             'latest_is_current': bool(latest) and latest['settings_hash'] == settings_hash(settings),

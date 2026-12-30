@@ -5,7 +5,7 @@ Events are stored by Store.record_event(). Settings changes arrive through Setti
 so every change made with SettingsFile.update() is recorded, whoever made it.
 """
 
-from .preferences import HORIZONS, RISK_PROFILES
+from .preferences import DECISION_PERIODS, GOALS, HORIZONS, RISK_PROFILES
 from .settings import PROTECTED_SETTINGS
 from .strategy import STRATEGIES
 
@@ -71,7 +71,7 @@ def _strategy(value):
 
 
 def _strategies(value):
-    return ', '.join(_strategy(name) for name in value) or 'none'
+    return 'all' if value is None else ', '.join(_strategy(name) for name in value) or 'none'
 
 
 # key: (label, how to show the value). A key that is missing here is recorded by name, without its value.
@@ -130,10 +130,13 @@ LABELS = {
 }
 
 PREFERENCE_LABELS = {
+    'goal': ('Goal preference', lambda value: GOALS[value]),
     'risk_tolerance': ('Risk preference', lambda value: RISK_PROFILES[value]['label']),
     'horizon': ('Holding time preference', lambda value: HORIZONS[value]['label']),
     'max_drawdown_pct': ('Largest fall accepted', _drawdown),
     'strategies': ('Strategies to consider', _strategies),
+    'confidence': ('How sure before switching', _percent),
+    'decide_every': ('How often to consider a switch', lambda value: DECISION_PERIODS[value][0]),
 }
 
 

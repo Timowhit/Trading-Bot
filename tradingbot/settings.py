@@ -13,7 +13,7 @@ import re
 import threading
 
 from .market_clock import MarketClock
-from .preferences import default_preferences, validate_preferences
+from .preferences import default_preferences, upgrade_preferences, validate_preferences
 from .strategy import DAILY_STRATEGIES, STRATEGIES
 
 log = logging.getLogger(__name__)
@@ -136,6 +136,7 @@ class SettingsFile:
                 settings.update(json.load(f))
         except FileNotFoundError:
             pass
+        settings['preferences'] = upgrade_preferences(settings.get('preferences'))
         return settings
 
     def save(self, settings):

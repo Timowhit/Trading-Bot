@@ -112,6 +112,7 @@ def test_a_strategy_switched_by_a_backtest_says_so(web):
     run = {
         'settings_hash': settings_hash(m.SETTINGS.load()),
         'verdict': 'switch',
+        'tested_through': '2026-12-24',
         'recommendation': {'changes': {'stop_loss_pct': 0.08}, 'description': 'x'},
     }
     run['id'] = m.STORE.record_backtest(MarketClock.now(), run)
