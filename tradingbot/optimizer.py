@@ -353,7 +353,7 @@ def _checks(tested, held, current, folds, round_trips, prefs, chance):
             f'Enough trades to judge ({round_trips} closed, at least {MIN_ROUND_TRIPS})',
             round_trips >= MIN_ROUND_TRIPS,
         ),
-        ('profit', 'Made money on days it had not seen', tested['total_return'] > 0),
+        ('profit', 'Made money on unseen prices', tested['total_return'] > 0),
         (
             'drawdown',
             f'Largest fall {tested["max_drawdown"]:.1%} stays within your {limit:.0%} limit',

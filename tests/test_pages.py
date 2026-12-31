@@ -324,3 +324,17 @@ def test_chart_helpers_load_before_the_scripts_that_use_them(load_app, monkeypat
         (c.get('/symbol/QQQ').get_data(as_text=True), 'js/symbol.js'),
     ):
         assert 0 < html.index('js/charts.js') < html.index(script)
+
+
+def test_strategy_page_explains_unseen_prices_where_it_uses_them(load_app, monkeypatch):
+    """The term stands beside the main figures, so its meaning and the link to the full story must too."""
+    m, c, _ = load_app()
+    monkeypatch.setattr('tradingbot.web.backtests.credentials_exist', lambda path: True)
+    html = c.get('/backtests').get_data(as_text=True)
+    summary, results = html.split('id="results"')
+    assert 'Unseen prices are real past prices' in summary
+    assert 'href="#unseen"' in summary
+    assert 'id="unseen"' in results
+    with open(os.path.join(os.path.dirname(TEMPLATES), 'static', 'js', 'backtests.js'), encoding='utf-8') as f:
+        used = set(re.findall(r"\$\('(\w+)'\)", f.read()))
+    assert not {i for i in used if f'id="{i}"' not in html}

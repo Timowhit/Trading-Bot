@@ -23,8 +23,10 @@
         <h2 id="verdictTitle">Loading…</h2>
         <p id="verdictText"></p>
         <div id="yearly" hidden>
-            <p class="muted">Return per year, on days the test had not seen:</p>
+            <p class="muted">Return per year on unseen prices:</p>
             <dl class="yearly" id="yearlyRows"></dl>
+            <p class="muted unseen-note">Unseen prices are real past prices that came after each strategy was picked, so the pick could not
+                be fitted to them. <a href="#unseen">See how it works</a></p>
         </div>
         <p class="muted" id="verdictNote"></p>
         <div class="table-wrap" role="region" aria-label="Settings that would change" tabindex="0" id="changes" hidden>
@@ -96,10 +98,39 @@
     </details>
 
     <details class="card fold" id="results" hidden>
-        <summary><span class="fold__title">Full test results</span><span class="fold__about">Every figure, growth of $1, checks, quarter by quarter</span></summary>
+        <summary><span class="fold__title">Full test results</span><span class="fold__about">Every figure, what unseen prices are, growth of $1, checks, quarter by quarter</span></summary>
         <div class="fold__body">
+            <section id="unseen" tabindex="-1" aria-labelledby="unseenTitle">
+                <h2 id="unseenTitle">What unseen prices are</h2>
+                <div class="unseen">
+                    <div class="unseen__text">
+                        <p>Any strategy can be made to look good on prices you already know. So the test hides some.
+                            It picks a strategy using two years of prices, then trades it over the three months that
+                            came next. Those three months are the unseen prices.</p>
+                        <p>Then it moves forward three months and does the same again. Only the unseen months count
+                            towards the results on this page.</p>
+                        <p id="unseenExample"></p>
+                    </div>
+                    <figure class="windows">
+                        <ul class="legend">
+                            <li class="window-key window-key--known">Two years used to pick a strategy</li>
+                            <li class="window-key window-key--unseen">Next three months, unseen</li>
+                        </ul>
+                        <div class="windows__rows" aria-hidden="true">
+                            <span class="window window--1"></span>
+                            <span class="window window--2"></span>
+                            <span class="window window--3"></span>
+                            <span class="window window--4"></span>
+                        </div>
+                        <figcaption class="muted">Each row is one pick, three months after the row above. Time runs from left to right.</figcaption>
+                    </figure>
+                </div>
+                <dl class="yearly" id="unseenFigures"></dl>
+                <p class="muted" id="unseenAdvice"></p>
+            </section>
+
             <section>
-                <h2>Results on days the test had not seen</h2>
+                <h2>Results on unseen prices</h2>
                 <p class="muted" id="period"></p>
                 <div class="table-wrap" role="region" aria-label="Results of each approach" tabindex="0">
                     <table>
@@ -107,7 +138,8 @@
                         <tbody id="outcomes"></tbody>
                     </table>
                 </div>
-                <p class="muted" id="overfit"></p>
+                <p class="muted">The typical, bad and good years are estimates: the test shuffles its months into 400 made-up years.
+                    One year in twenty was worse than the bad year, and one in twenty better than the good year.</p>
             </section>
 
             <section>
@@ -124,12 +156,12 @@
 
             <section>
                 <h2>Quarter by quarter</h2>
-                <div class="table-wrap" role="region" aria-label="Results by quarter" tabindex="0">
-                    <table>
-                        <thead><tr><th>Quarter</th><th>Picked from the two years before</th><th>Result</th><th>Your strategy</th><th>Buy and hold</th></tr></thead>
-                        <tbody id="folds"></tbody>
-                    </table>
-                </div>
+                <p class="muted">The strategy the test picked for each three months of unseen prices, and what it made or lost. Newest first.</p>
+                <dl class="quarter-facts" id="quarterFacts"></dl>
+                <table class="quarters" role="table" aria-label="Strategy and results by quarter">
+                    <thead role="rowgroup"><tr role="row" id="quarterHead"></tr></thead>
+                    <tbody role="rowgroup" id="folds"></tbody>
+                </table>
             </section>
         </div>
     </details>
