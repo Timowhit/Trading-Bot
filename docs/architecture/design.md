@@ -35,6 +35,13 @@ wide position and the equity chart moves into it.
 
 `#automationText` in the market line says whether the bot keeps itself running, and why it is not trading if something is wrong (`updateAutomation()`). It hides itself when empty.
 
+## Strategy test results
+
+- **One term, "unseen prices",** for the days that judge a pick. The summary card says what it means and links to `#unseen`,
+  which shows the moving window, this run's own dates and the return on both kinds of prices.
+- **Quarter by quarter** is a table whose bars share one scale and a zero line, so a column reads as one approach over time.
+  Every bar has its figure beside it. An intraday strategy can't be tested, so its column is left out.
+
 ## Shared pieces
 
 - `static/js/charts.js`: `drawEquity()`, `drawSeries()` (several lines with a legend, a crosshair and optional buy and sell marks), `emptyChart()`, `chartBox()`, `el()`. Load it before the page script.

@@ -9,6 +9,12 @@ const SERIES = [
     ['current', 'Your strategy'],
     ['buy_and_hold', 'Buy and hold']
 ];
+// [series, column title, field of a quarter]
+const QUARTER_COLUMNS = [
+    ['tested', 'Tested approach', 'return'],
+    ['current', 'Your strategy', 'current_return'],
+    ['buy_and_hold', 'Buy and hold', 'buy_and_hold_return']
+];
 const VERDICTS = {
     switch: 'A better strategy was found',
     keep: 'No change recommended',
@@ -89,15 +95,138 @@ function drawGrowth(points) {
     drawSeries($('growthChart'), points, SERIES, dollars, $('legend'), $('readout'));
 }
 
-/** The three numbers that matter most; the full table is under Full test results. */
-function yearlyRow(label, part) {
+function figureRow(label, value) {
     const line = document.createElement('div');
     const name = document.createElement('dt');
     const figure = document.createElement('dd');
     name.textContent = label;
-    figure.textContent = part.stats ? pct(part.stats.annual_return) : 'Not testable';
+    figure.textContent = value;
     line.append(name, figure);
     return line;
+}
+
+/** '2026-07-01', '2026-09-29' -> 'Jul 1 – Sep 29, 2026' */
+function dateRange(start, end) {
+    const text = (day, options) =>
+        new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', {
+            timeZone: 'UTC',
+            month: 'short',
+            day: 'numeric',
+            ...options
+        });
+    const sameYear = start.slice(0, 4) === end.slice(0, 4);
+    return `${text(start, sameYear ? {} : { year: 'numeric' })} – ${text(end, { year: 'numeric' })}`;
+}
+
+/** What "unseen" means, with this run's own dates and numbers. */
+function showUnseenPrices(run) {
+    const last = run.folds.at(-1);
+    const [known, unseen] = [run.tested.expected_annual, run.tested.stats.annual_return];
+    $('unseenExample').textContent =
+        `For example, the strategy for ${dateRange(last.start, last.end)} was picked using only prices from before those dates.`;
+    $('unseenFigures').replaceChildren(
+        figureRow('Per year on the prices used to pick', pct(known)),
+        figureRow('Per year on unseen prices', pct(unseen))
+    );
+    $('unseenAdvice').textContent =
+        (known > unseen
+            ? 'The first number is higher because each strategy was picked for doing well on those prices. '
+            : 'The first number usually flatters, because each strategy was picked for doing well on those prices. ') +
+        'Go by the second. It is the fairer guide, but not a promise.';
+}
+
+/** '+1.2%', '-0.4%', and plain '0.0%' for anything that rounds to it. */
+function signedPct(value) {
+    const text = pct(Math.abs(value));
+    if (text === pct(0)) return text;
+    return `${value < 0 ? '-' : '+'}${text}`;
+}
+
+/** One result: the figure, and a bar left (loss) or right (gain) of a zero line, on a scale all quarters share. */
+function resultCell(key, label, value, scale) {
+    const cell = document.createElement('td');
+    cell.className = `quarter__result series-${key}`;
+    cell.setAttribute('role', 'cell');
+    const name = document.createElement('span');
+    name.className = 'quarter__label';
+    name.setAttribute('aria-hidden', 'true'); // the column header already says it
+    name.textContent = label;
+    const figure = document.createElement('span');
+    figure.className = 'quarter__figure';
+    figure.textContent = signedPct(value);
+    const track = document.createElement('span');
+    track.className = 'quarter__track';
+    const bar = document.createElement('span');
+    bar.className = value < 0 ? 'quarter__bar quarter__bar--loss' : 'quarter__bar';
+    bar.style.width = `${(Math.abs(value) / scale) * 50}%`; // half the track is gains, half losses
+    track.append(bar);
+    cell.append(name, figure, track);
+    return cell;
+}
+
+function quarterRow(fold, before, columns, scale) {
+    const tr = document.createElement('tr');
+    tr.setAttribute('role', 'row');
+    const head = document.createElement('th');
+    head.scope = 'row';
+    head.setAttribute('role', 'rowheader');
+    const [name, details] = splitSetup(fold.picked);
+    const kept = before && before.picked === fold.picked;
+    const lines = [
+        ['quarter__dates', dateRange(fold.start, fold.end)],
+        ['quarter__name', name],
+        ['quarter__details', kept ? 'Same as the quarter before' : details]
+    ];
+    head.append(
+        ...lines.map(([className, text]) => {
+            const line = document.createElement('span');
+            line.className = className;
+            line.textContent = text;
+            return line;
+        })
+    );
+    tr.append(head, ...columns.map(([key, label, field]) => resultCell(key, label, fold[field], scale)));
+    return tr;
+}
+
+/** 'RSI oversold / overbought, 14 days, 8% stop-loss' -> its name and its numbers. */
+function splitSetup(text) {
+    // Names can hold commas, so the ones in the preferences form say where the numbers start
+    const names = [...document.querySelectorAll('input[name="strategies"]')].map((box) =>
+        box.parentElement.textContent.trim()
+    );
+    const name = names.find((known) => text.startsWith(`${known}, `));
+    return name ? [name, text.slice(name.length + 2)] : [text, ''];
+}
+
+function showQuarters(folds) {
+    const columns = QUARTER_COLUMNS.filter(([, , field]) => folds[0][field] != null);
+    const scale = Math.max(0.01, ...folds.flatMap((f) => columns.map(([, , field]) => Math.abs(f[field]))));
+    const count = (test) => `${folds.filter(test).length} of ${folds.length}`;
+    $('quarterFacts').replaceChildren(
+        figureRow(
+            'Quarters that made money',
+            count((f) => f.return > 0)
+        ),
+        figureRow(
+            'Quarters ahead of buy and hold',
+            count((f) => f.return > f.buy_and_hold_return)
+        ),
+        figureRow(
+            'Times the pick changed',
+            String(folds.filter((f, i) => i && f.picked !== folds[i - 1].picked).length)
+        )
+    );
+    $('quarterHead').replaceChildren(
+        ...['Quarter and strategy picked', ...columns.map(([, label]) => label)].map((label) => {
+            const th = document.createElement('th');
+            th.scope = 'col';
+            th.setAttribute('role', 'columnheader');
+            th.textContent = label;
+            return th;
+        })
+    );
+    $('folds').replaceChildren(...folds.map((f, i) => quarterRow(f, folds[i - 1], columns, scale)).reverse());
 }
 
 function showResults(run) {
@@ -106,14 +235,16 @@ function showResults(run) {
     $('yearly').hidden = !complete;
     if (!complete) return;
     $('period').textContent =
-        `${run.start} to ${run.end}, ${run.symbols.join(', ')}. ${run.setups_tested} setups tried. ` +
-        'Each quarter was traded with the setup that did best in the two years before it. ' +
-        'The last three columns come from reshuffling those months into many possible years.';
-    $('yearlyRows').replaceChildren(...SERIES.map(([key, label]) => yearlyRow(label, run[key])));
+        `${dateRange(run.start, run.end)}, ${run.symbols.join(', ')}. ${run.setups_tested} setups tried. ` +
+        'Your strategy and buy and hold are measured over the same days.';
+    // The three numbers that matter most; the full table is under Full test results
+    $('yearlyRows').replaceChildren(
+        ...SERIES.map(([key, label]) =>
+            figureRow(label, run[key].stats ? pct(run[key].stats.annual_return) : 'Not testable')
+        )
+    );
+    showUnseenPrices(run);
     $('outcomes').replaceChildren(...SERIES.map(([key, label]) => outcomeRow(label, run[key])));
-    $('overfit').textContent =
-        `On the prices they were chosen on, these setups made ${pct(run.tested.expected_annual)} a year. ` +
-        `On unseen prices they made ${pct(run.tested.stats.annual_return)}. Trust the second number.`;
     $('checks').replaceChildren(
         ...run.checks.map((check) => {
             const li = document.createElement('li');
@@ -124,11 +255,7 @@ function showResults(run) {
             return li;
         })
     );
-    $('folds').replaceChildren(
-        ...run.folds.map((f) =>
-            row([`${f.start} to ${f.end}`, f.picked, pct(f.return), pct(f.current_return), pct(f.buy_and_hold_return)])
-        )
-    );
+    showQuarters(run.folds);
     drawGrowth(run.chart);
 }
 

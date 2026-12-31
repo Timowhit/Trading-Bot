@@ -71,3 +71,188 @@ fieldset {
     font-weight: 600;
     font-variant-numeric: tabular-nums;
 }
+.unseen-note {
+    max-width: 62ch;
+}
+#verdictNote,
+.table-wrap + p {
+    margin-top: 12px;
+}
+
+/* What unseen prices are: the test's moving window, one row per pick */
+#unseen {
+    scroll-margin-top: 80px; /* clear of the sticky header */
+}
+.unseen {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+    gap: 20px 40px;
+    margin-bottom: 16px;
+}
+.unseen__text > p + p {
+    margin-top: 10px;
+}
+.windows__rows {
+    display: grid;
+    grid-template-columns: repeat(12, 1fr); /* quarters: 8 known + 1 unseen, moved 3 times */
+    gap: 8px 0;
+    padding: 12px 0;
+}
+.window {
+    display: flex;
+    gap: 2px;
+    height: 16px;
+}
+.window::before,
+.window::after {
+    content: '';
+    flex: 8;
+    background: var(--border-strong);
+}
+.window::after {
+    flex: 1;
+    background: var(--series-tested);
+}
+.window--1 {
+    grid-area: 1 / 1 / auto / span 9;
+}
+.window--2 {
+    grid-area: 2 / 2 / auto / span 9;
+}
+.window--3 {
+    grid-area: 3 / 3 / auto / span 9;
+}
+.window--4 {
+    grid-area: 4 / 4 / auto / span 9;
+}
+.window-key--known {
+    --series: var(--border-strong);
+}
+.window-key--unseen {
+    --series: var(--series-tested);
+}
+.legend .window-key::before {
+    height: 10px;
+}
+.windows figcaption {
+    font-size: 0.85rem;
+}
+
+/* Quarter by quarter: read down a column to follow one approach over time */
+.quarter-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 36px;
+    margin: 14px 0 18px;
+}
+.quarter-facts dt {
+    color: var(--muted);
+    font-size: 0.85rem;
+}
+.quarter-facts dd {
+    color: var(--text-strong);
+    font-size: 1.15rem;
+    font-weight: 600;
+}
+.quarters {
+    table-layout: fixed;
+}
+.quarters thead th:first-child {
+    width: 40%;
+}
+.quarters :is(th, td) {
+    padding: 12px 24px 12px 0;
+    white-space: normal;
+}
+.quarters tbody th {
+    font-size: 0.9rem;
+    font-weight: 400;
+}
+.quarters tbody th span {
+    display: block;
+}
+.quarter__dates,
+.quarter__details {
+    color: var(--muted);
+    font-size: 0.85rem;
+}
+.quarter__name {
+    color: var(--text-strong);
+    font-size: 0.95rem;
+    font-weight: 600;
+}
+.quarter__label {
+    display: none;
+}
+.quarter__figure {
+    display: inline-block;
+    width: 62px;
+    color: var(--text-strong);
+    font-weight: 600;
+}
+.quarter__track {
+    display: inline-block;
+    position: relative;
+    width: calc(100% - 62px);
+    height: 10px;
+}
+/* The zero line */
+.quarter__track::before {
+    content: '';
+    position: absolute;
+    inset: -4px auto -4px 50%;
+    width: 1px;
+    background: var(--border-strong);
+}
+.quarter__bar {
+    position: absolute;
+    inset: 0 auto 0 50%;
+    min-width: 1px;
+    background: var(--series);
+    border-radius: 0 3px 3px 0;
+}
+.quarter__bar--loss {
+    inset: 0 50% 0 auto;
+    border-radius: 3px 0 0 3px;
+}
+@media (max-width: 700px) {
+    /* The strategy takes the full width, its results sit side by side below it */
+    .quarters,
+    .quarters tbody {
+        display: block;
+    }
+    .quarters thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+    .quarters tbody tr {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px 14px;
+        padding: 14px 0;
+        border-bottom: 1px solid var(--border);
+    }
+    .quarters tbody :is(th, td) {
+        padding: 0;
+        border: 0;
+    }
+    .quarters tbody th {
+        flex: 0 0 100%;
+    }
+    .quarters tbody td {
+        flex: 1 1 0;
+    }
+    .quarter__label {
+        display: block;
+        color: var(--muted);
+        font-size: 0.78rem;
+    }
+    .quarter__track {
+        display: block;
+        width: 100%;
+        margin-top: 8px;
+    }
+}
