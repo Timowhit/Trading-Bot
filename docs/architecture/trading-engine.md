@@ -19,6 +19,7 @@ broker prices -> strategy signal -> decide() -> PDT guard -> executor fill and j
 | Day state | `tradingbot/day_state.py` | What must survive a restart until the day ends |
 | Books | `tradingbot/paper.py` | Cash and positions, saved in the database: one book for paper, one for real |
 | Backtest | `tradingbot/backtest.py` | Replays bars through the same strategy and `decide()` |
+| Paper check | `tradingbot/paper_check.py` | Replays the days of the paper run and compares the trades |
 | Figures | `tradingbot/performance.py` | Return, drawdown, win rate, daily profit and loss |
 
 ## Invariants

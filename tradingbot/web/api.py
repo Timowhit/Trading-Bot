@@ -13,6 +13,7 @@ from ..day_state import DayState
 from ..engine import next_levels
 from ..market_clock import ET, MarketClock
 from ..notify import DEFAULT_TOGGLES as NOTIFY_SETTINGS
+from ..paper_check import compare, latest_run
 from ..performance import compare_with_benchmark, round_trips, summarize, trades_by_day
 from ..presets import MARKET_PRESETS, PRESET_KEYS, preset_changes, preview_notes
 from ..price_history import BENCHMARK
@@ -459,6 +460,23 @@ def api_performance_benchmark():
     elif not comparison:
         message = 'Nothing to compare yet. The first comparison appears after a finished trading day.'
     return jsonify({'symbol': BENCHMARK, 'comparison': comparison, 'message': message})
+
+
+@bp.route('/api/performance/paper-check')
+@require_auth
+def api_paper_check():
+    """The paper trades next to a backtest of the same days, stocks and settings. May wait for Robinhood."""
+    holidays = S.settings.load().get('extra_market_holidays') or []
+    days = S.store.paper_days()
+    run = latest_run(days)
+    closes = {symbol: S.price_history.closes(symbol, holidays) for symbol in (run[0][1]['stocks'] if run else [])}
+    report = compare(days, S.store.trades(limit=100_000, mode='PAPER'), closes, MarketClock(extra_holidays=holidays))
+    log.info(
+        f'Paper run against backtest: {report["status"]}, {report["days"]} trading days '
+        f'({report["first_day"]} to {report["last_day"]}), {report["paper_trades"]} paper trades, '
+        f'{report["backtest_trades"]} in the backtest, {report["matched"]} in both'
+    )
+    return jsonify(report)
 
 
 SYMBOL_TRADES_SHOWN = 200

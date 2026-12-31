@@ -274,6 +274,62 @@ async function load() {
         : '<tr><td colspan="6" class="empty">No trades yet.</td></tr>';
 }
 
+const CHECK_RESULTS = {
+    both: 'In both',
+    size: 'Different size',
+    paper_only: 'Only on paper',
+    backtest_only: 'Only in the backtest'
+};
+
+function checkedTrade(trade) {
+    return trade ? `${trade.shares} @ ${money(trade.price)}` : '–';
+}
+
+/** The paper trades next to a backtest of the same days. Its prices may have to come from Robinhood. */
+async function loadPaperCheck() {
+    const text = document.getElementById('paperCheckText');
+    if (!text) return; // not shown for a real account
+    let data;
+    try {
+        const res = await fetch('/api/performance/paper-check');
+        if (!res.ok) throw new Error(res.status);
+        data = await res.json();
+    } catch {
+        text.textContent = "Couldn't load the comparison.";
+        return;
+    }
+    text.textContent = data.message;
+    const parts = [];
+    if (data.days) {
+        parts.push(
+            `${data.first_day} to ${data.last_day}: ${data.days} trading days (${data.needed_days} needed), ` +
+                `${data.paper_trades} paper trades, ${data.backtest_trades} in the backtest, ${data.matched} in both, ` +
+                `${data.full_trades} bought and sold again.`
+        );
+    }
+    if (data.missed_days) parts.push(`The bot did not decide on ${data.missed_days} other trading days in between.`);
+    if (data.earlier_days) {
+        parts.push(`${data.earlier_days} earlier days are not counted: the stocks or settings were different.`);
+    }
+    document.getElementById('paperCheckPeriod').textContent = parts.join(' ');
+    document.getElementById('paperCheckTable').hidden = !data.rows.length;
+    document.getElementById('paperCheckRows').replaceChildren(
+        ...data.rows.map((row) => {
+            const line = document.createElement('tr');
+            const cells = [
+                row.day,
+                `${row.side === 'BUY' ? 'Buy' : 'Sell'} ${row.symbol}`,
+                CHECK_RESULTS[row.result],
+                checkedTrade(row.paper),
+                checkedTrade(row.backtest),
+                row.bot_said || '–'
+            ];
+            for (const cell of cells) line.insertCell().textContent = cell;
+            return line;
+        })
+    );
+}
+
 async function resetPaper() {
     const value = document.getElementById('startingCash').value;
     if (!confirm('Reset the paper portfolio? Paper trades and equity history will be deleted.')) return;
@@ -285,6 +341,7 @@ async function resetPaper() {
     const data = await res.json().catch(() => ({}));
     alert(data.message || (res.ok ? 'Done' : 'Reset failed'));
     load();
+    loadPaperCheck();
 }
 
 // A chart can only be measured once its section is open
@@ -296,3 +353,4 @@ window.addEventListener('resize', () => {
     resizeTimer = setTimeout(drawCharts, 150);
 });
 load();
+loadPaperCheck();

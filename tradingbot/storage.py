@@ -6,6 +6,7 @@ SQLite storage for everything that should survive a restart:
 - prices:  recent prices per symbol (so the SMA warms up instantly after a restart)
 - events:  settings changes, what the bot was told to do and the orders it sent (the audit trail)
 - backtest_runs: every automatic strategy test, newest KEEP_BACKTESTS kept
+- paper_days: what each daily paper decision was based on, to replay it later (paper_check.py)
 - kv:      small JSON blobs, e.g. the paper portfolio
 
 One file, no server. Safe to share between the bot thread and web requests.
@@ -67,6 +68,11 @@ CREATE TABLE IF NOT EXISTS backtest_runs (
     id       INTEGER PRIMARY KEY AUTOINCREMENT,
     ts       TEXT NOT NULL,
     payload  TEXT NOT NULL           -- JSON from tradingbot/autotest.py
+);
+
+CREATE TABLE IF NOT EXISTS paper_days (
+    day      TEXT PRIMARY KEY,       -- Eastern date
+    payload  TEXT NOT NULL           -- JSON from tradingbot/paper_check.py
 );
 
 CREATE TABLE IF NOT EXISTS kv (
@@ -282,6 +288,18 @@ class Store:
             )
         return out
 
+    # ---------------- days of the paper run ----------------
+    def record_paper_day(self, day, record):
+        """Save what the paper decision of `day` (a date) was based on. The first record of a day stays."""
+        self._write(
+            'INSERT OR IGNORE INTO paper_days (day, payload) VALUES (?, ?)', (day.isoformat(), json.dumps(record))
+        )
+
+    def paper_days(self):
+        """[(date, record)], oldest first."""
+        rows = self._read('SELECT day, payload FROM paper_days ORDER BY day')
+        return [(dt.date.fromisoformat(row['day']), json.loads(row['payload'])) for row in rows]
+
     # ---------------- key/value ----------------
     def get_json(self, key, default=None):
         rows = self._read('SELECT value FROM kv WHERE key = ?', (key,))
@@ -295,6 +313,7 @@ class Store:
         with self.transaction():
             self._db.execute("DELETE FROM trades WHERE mode = 'PAPER'")
             self._db.execute("DELETE FROM equity WHERE mode = 'PAPER'")
+            self._db.execute('DELETE FROM paper_days')
             self._db.execute('DELETE FROM kv WHERE key = ?', (PAPER_DAY_KEY,))  # its loss limit baseline
         self._last_equity_ts.pop('PAPER', None)
 
