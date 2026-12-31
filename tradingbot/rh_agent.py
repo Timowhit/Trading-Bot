@@ -31,7 +31,7 @@ LOOKUP_MARGIN = dt.timedelta(minutes=5)  # this computer's clock may be ahead of
 
 # Robinhood said yes in writing to a rule-based program for personal use (2026-12-24). Only the owner
 # changes this, once the five conditions in docs/architecture/automated-trading.md are met.
-ROBINHOOD_ALLOWS_THIS_PROGRAM = False
+ROBINHOOD_ALLOWS_THIS_PROGRAM = True
 NOT_PERMITTED = (
     'Trading your real account is not available yet: it stays switched off until the safety checks agreed '
     'for real orders are done.'
