@@ -84,7 +84,7 @@ Not covered by a test. Do not describe these as safe.
 
 ## Real orders
 
-Tested only against a simulated Robinhood; the connection is switched off. Each case and its safe behavior is in [automated-trading.md](automated-trading.md), with tests in `tests/test_execution.py` and `tests/test_rh_agent.py`: lost reply, partial fill, refusal, an order still open when the bot stops, a restart with open orders, and an order that cannot be checked.
+Tested only against a simulated Robinhood. Each case and its safe behavior is in [automated-trading.md](automated-trading.md), with tests in `tests/test_execution.py` and `tests/test_rh_agent.py`: lost reply, partial fill, refusal, an order still open when the bot stops, a restart with open orders, and an order that cannot be checked.
 
 Holdings that differ from Robinhood's, or can't be read, stop buying (`test_after_a_restart_missing_shares_stop_every_new_position`, `test_nothing_is_bought_while_holdings_cannot_be_read`).
 

@@ -621,16 +621,24 @@ def web(load_app):
     return m, c
 
 
-def test_the_app_cannot_trade_a_real_account_yet(load_app):
+@pytest.mark.parametrize(
+    'permitted,why',
+    [(False, 'not available yet'), (True, 'not connected for real orders')],
+    ids=['off', 'not-connected'],
+)
+def test_the_app_starts_on_paper_and_cannot_trade_a_real_account(load_app, permitted, why):
+    """Allowing real orders in the code is not enough: the owner still has to connect the account."""
     m, c, settings_file = load_app(password='correct-horse')
     login(c, 'correct-horse')
-    assert c.get('/api/status').get_json()['live']['available'] is False
+    m.RH_AGENT.permitted = permitted
+    status = c.get('/api/status').get_json()
+    assert status['mode'] == 'PAPER' and status['live']['available'] is False
     r = c.post('/api/trading-mode', json=REAL)
-    assert r.status_code == 409 and 'not available yet' in r.get_json()['message']
+    assert r.status_code == 409 and why in r.get_json()['message']
     m.RUNNER.live.set_allocation(500)
     m.SETTINGS.update(trading_mode='live')  # even a hand-edited file starts nothing
     r = c.post('/api/bot/start').get_json()
-    assert not r['success'] and 'not available yet' in r['message']
+    assert not r['success'] and why in r['message']
 
 
 def test_switching_to_the_real_account_and_back(web):

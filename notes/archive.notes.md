@@ -238,6 +238,17 @@ Permanent record. Open work lives in [actions.md](actions.md). Add new records a
 - **Evidence:** `tests/test_stock_ideas.py`: which one is picked, the 90 days, restarts, failures, and that only the owner's Add changes the list. Home checked in a browser at 1200 and 390 px with made-up prices. Not tried with real Robinhood prices.
 - **Outcome:** a card with Add and Ignore, the past result beside the average, and how closely it moves with the owner's stocks. Off with `suggest_stocks`.
 
+### SHR-009: When the paper run matches the backtests
+
+- **Source:** the check of the five conditions, pull request #63. **Owner:** Engineer and Claude. **Final status:** Decided, 2026-12-31 (decision card).
+- **Outcome:** at least 20 trading days and one buy with its sale, and every trade also appears in a backtest of the same days. Kept in `docs/architecture/automated-trading.md` under "Before real orders". The run is ENG-005, the comparison CLD-034.
+
+### CLD-035: Adapt the tests that expected real orders to be switched off
+
+- **Source:** pull request #63. **Owner:** Claude. **Final status:** Done 2026-12-31, in force once its pull request merges.
+- **Evidence:** the owner's change of `ROBINHOOD_ALLOWS_THIS_PROGRAM` made three tests fail on `Stock_market`. They now switch the connection off themselves and check the same refusals.
+- **Outcome:** a new case checks that with real orders allowed in the code, the app still starts on paper and refuses the real account until the owner connects it.
+
 ## 2. Work finished before this list (moved from `Action.md`, 2026-12-24)
 
 "Owner" items were ticked by the owner and not re-checked. `Action.md` itself is in git history at commit `f415a59`.

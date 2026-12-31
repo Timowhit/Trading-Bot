@@ -15,7 +15,7 @@ broker prices -> strategy signal -> decide() -> PDT guard -> executor fill and j
 | Decision | `tradingbot/engine.py` | `decide()`: exits first, then sizing. Returns a `Decision` with a reason in plain words |
 | Risk rules | `tradingbot/risk.py` | Limit price, stop-loss and take-profit, `PDTGuard`, `DailyLossGuard`, `buy_room` |
 | Loop | `tradingbot/bot.py` | `BotRunner`: one thread, one pass per interval (intraday) or per day (swing) |
-| Execution | `tradingbot/execution.py` | `PaperExecutor` fills at once; `LiveExecutor` tracks real orders (switched off). See [automated-trading.md](automated-trading.md) |
+| Execution | `tradingbot/execution.py` | `PaperExecutor` fills at once; `LiveExecutor` tracks real orders. See [automated-trading.md](automated-trading.md) |
 | Day state | `tradingbot/day_state.py` | What must survive a restart until the day ends |
 | Books | `tradingbot/paper.py` | Cash and positions, saved in the database: one book for paper, one for real |
 | Backtest | `tradingbot/backtest.py` | Replays bars through the same strategy and `decide()` |

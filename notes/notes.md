@@ -29,7 +29,7 @@ The order Claude proposes. Each step depends on the one before.
 
 ## 3. Current state (commit `6372f8b`, 2026-12-25)
 
-- Paper trading only; the connection for real orders is switched off in code. What the bot does and how it stays safe: [docs/architecture/](../docs/architecture/).
+- Paper trading only. The owner allowed the connection for real orders in the code on 2026-12-31; it has not been used. What the bot does and how it stays safe: [docs/architecture/](../docs/architecture/).
 - **No evidence that the strategies beat the market.** On real daily prices from 1999 to 2018 (S&P 500, Nasdaq, Google; 54 overlapping runs) they made 1.7% a year on unseen prices against 5.8% for buy and hold, with a largest fall of 12% against 38%. Measured in pull request #21, before the changes in #27. Not yet tested on the owner's own stocks (ENG-002).
 - Hosted on Render's Starter plan with a 1 GB disk. Checked on 2026-12-25 after #40: logged in to Robinhood since 12:22 PM Eastern, running on paper with RSI on daily prices for VTI, SPY, IWM, XLF and VB, and waiting for the market to open.
 
@@ -37,6 +37,7 @@ The order Claude proposes. Each step depends on the one before.
 
 Most recent first. The owner's words are quoted.
 
+- **2026-12-31, when the paper run counts (decision card, was SHR-009):** at least 20 trading days and one buy with its sale, and every trade also appears in a backtest of the same days.
 - **2026-12-30, largest fall (decision card):** when the portfolio has fallen as far as the owner accepts, the bot keeps its holdings, tells the owner and buys nothing new until they press Resume. Before, that limit only filtered backtests. Built as CLD-030.
 - **2026-12-30, choosing strategies (decision card):** build the plan of REQ-007 on paper: the profit-to-loss goal, all styles, a 90% proof bar, a held core plus trend-following, and Add or Ignore suggestions. No approach tested reliably beat buy and hold.
 - **2026-12-30, missing shares (decision card, was CLD-028):** keep the manual path. No button clears a missing-share hold; the owner buys back or sells by hand, and the bot buys nothing new until the account matches. Revisit before real orders.
