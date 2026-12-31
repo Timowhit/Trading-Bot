@@ -10,8 +10,8 @@ No strategy tested here has reliably beaten buying and holding ([evidence](futur
 
 | # | Condition | In the code | Still to prove | Tasks |
 |---|---|---|---|---|
-| 1 | Robinhood's written OK and the hosted address allowed | The bot signs in with `https://<your dashboard>/robinhood-agent/callback` and names that address if Robinhood refuses it (`tradingbot/web/agent.py`) | You reported the address is allowed; nobody has seen Robinhood's confirmation. The bot can only try it after step 6 | ENG-008 |
-| 2 | A paper run on the hosted bot that matches the backtests | Both use the same strategy and order rules (`make_strategy()`, `decide()`) | Everything: no trading day so far, no agreed measure of "matches", and no tool that compares the two | ENG-005, SHR-009, CLD-034 |
+| 1 | Robinhood's written OK and the hosted address allowed | The bot signs in with `https://<your dashboard>/robinhood-agent/callback` and names that address if Robinhood refuses it (`tradingbot/web/agent.py`) | You reported the address is allowed; nobody has seen Robinhood's confirmation. Connecting (step 7) proves it | ENG-008 |
+| 2 | A paper run on the hosted bot that matches the backtests | Both use the same strategy and order rules (`make_strategy()`, `decide()`) | Everything: no trading day so far, and no tool that compares the two | ENG-005, CLD-034 |
 | 3 | A kill-switch test, with QA-018 fixed | Both done. QA-018 is fixed: the day-trade count is saved with the trade (`tests/test_automation.py`). The switch is tested in `tests/test_kill_switch_and_crashes.py` | The test on the hosted bot while it trades. The press on 2026-12-30 doesn't count: the bot was already stopped | CLD-024 |
 | 4 | A very small first real order, watched by you | Whole shares only; a spending limit; at most 20 buys a day; unfilled orders cancelled after about a minute | Everything: no real order has ever been sent | ENG-006, CLD-019 |
 | 5 | Holdings compared with Robinhood after a restart or lost connection, before any new position | Done before every buy, not only after a restart (`LiveExecutor._check_holdings`). If they differ or can't be read, nothing is bought (`tests/test_execution.py`) | Whether Robinhood's real answers look like the simulated ones | CLD-019 |
@@ -34,7 +34,7 @@ Set up a notification channel and press **Settings > Alerts > Send test notifica
 
 ### 3. Let the paper run prove itself (You and Claude)
 
-1. Agree what "matches" means (SHR-009).
+1. It counts after at least 20 trading days and one buy with its sale, if every trade also appears in a backtest of the same days (your decision, 2026-12-31).
 2. Leave the bot running, and don't change stocks, strategy or limits. If you do, or the automatic test switches the strategy, note the date: each set of settings has to be compared separately.
 3. Claude compares the paper trades with a backtest of the same days, stocks and settings (CLD-034). Don't run `python -m tradingbot.backtest --symbols ...` in Render's shell for this: it starts its own Robinhood login beside the running bot.
 
@@ -58,16 +58,15 @@ Do this on a trading day, with the bot running on paper.
 
 ## Making the switch
 
-### 6. Allow real orders in the code (You; Claude prepares the tests)
+### 6. Allow real orders in the code (You): done 2026-12-31
 
-Only when conditions 1, 2 and 3 are met. This alone trades nothing: the bot stays on paper.
+You set `ROBINHOOD_ALLOWS_THIS_PROGRAM` in `tradingbot/rh_agent.py` to `True` on 2026-12-31, and the hosted bot runs with it. This alone trades nothing: the bot stays on paper. It did remove one of the locks on the real account, so the switch in step 9 is now the one that matters.
 
-1. Press **Stop** on Home.
-2. Tell Claude first. Three tests check that real orders ship switched off and fail as soon as they don't, so they must be adapted in the same pull request (CLD-035). Tried in a throwaway copy: those three failed, everything else passed.
-3. On GitHub, on a new branch, set `ROBINHOOD_ALLOWS_THIS_PROGRAM` in `tradingbot/rh_agent.py` to `True`. This edit is yours.
-4. Merge only when the checks are green. Render deploys a merge within seconds, without waiting for the checks on `Stock_market`.
+Render deploys every change on `Stock_market` within seconds, without waiting for the checks. Make changes in a pull request and merge when the checks are green.
 
 ### 7. Connect the bot's account (You)
+
+You can do this now, during the paper run: connecting doesn't trade.
 
 1. In **Settings > Real orders**, press **Connect Robinhood**, sign in and approve within 15 minutes.
 2. If it says Robinhood did not accept the connection, the address is not allowed yet: send Robinhood the address in that message. Condition 1 is proven only when this works.
@@ -89,6 +88,8 @@ So for one share, with 25% per stock:
 4. The strategy "Always hold a core, follow the trend with the rest" is for paper only and is refused too.
 
 ### 9. Switch to the real account (You)
+
+**Only when conditions 1, 2 and 3 are met.**
 
 1. With the bot stopped, go to **Settings > Trading account**. Enter the spending limit, type `REAL MONEY` and press **Switch to real account**.
 2. The badge on every page must say **Real account**.
@@ -132,7 +133,6 @@ Set `ROBINHOOD_ALLOWS_THIS_PROGRAM` back to `False` only when no real order is o
 
 ## Not clear yet
 
-- **What "matches the backtests" means.** No number of days or trades was agreed (SHR-009).
-- **Whether the address is really allowed.** It can only be tried after step 6, although it is part of condition 1.
+- **Whether the address is really allowed.** Connecting (step 7) shows it.
 - **How Robinhood really answers.** It publishes no reference, so the simulated Robinhood follows what other programs recorded.
 - **Why the bot stopped on 2026-12-25 at 8:46 PM Eastern.** The log shows a clean stop and no error, which fits the Stop button. **Activity** shows what happened then.

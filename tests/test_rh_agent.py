@@ -592,7 +592,7 @@ def test_no_connection_at_all(signin, bot):
 
 # ---------------- permission ----------------
 def test_without_robinhoods_permission_nothing_is_called(bot, server):
-    agent = RobinhoodAgent(bot.signin, bot.details, post=server.post)  # as the app builds it
+    agent = RobinhoodAgent(bot.signin, bot.details, permitted=False, post=server.post)
     before = len(server.calls)
     assert 'not available yet' in agent.problem()
     with pytest.raises(OrderRejected):
@@ -613,9 +613,10 @@ def web(load_app, server):
     return m, c, settings_file
 
 
-def test_the_app_ships_with_real_orders_closed(load_app):
+def test_nothing_connects_while_real_orders_are_switched_off(load_app):
     m, c, _ = load_app(password='correct-horse')
     login(c, 'correct-horse')
+    m.RH_AGENT.permitted = False
     status = c.get('/api/robinhood-agent').get_json()
     assert status['connected'] is False and status['permitted'] is False and 'switched off' in status['message']
     for action in ('connect', 'finish'):

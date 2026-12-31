@@ -149,7 +149,7 @@ Trading-Bot/
 │   ├── activity.py            #   the activity record in words
 │   ├── price_history.py       #   daily closes for the charts, saved in the database
 │   ├── rh_auth.py             #   background Robinhood login (app approval / SMS code)
-│   ├── rh_agent.py            #   real orders through Robinhood Agentic Trading (switched off)
+│   ├── rh_agent.py            #   real orders through Robinhood Agentic Trading
 │   ├── rh_agent_login.py      #   its sign-in and tokens
 │   ├── rh_session.py          #   saved Robinhood session: restore/verify without 2FA
 │   ├── secret_store.py        #   tokens/password hash in .bot_secrets.json
@@ -492,17 +492,18 @@ Press **Start** once. The bot then keeps running: it starts again after a restar
 a lost Robinhood connection, and picks up a changed strategy within a minute. **Stop** and the **kill
 switch** turn that off until you press Start again.
 
-### Real account (planned)
+### Real account
 
-Paper trading is the only mode that works today. The connection for real orders, Robinhood Agentic Trading, is
-built and tested against a simulated Robinhood, but switched off until the [conditions for real
-orders](docs/architecture/automated-trading.md#before-real-orders) are met. Robinhood has confirmed in writing
+The bot trades on paper until you switch. Don't switch before the [conditions for real
+orders](docs/architecture/automated-trading.md#before-real-orders) are met: the connection for real orders, Robinhood
+Agentic Trading, has only been tested against a simulated Robinhood. The steps are in the
+[runbook](notes/live-trading-runbook.md). Robinhood has confirmed in writing
 that a program like this one may use it for personal, noncommercial use. The regular Robinhood login only reads
 prices and your account, because Robinhood [doesn't
 allow](https://robinhood.com/us/en/support/articles/third-party-connections/) trading APIs without its written
 authorization.
 
-Once it is switched on, you connect it in Settings → **Real orders** and move money to the separate account
+You connect it in Settings → **Real orders** and move money to the separate account
 Robinhood opens for the bot. A hosted dashboard's address (`https://<your dashboard>/robinhood-agent/callback`)
 must first be allowed by Robinhood support. Trading stays on paper until you use the switch under **Trading
 account**, which needs a dashboard password, a daily loss limit, the most money the bot may use, and typing

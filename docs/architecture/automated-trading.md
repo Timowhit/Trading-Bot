@@ -43,14 +43,14 @@ Resume clears the day's starting equity, so the loss limit counts again from tha
 
 Real orders go through Robinhood Agentic Trading (owner's decision, SHR-003, 2026-12-24). `RobinhoodBroker` (robin_stocks) only reads: Robinhood [doesn't allow](https://robinhood.com/us/en/support/articles/third-party-connections/) trading APIs without written authorization.
 
-**It is switched off.** While `ROBINHOOD_ALLOWS_THIS_PROGRAM` in `tradingbot/rh_agent.py` is `False`, the bot can't sign in, call Robinhood's agent service or go live. Only the owner changes it.
+**The switch in the code.** While `ROBINHOOD_ALLOWS_THIS_PROGRAM` in `tradingbot/rh_agent.py` is `False`, the bot can't sign in, call Robinhood's agent service or go live. Only the owner changes it, and set it to `True` on 2026-12-31. That alone trades nothing: the bot stays on paper until the owner has connected the account, switched under Trading account and pressed Start.
 
 ### Before real orders
 
-The owner's five conditions (SHR-002, 2026-12-25). Real orders stay off until all are met. The owner's steps are in the [runbook](../../notes/live-trading-runbook.md).
+The owner's five conditions (SHR-002, 2026-12-25). The bot stays on paper until the first three are met; the last two are proven with the first real orders. The owner's steps are in the [runbook](../../notes/live-trading-runbook.md).
 
 1. Robinhood's written OK, including the hosted dashboard's redirect address. Robinhood said yes to the program on 2026-12-24, for personal, noncommercial use; the address is still open.
-2. A paper run on the hosted bot that matches the backtests.
+2. A paper run on the hosted bot that matches the backtests: at least 20 trading days and one buy with its sale, and every trade also appears in a backtest of the same days (owner's decision, SHR-009, 2026-12-31).
 3. A kill-switch test, and no trade lost in a crash (QA-018, fixed). Automated: `tests/test_kill_switch_and_crashes.py`. Still open: the test on the hosted bot (CLD-024).
 4. A first real order at a very small size, watched by the owner.
 5. After a restart or a lost connection, holdings are compared with Robinhood before any new position. Built: `LiveExecutor` does it before every buy.
