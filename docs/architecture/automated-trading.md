@@ -47,7 +47,7 @@ Real orders go through Robinhood Agentic Trading (owner's decision, SHR-003, 202
 
 ### Before real orders
 
-The owner's five conditions (SHR-002, 2026-12-25). Real orders stay off until all are met:
+The owner's five conditions (SHR-002, 2026-12-25). Real orders stay off until all are met. The owner's steps are in the [runbook](../../notes/live-trading-runbook.md).
 
 1. Robinhood's written OK, including the hosted dashboard's redirect address. Robinhood said yes to the program on 2026-12-24, for personal, noncommercial use; the address is still open.
 2. A paper run on the hosted bot that matches the backtests.
