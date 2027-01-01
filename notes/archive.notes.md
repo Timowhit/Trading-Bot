@@ -249,6 +249,12 @@ Permanent record. Open work lives in [actions.md](actions.md). Add new records a
 - **Evidence:** the owner's change of `ROBINHOOD_ALLOWS_THIS_PROGRAM` made three tests fail on `Stock_market`. They now switch the connection off themselves and check the same refusals.
 - **Outcome:** a new case checks that with real orders allowed in the code, the app still starts on paper and refuses the real account until the owner connects it.
 
+### CLD-036: Test sizing positions by how much a stock moves
+
+- **Source:** the owner's request of 2027-01-01 to go on with the ideas three at a time; idea "Size positions by how much a stock moves". **Owner:** Claude. **Final status:** Tested 2027-01-01, pass mark not met, not built.
+- **Evidence:** [2027-01-01-size-by-movement.md](future/2027-01-01-size-by-movement.md). Past prices only, without the owner's own list of stocks.
+- **Outcome:** a better ratio for RSI in 2 of 5 price sets and in 8 of 20 pairs, 1.66 points a year less return, and worse than a flat cut in most pairs. No code or setting changed.
+
 ## 2. Work finished before this list (moved from `Action.md`, 2026-12-24)
 
 "Owner" items were ticked by the owner and not re-checked. `Action.md` itself is in git history at commit `f415a59`.
