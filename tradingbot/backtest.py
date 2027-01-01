@@ -103,7 +103,7 @@ def _usable(price):
     return math.isfinite(price) and price > 0
 
 
-def run_backtest(bars, settings=None, starting_cash=10_000.0):
+def run_backtest(bars, settings=None, starting_cash=10_000.0, trade_days=None, positions=None):
     """
     Replay prices as the bot's loop would see them: bars with the same timestamp are one check.
 
@@ -111,6 +111,10 @@ def run_backtest(bars, settings=None, starting_cash=10_000.0):
         bars: iterable of (timestamp, symbol, price), any order; unusable prices are skipped
         settings: strategy/risk settings (see DEFAULTS)
         starting_cash: simulated cash at the start
+        trade_days: the only dates to trade on, or None for all. Prices of other days are still
+            learned from, as the bot learns from closes of days it did not run
+        positions: {symbol: {'shares', 'avg_cost', 'full'}} already held at the start, as PaperPortfolio
+            keeps them. The result's `total_return` is measured on cash alone, so ignore it then
 
     Returns:
         dict of metrics, the trade list and the equity curve (one point per check). `halted` is
@@ -139,6 +143,9 @@ def run_backtest(bars, settings=None, starting_cash=10_000.0):
     shares = defaultdict(float)
     avg_cost = defaultdict(float)
     full = defaultdict(float)  # shares held right after the last buy
+    for symbol, held in (positions or {}).items():
+        shares[symbol], avg_cost[symbol] = held['shares'], held['avg_cost']
+        full[symbol] = max(held['shares'], held.get('full', 0))
     last_price = {}
     first_price = {}
     trades = []
@@ -154,15 +161,21 @@ def run_backtest(bars, settings=None, starting_cash=10_000.0):
     for ts, check in itertools.groupby(bars, key=lambda b: b[0]):
         prices = {symbol: price for _, symbol, price in check}
         last_price.update(prices)
-        for symbol, price in prices.items():
-            first_price.setdefault(symbol, price)
         day = ts.astimezone(ET).date() if ts.tzinfo else ts.date()
+        trading = trade_days is None or day in trade_days
+        for symbol, price in prices.items():
+            if trading:
+                first_price.setdefault(symbol, price)
         equity_now = equity()
         for symbol, price in prices.items():
             if closes[symbol] and closes[symbol][-1][0] == day:
                 closes[symbol].pop()
             closes[symbol] = [*closes[symbol][-SIMILAR_WINDOW_DAYS - 1 :], (day, price)]
 
+        if not trading:
+            for symbol, price in prices.items():
+                strategy.get_trade_signal(symbol, price)  # only to remember the price
+            continue
         if not halted:
             tripped, message = loss_guard.check(equity_now, day)
             if tripped:
@@ -232,7 +245,7 @@ def run_backtest(bars, settings=None, starting_cash=10_000.0):
 
     closed = [t for t in trades if t['side'] == 'SELL']
     wins = [t for t in closed if t['pnl'] > 0]
-    buy_hold = sum(last_price[s] / first_price[s] - 1 for s in symbols) / len(symbols)
+    buy_hold = sum(last_price[s] / first_price.get(s, last_price[s]) - 1 for s in symbols) / len(symbols)
 
     return {
         'symbols': symbols,

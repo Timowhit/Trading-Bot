@@ -11,7 +11,7 @@ No strategy tested here has reliably beaten buying and holding ([evidence](futur
 | # | Condition | In the code | Still to prove | Tasks |
 |---|---|---|---|---|
 | 1 | Robinhood's written OK and the hosted address allowed | The bot signs in with `https://<your dashboard>/robinhood-agent/callback` and names that address if Robinhood refuses it (`tradingbot/web/agent.py`) | You reported the address is allowed; nobody has seen Robinhood's confirmation. Connecting (step 7) proves it | ENG-008 |
-| 2 | A paper run on the hosted bot that matches the backtests | Both use the same strategy and order rules (`make_strategy()`, `decide()`) | Everything: no trading day so far, and no tool that compares the two | ENG-005, CLD-034 |
+| 2 | A paper run on the hosted bot that matches the backtests | Both use the same strategy and order rules (`make_strategy()`, `decide()`) | Everything: no trading day so far. **Performance > Paper trades against a backtest** compares the two once the bot runs | ENG-005, CLD-034 |
 | 3 | A kill-switch test, with QA-018 fixed | Both done. QA-018 is fixed: the day-trade count is saved with the trade (`tests/test_automation.py`). The switch is tested in `tests/test_kill_switch_and_crashes.py` | The test on the hosted bot while it trades. The press on 2026-12-30 doesn't count: the bot was already stopped | CLD-024 |
 | 4 | A very small first real order, watched by you | Whole shares only; a spending limit; at most 20 buys a day; unfilled orders cancelled after about a minute | Everything: no real order has ever been sent | ENG-006, CLD-019 |
 | 5 | Holdings compared with Robinhood after a restart or lost connection, before any new position | Done before every buy, not only after a restart (`LiveExecutor._check_holdings`). If they differ or can't be read, nothing is bought (`tests/test_execution.py`) | Whether Robinhood's real answers look like the simulated ones | CLD-019 |
@@ -35,8 +35,8 @@ Set up a notification channel and press **Settings > Alerts > Send test notifica
 ### 3. Let the paper run prove itself (You and Claude)
 
 1. It counts after at least 20 trading days and one buy with its sale, if every trade also appears in a backtest of the same days (your decision, 2026-12-31).
-2. Leave the bot running, and don't change stocks, strategy or limits. If you do, or the automatic test switches the strategy, note the date: each set of settings has to be compared separately.
-3. Claude compares the paper trades with a backtest of the same days, stocks and settings (CLD-034). Don't run `python -m tradingbot.backtest --symbols ...` in Render's shell for this: it starts its own Robinhood login beside the running bot.
+2. Leave the bot running, and don't change stocks, strategy or limits. If you do, or the automatic test switches the strategy, the count starts over: each set of settings is compared separately.
+3. Open **Performance > Paper trades against a backtest**. It counts the days and trades, lists every difference, and says when the run matches (CLD-034). Only days the bot ran with the version that has this section count. Don't run `python -m tradingbot.backtest --symbols ...` in Render's shell for this: it starts its own Robinhood login beside the running bot.
 
 ### 4. Test the kill switch on the hosted bot (You, Claude reads the log)
 

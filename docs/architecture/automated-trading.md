@@ -50,10 +50,23 @@ Real orders go through Robinhood Agentic Trading (owner's decision, SHR-003, 202
 The owner's five conditions (SHR-002, 2026-12-25). The bot stays on paper until the first three are met; the last two are proven with the first real orders. The owner's steps are in the [runbook](../../notes/live-trading-runbook.md).
 
 1. Robinhood's written OK, including the hosted dashboard's redirect address. Robinhood said yes to the program on 2026-12-24, for personal, noncommercial use; the address is still open.
-2. A paper run on the hosted bot that matches the backtests: at least 20 trading days and one buy with its sale, and every trade also appears in a backtest of the same days (owner's decision, SHR-009, 2026-12-31).
+2. A paper run on the hosted bot that matches the backtests: at least 20 trading days and one buy with its sale, and every trade also appears in a backtest of the same days (owner's decision, SHR-009, 2026-12-31). The Performance page shows it: [Paper run against a backtest](#paper-run-against-a-backtest).
 3. A kill-switch test, and no trade lost in a crash (QA-018, fixed). Automated: `tests/test_kill_switch_and_crashes.py`. Still open: the test on the hosted bot (CLD-024).
 4. A first real order at a very small size, watched by the owner.
 5. After a restart or a lost connection, holdings are compared with Robinhood before any new position. Built: `LiveExecutor` does it before every buy.
+
+### Paper run against a backtest
+
+`tradingbot/paper_check.py`, shown on `/performance`, one log line each time it is loaded.
+
+- `BotRunner` saves every daily paper decision in `paper_days`: the settings a replay needs, the stocks, the cash and holdings just before, the prices it saw and why it did or didn't trade. A day that can't be saved is logged, and the decision is not repeated. Days before this was added were not saved, so they cannot count.
+- `compare()` takes the newest days with the same stocks and settings and replays them with `run_backtest` on the official closes, from the cash and holdings the bot had on the first of them. Changing a stock or a setting that affects trades starts the count over. So does a paper reset, which also deletes the days.
+- A trade matches on day, stock and side, with a size within 10% or one share (Claude's choice). A trade in only one of the two is a mismatch, also when only the backtest traded.
+- Days the bot missed are shown and not traded by either side. They don't count towards the 20.
+- The bot decides 15 minutes before the close that the backtest uses. A price that crosses a trigger in between is a real difference and is shown as one, with the price the bot saw.
+- Only styles that decide once a day are compared. A stock split during the run shows up as a mismatch, because Robinhood adjusts old closes and the journal is not adjusted.
+
+Tests: `tests/test_paper_check.py`.
 
 ### How it connects
 

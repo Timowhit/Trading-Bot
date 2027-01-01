@@ -7,6 +7,7 @@ shows. The web app creates one runner and calls start/stop/halt/snapshot;
 nothing here imports Flask.
 """
 
+import copy
 import datetime as dt
 import logging
 import threading
@@ -20,6 +21,7 @@ from .fall_state import FallState
 from .market_clock import ET, MarketClock
 from .notify import NullNotifier, daily_summary_message, trade_message
 from .paper import PaperPortfolio
+from .paper_check import day_record
 from .preferences import drawdown_limit, preferences_from
 from .risk import SIMILAR_WINDOW_DAYS, DailyLossGuard, PDTGuard, buy_room
 from .settings import (
@@ -613,11 +615,13 @@ class BotRunner:
             run.iteration += 1
             try:
                 if swing:
+                    before = self._paper_book(run)
                     run.strategy = self._swing_strategy(settings, run.watched, now.date())
                 if not self._tick(run):
                     return False
                 failures = 0
                 if swing:
+                    self._record_paper_day(run, before, now.date())
                     run.day.set_swing_decided(now.date())  # only now: a failed try is repeated in a minute
                     self.set(swing={'decides_at': decides_at.isoformat(timespec='minutes'), 'decided_today': True})
                     log.info(f'Next swing decision: next trading day, {lead.seconds // 60} min before the close')
@@ -632,6 +636,30 @@ class BotRunner:
             log.debug(f'Waiting {60 if swing else check_interval} seconds...')
             self._wait(*((60, 10) if swing else (check_interval,)))
         return False
+
+    def _paper_book(self, run):
+        """The paper book before a daily decision, or None when a real account is traded."""
+        if run.executor.mode != 'PAPER':
+            return None
+        with self.paper_lock:
+            return copy.deepcopy({'cash': run.executor.book.cash, 'positions': run.executor.book.positions})
+
+    def _record_paper_day(self, run, before, today):
+        """
+        Save what today's paper decision was based on, for the comparison with a backtest. A failure
+        is only logged: the decision has been made, and repeating it could trade twice.
+        """
+        if before is None:
+            return
+        try:
+            with self.paper_lock:
+                if not before['cash'] and not before['positions']:  # the first check ever started the book
+                    before['cash'] = run.executor.book.starting_cash
+            state = self.snapshot()
+            record = day_record(run.settings, run.stocks, before, state['prices'], state['decisions'])
+            self.store.record_paper_day(today, record)
+        except Exception as e:
+            log.warning(f"Today's paper decision could not be saved for the comparison with a backtest: {e}")
 
     def _swing_strategy(self, settings, stocks, today):
         """

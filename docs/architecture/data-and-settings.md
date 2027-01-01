@@ -45,7 +45,7 @@
 
 ## Database
 
-- Tables: `trades`, `equity` (paper), `equity_live`, `events` (the activity record, see below), `prices`, `backtest_runs` (newest 250 kept), `kv`. All SQL is in `tradingbot/storage.py`, with `?` parameters.
+- Tables: `trades`, `equity` (paper), `equity_live`, `events` (the activity record, see below), `prices`, `backtest_runs` (newest 250 kept), `paper_days` (one row per daily paper decision, see [automated-trading.md](automated-trading.md#paper-run-against-a-backtest)), `kv`. All SQL is in `tradingbot/storage.py`, with `?` parameters.
 - The schema runs with `CREATE TABLE IF NOT EXISTS` at every start. That does not add a column to a table that exists: a new column needs a guarded `ALTER TABLE` and a test that opens an old database with rows in it.
 - Never drop, rename or rewrite a column or journal row. Only an explicit paper reset deletes trades, and only paper ones.
 - Timestamps are ISO text with a timezone. Naive datetimes are refused.

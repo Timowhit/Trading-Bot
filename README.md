@@ -137,6 +137,7 @@ Trading-Bot/
 │   ├── paper.py               #   simulated cash and positions for PAPER mode
 │   ├── storage.py             #   SQLite: trades, equity snapshots, recent prices
 │   ├── performance.py         #   return, win rate, drawdown, daily P/L
+│   ├── paper_check.py         #   paper trades against a backtest of the same days
 │   ├── preferences.py         #   what you want: risk, holding time, strategies to consider
 │   ├── optimizer.py           #   walk-forward test of your strategy and its alternatives
 │   ├── autotest.py            #   runs that test after every trading day
@@ -246,7 +247,7 @@ The dashboard listens on this computer only. To open it from your phone on the s
 | Home | `/` | Bot controls, balances, suggested next steps, watchlist |
 | Strategy: Recommended | `/backtests` | What is in use, automatic strategy tests, your preferences and recommendations |
 | Strategy: Pick a preset | `/select-strategy` | Ready-made settings for six kinds of market |
-| Results: Performance | `/performance` | Equity curve, comparison with SPY, profit calendar, win rate, drawdown, closed trades |
+| Results: Performance | `/performance` | Equity curve, comparison with SPY, profit calendar, win rate, drawdown, closed trades, paper trades against a backtest |
 | Results: Trades | `/journal` | Every bot trade with the reason, P/L and CSV export |
 | Results: Activity | `/activity` | Settings changes, starts, stops, halts and account switches |
 | Settings | `/settings` | Account, stocks, style and safety limits; everything else is folded under Advanced |
@@ -640,6 +641,7 @@ so a slow or broken channel never delays trading. The daily summary is sent only
 | `/api/symbol/<symbol>/prices` | GET | Its daily closes and the bot's trades per day |
 | `/api/performance` | GET | Stats and equity curve (`days` filter) |
 | `/api/performance/benchmark` | GET | The bot next to the same money in SPY, day by day (`days` filter) |
+| `/api/performance/paper-check` | GET | Paper trades next to a backtest of the same days, stocks and settings |
 | `/api/paper/reset` | POST | Reset the paper portfolio (bot must be stopped) |
 | `/api/refresh` | GET | Refresh data from Robinhood |
 | `/api/setup/credentials` | POST | Save Robinhood credentials |

@@ -94,6 +94,22 @@
     </details>
 
     {% if mode != 'LIVE' %}
+    <details class="card fold" id="paperCheck">
+        <summary><span class="fold__title">Paper trades against a backtest</span><span class="fold__about">Whether the bot traded as its backtest says</span></summary>
+        <div class="fold__body">
+            <p id="paperCheckText" role="status">Loading…</p>
+            <p class="muted" id="paperCheckPeriod"></p>
+            <div class="table-wrap" id="paperCheckTable" role="region" aria-label="Paper trades and backtest trades" tabindex="0" hidden>
+                <table>
+                    <thead><tr><th>Day</th><th>Trade</th><th>Result</th><th>Paper</th><th>Backtest</th><th>What the bot said</th></tr></thead>
+                    <tbody id="paperCheckRows"></tbody>
+                </table>
+            </div>
+            <p class="muted">The backtest uses each day's closing price. The bot decides 15 minutes earlier, so a price
+                that moves in between can make a real difference here.</p>
+        </div>
+    </details>
+
     <details class="card fold" id="reset">
         <summary><span class="fold__title">Start the paper portfolio over</span><span class="fold__about">Clears paper trades and history</span></summary>
         <div class="fold__body">
