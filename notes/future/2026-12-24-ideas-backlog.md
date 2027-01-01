@@ -9,7 +9,7 @@
 | --- | --- | --- |
 | Buy and sell in steps instead of all at once (T10) | Smoother risk | More trades, more cost |
 | Size positions by how much a stock moves | A calm fund and a jumpy stock should not get the same money | Needs reliable price history. **Tested 2027-01-01, failed:** [results](2027-01-01-size-by-movement.md) (CLD-036) |
-| Trailing stop-loss | Protects gains as the price rises | Can sell on a brief dip |
+| Trailing stop-loss | Protects gains as the price rises | Can sell on a brief dip. **Tested 2027-01-01, failed:** [results](2027-01-01-trailing-stop.md) (CLD-037) |
 | Fractional shares (T14) | Small accounts can hold expensive stocks | Which order types allow it varies by broker |
 | Compare strategies side by side on paper (P10) | Real evidence, beyond backtests | Needs several paper portfolios |
 | Pick the market preset automatically | The bot already detects the market's mood | The detection rules are untested against history |

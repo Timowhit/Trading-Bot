@@ -255,6 +255,12 @@ Permanent record. Open work lives in [actions.md](actions.md). Add new records a
 - **Evidence:** [2027-01-01-size-by-movement.md](future/2027-01-01-size-by-movement.md). Past prices only, without the owner's own list of stocks.
 - **Outcome:** a better ratio for RSI in 2 of 5 price sets and in 8 of 20 pairs, 1.66 points a year less return, and worse than a flat cut in most pairs. No code or setting changed.
 
+### CLD-037: Test a trailing stop-loss
+
+- **Source:** the owner's request of 2027-01-01 to go on with the ideas three at a time; idea "Trailing stop-loss". **Owner:** Claude. **Final status:** Tested 2027-01-01, pass mark not met, not built.
+- **Evidence:** [2027-01-01-trailing-stop.md](future/2027-01-01-trailing-stop.md). Past prices only, without the owner's own list of stocks.
+- **Outcome:** a better ratio for RSI in 4 of 5 price sets but in only 8 of 20 pairs, and 1.02 points a year less return. No code or setting changed.
+
 ## 2. Work finished before this list (moved from `Action.md`, 2026-12-24)
 
 "Owner" items were ticked by the owner and not re-checked. `Action.md` itself is in git history at commit `f415a59`.
