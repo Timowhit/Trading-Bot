@@ -297,6 +297,24 @@ Permanent record. Open work lives in [actions.md](actions.md). Add new records a
 - **Evidence:** `tests/test_comparison.py`: equals `run_backtest`, fixed settings, missing closes, restarts, failures, and the bot's book, journal and settings unchanged. Page checked with simulated prices at phone and desktop width, dark and light. Not yet run on Robinhood's prices.
 - **Outcome:** a section on the Performance page and the table `comparisons`. Different from the plan: after an update that changes the calculation, the owner starts the new comparison instead of the bot. Starting one is ENG-010.
 
+### CLD-042: Measure live page updates
+
+- **Source:** the owner's approval of 2027-01-02 to work through the future notes. **Owner:** Claude. **Final status:** Measured 2027-01-02, not worth building.
+- **Evidence:** [2027-01-02-live-updates.md](future/2027-01-02-live-updates.md).
+- **Outcome:** an open page costs about 0.5 MB and a quarter of a second of work an hour. Eight open connections would keep the kill switch from answering. No code changed.
+
+### CLD-043: Plan a second login step
+
+- **Source:** the owner's approval of 2027-01-02 to work through the future notes. **Owner:** Claude. **Final status:** Plan written 2027-01-02, not built.
+- **Evidence:** [2027-01-02-second-login-step.md](future/2027-01-02-second-login-step.md).
+- **Outcome:** a code from an authenticator app, with recovery codes and no new dependency. Building it is the owner's decision, SHR-012.
+
+### CLD-044: Study options income
+
+- **Source:** the owner's approval of 2027-01-02 to work through the future notes. **Owner:** Claude. **Final status:** Studied 2027-01-02, not built.
+- **Evidence:** [2027-01-02-options-income.md](future/2027-01-02-options-income.md).
+- **Outcome:** one contract does not fit a $10,000 account, and the published indexes show no clear edge. Claude's own test had too few years and only estimated option prices, so it decides nothing. No code or setting changed.
+
 ## 2. Work finished before this list (moved from `Action.md`, 2026-12-24)
 
 "Owner" items were ticked by the owner and not re-checked. `Action.md` itself is in git history at commit `f415a59`.
