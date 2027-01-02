@@ -279,6 +279,12 @@ Permanent record. Open work lives in [actions.md](actions.md). Add new records a
 - **Evidence:** [2027-01-02-fractional-shares.md](future/2027-01-02-fractional-shares.md).
 - **Outcome:** 0.53 points a year more at $10,000, from investing more of the money, and far more for small accounts. Building it is the owner's decision, SHR-010. No code or setting changed.
 
+### CLD-041: Plan a side-by-side strategy comparison
+
+- **Source:** the owner's approval of 2027-01-02 to work through the future notes. **Owner:** Claude. **Final status:** Plan written 2027-01-02, not built.
+- **Evidence:** [2027-01-02-side-by-side-plan.md](future/2027-01-02-side-by-side-plan.md).
+- **Outcome:** the plan replays only the days after a fixed start, so the bot's loop and the paper run stay untouched. Building it is the owner's decision, SHR-011.
+
 ## 2. Work finished before this list (moved from `Action.md`, 2026-12-24)
 
 "Owner" items were ticked by the owner and not re-checked. `Action.md` itself is in git history at commit `f415a59`.

@@ -38,7 +38,7 @@ Evidence for CLD-040, 2027-01-02. Not a promise of future results. **Verdict: pa
 ## If it is built
 
 - Off by default, on paper first. Real orders stay whole until Robinhood's answer is clear.
-- **Turn it on only after the 20-day paper run:** changing a trading setting starts that count over (ENG-005).
+- **Turn it on only after the 20-day paper run:** changing a trading setting starts that count over (ENG-005). Adding the setting, switched off, must not restart it either.
 - Share counts are whole numbers in `tradingbot/engine.py`, and the day-trade guard, the order book, the paper check and the pages all show or compare them, so each needs tests.
 
 The protocol, scripts and raw output are in the Trader project's shared files under `idea-tests/` (`PROTOCOL-2.txt`), not in this repository.
