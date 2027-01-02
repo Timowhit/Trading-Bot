@@ -29,6 +29,7 @@ class Services:
     login_limiter: Any  # tradingbot.web_security.LoginRateLimiter
     env_file_path: str  # local .env holding Robinhood credentials
     price_history: Any  # tradingbot.price_history.PriceHistory
+    comparisons: Any  # tradingbot.comparison_keeper.ComparisonKeeper
     tester: Any  # tradingbot.autotest.StrategyTester
     finder: Any  # tradingbot.suggestions.StockFinder
     ideas: Any  # tradingbot.stock_ideas.StockIdeas

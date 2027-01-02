@@ -68,6 +68,20 @@ prices the choice had not seen.
 - Only `POST /api/stock-idea` with `add` changes the list, only for the idea on the card, and only once Robinhood confirms it can be traded.
 - The card always gives the average beside the result, and says that choosing this way has not reliably beaten it.
 
+## Strategies side by side (`tradingbot/comparison.py`)
+
+On `/performance` the owner can start a comparison of two or three setups, each on its own pretend $10,000, next to buying and holding the same stocks. Nothing runs until they press Start.
+
+- `freeze()` saves the setups, stocks, limits, costs, preferences, start day and `METHOD_VERSION` once; later settings don't change them. The first day is one whose close is still to come.
+- `ComparisonKeeper.update()` runs in the strategy tester's thread and calculates everything again from closing prices after each trading day, through `run_backtest`. Days the program was off are therefore not lost. Like the backtests, it leaves out the pause on new buys at the fall limit.
+- It reads prices and settings and writes only its own table. It never changes the strategy, the paper book or an order, and it doesn't count toward the conditions for real orders. It goes on while the bot is halted or live.
+- A day counts only once every stock has a close. Until then the page names the day and the stock it waits for.
+- "Too early to tell" until 60 trading days and 5 finished trades in every setup. Then the leader by the owner's goal needs to be as sure as their bar (90% by default) against each of the others. The result is looked at every day, so a lead that has only just passed the bar can still be luck.
+- After a new `METHOD_VERSION` a running comparison stops with its last result, and the owner starts a new one.
+- One runs at a time. Earlier ones stay in the database and on the page (the newest 20).
+
+Tests: `tests/test_comparison.py`.
+
 ## Known limits
 
 - The day-trade guard judges the simulated account's equity; the bot judges the real account's.

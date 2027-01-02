@@ -110,8 +110,8 @@ def create_app(services, secret_key):
             'auth_enabled': is_auth_enabled(),
         }
 
-    from . import agent, api, auth, backtests, connect, pages, pwa, suggestions
+    from . import agent, api, auth, backtests, comparisons, connect, pages, pwa, suggestions
 
-    for module in (auth, connect, agent, pages, api, backtests, suggestions, pwa):
+    for module in (auth, connect, agent, pages, api, backtests, comparisons, suggestions, pwa):
         app.register_blueprint(module.bp)
     return app

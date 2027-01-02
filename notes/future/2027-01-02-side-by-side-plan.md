@@ -1,6 +1,6 @@
 # Plan: compare strategies side by side
 
-Plan for CLD-041, 2027-01-02. **PROPOSED. Nothing is built until the owner approves it (SHR-011).**
+Plan for CLD-041, 2027-01-02. **Approved by the owner on 2027-01-02 and built (SHR-011).** How it works now: [continuous-backtesting.md](../../docs/architecture/continuous-backtesting.md#strategies-side-by-side-tradingbotcomparisonpy).
 
 ## What you would get
 

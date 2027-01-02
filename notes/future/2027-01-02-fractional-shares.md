@@ -1,6 +1,6 @@
 # Fractional shares
 
-Evidence for CLD-040, 2027-01-02. Not a promise of future results. **Verdict: passed the pass mark for a $10,000 account, and matters far more for a smaller one. Nothing is built: that is the owner's decision (SHR-010).**
+Evidence for CLD-040, 2027-01-02. Not a promise of future results. **Verdict: passed the pass mark for a $10,000 account, and matters far more for a smaller one. Built afterwards, off by default and for paper only (SHR-010).**
 
 ## How it was tested
 

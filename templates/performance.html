@@ -93,6 +93,41 @@
         </div>
     </details>
 
+    <details class="card fold" id="sideBySide">
+        <summary><span class="fold__title">Strategies side by side</span><span class="fold__about">Up to three fixed strategies, each on its own pretend money</span></summary>
+        <div class="fold__body">
+            <p id="sideText" role="status">Loading…</p>
+            <p class="muted" id="sidePeriod"></p>
+            <div id="sideResult" hidden>
+                <div class="table-wrap" role="region" aria-label="Strategies side by side" tabindex="0">
+                    <table>
+                        <thead><tr><th>Strategy</th><th>Return</th><th>Largest fall</th><th>Return per fall</th><th>Trades</th><th>Finished</th></tr></thead>
+                        <tbody id="sideRows"></tbody>
+                    </table>
+                </div>
+                <div id="sideChartBox" hidden>
+                    <ul class="legend" id="sideLegend"></ul>
+                    <svg id="sideChart" class="chart" role="img" tabindex="0" aria-label="Return of each strategy, day by day. Use the left and right arrow keys to read values."></svg>
+                    <p class="chart-readout muted" id="sideReadout" aria-live="polite"></p>
+                </div>
+            </div>
+            <p class="muted">Each strategy keeps the numbers, stocks and limits it starts with. This never changes what the
+                bot trades, places no order and does not count toward trading your real account.</p>
+            <form data-submit="startSideBySide">
+                <fieldset class="side-form">
+                    <legend><strong>Start a new comparison</strong> (choose two or three)</legend>
+                    <div id="sideOptions"></div>
+                </fieldset>
+                <button class="btn" id="sideStart">Start comparison</button>
+                <p id="sideMessage" role="alert"></p>
+            </form>
+            <div id="sideEarlierBox" hidden>
+                <h2>Earlier comparisons</h2>
+                <ul class="side-earlier" id="sideEarlier"></ul>
+            </div>
+        </div>
+    </details>
+
     {% if mode != 'LIVE' %}
     <details class="card fold" id="paperCheck">
         <summary><span class="fold__title">Paper trades against a backtest</span><span class="fold__about">Whether the bot traded as its backtest says</span></summary>

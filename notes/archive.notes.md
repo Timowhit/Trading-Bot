@@ -285,6 +285,18 @@ Permanent record. Open work lives in [actions.md](actions.md). Add new records a
 - **Evidence:** [2027-01-02-side-by-side-plan.md](future/2027-01-02-side-by-side-plan.md).
 - **Outcome:** the plan replays only the days after a fixed start, so the bot's loop and the paper run stay untouched. Building it is the owner's decision, SHR-011.
 
+### SHR-010: Build fractional shares
+
+- **Source:** decision card, 2027-01-02, "Build it, switched off". **Owner:** the owner decided, Claude built. **Final status:** Built 2027-01-02, off by default and for paper only.
+- **Evidence:** `tests/test_fractional_shares.py`: sizes, limits, $1 minimum, the real account refused in four places, the real bot loop against the backtest, and the paper count not restarted by the update.
+- **Outcome:** the setting `fractional_shares`, a checkbox in Settings. Found on the way and fixed: the switch to the real account accepted the paper-only style `core_trend`, and only the start of the bot refused it. Now the switch refuses it too. Turning the setting on is ENG-009.
+
+### SHR-011: Build strategies side by side
+
+- **Source:** decision card, 2027-01-02, "Approve and build" (way A). **Owner:** the owner decided, Claude built. **Final status:** Built 2027-01-02; nothing runs until the owner starts one.
+- **Evidence:** `tests/test_comparison.py`: equals `run_backtest`, fixed settings, missing closes, restarts, failures, and the bot's book, journal and settings unchanged. Page checked with simulated prices at phone and desktop width, dark and light. Not yet run on Robinhood's prices.
+- **Outcome:** a section on the Performance page and the table `comparisons`. Different from the plan: after an update that changes the calculation, the owner starts the new comparison instead of the bot. Starting one is ENG-010.
+
 ## 2. Work finished before this list (moved from `Action.md`, 2026-12-24)
 
 "Owner" items were ticked by the owner and not re-checked. `Action.md` itself is in git history at commit `f415a59`.

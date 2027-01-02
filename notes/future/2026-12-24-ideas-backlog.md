@@ -10,8 +10,8 @@
 | Buy and sell in steps instead of all at once (T10) | Smoother risk | More trades, more cost. **Tested 2027-01-02, failed:** [results](2027-01-02-trade-in-steps.md) (CLD-039) |
 | Size positions by how much a stock moves | A calm fund and a jumpy stock should not get the same money | Needs reliable price history. **Tested 2027-01-01, failed:** [results](2027-01-01-size-by-movement.md) (CLD-036) |
 | Trailing stop-loss | Protects gains as the price rises | Can sell on a brief dip. **Tested 2027-01-01, failed:** [results](2027-01-01-trailing-stop.md) (CLD-037) |
-| Fractional shares (T14) | Small accounts can hold expensive stocks | Which order types allow it varies by broker. **Tested 2027-01-02, passed:** [results](2027-01-02-fractional-shares.md) (CLD-040); building it is SHR-010 |
-| Compare strategies side by side on paper (P10) | Real evidence, beyond backtests | Needs several paper portfolios. **[Plan](2027-01-02-side-by-side-plan.md)** of 2027-01-02 avoids them (CLD-041); waiting for approval, SHR-011 |
+| Fractional shares (T14) | Small accounts can hold expensive stocks | Which order types allow it varies by broker. **Tested 2027-01-02, passed:** [results](2027-01-02-fractional-shares.md) (CLD-040); **built**, off by default (SHR-010) |
+| Compare strategies side by side on paper (P10) | Real evidence, beyond backtests | Needs several paper portfolios. **[Plan](2027-01-02-side-by-side-plan.md)** of 2027-01-02 avoids them (CLD-041); **built** (SHR-011) |
 | Pick the market preset automatically | The bot already detects the market's mood | The detection rules are untested against history. **Tested 2027-01-01, failed:** [results](2027-01-01-market-mood.md) (CLD-038) |
 | Options income: covered calls, cash-secured puts (T13, M6) | The app already reads options | Much higher stakes; assignment surprises |
 

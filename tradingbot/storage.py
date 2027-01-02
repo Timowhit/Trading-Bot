@@ -7,6 +7,7 @@ SQLite storage for everything that should survive a restart:
 - events:  settings changes, what the bot was told to do and the orders it sent (the audit trail)
 - backtest_runs: every automatic strategy test, newest KEEP_BACKTESTS kept
 - paper_days: what each daily paper decision was based on, to replay it later (paper_check.py)
+- comparisons: strategies followed side by side on pretend money (comparison.py)
 - kv:      small JSON blobs, e.g. the paper portfolio
 
 One file, no server. Safe to share between the bot thread and web requests.
@@ -73,6 +74,13 @@ CREATE TABLE IF NOT EXISTS backtest_runs (
 CREATE TABLE IF NOT EXISTS paper_days (
     day      TEXT PRIMARY KEY,       -- Eastern date
     payload  TEXT NOT NULL           -- JSON from tradingbot/paper_check.py
+);
+
+CREATE TABLE IF NOT EXISTS comparisons (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts      TEXT NOT NULL,
+    setup   TEXT NOT NULL,          -- JSON fixed at the start, never changed
+    result  TEXT                    -- JSON from tradingbot/comparison.py, calculated again every day
 );
 
 CREATE TABLE IF NOT EXISTS kv (
@@ -299,6 +307,22 @@ class Store:
         """[(date, record)], oldest first."""
         rows = self._read('SELECT day, payload FROM paper_days ORDER BY day')
         return [(dt.date.fromisoformat(row['day']), json.loads(row['payload'])) for row in rows]
+
+    # ---------------- strategies side by side ----------------
+    def record_comparison(self, moment, setup):
+        """Save a new comparison (comparison.freeze())."""
+        self._write('INSERT INTO comparisons (ts, setup) VALUES (?, ?)', (_iso(moment), json.dumps(setup)))
+
+    def save_comparison_result(self, comparison_id, result):
+        self._write('UPDATE comparisons SET result = ? WHERE id = ?', (json.dumps(result), comparison_id))
+
+    def comparisons(self, limit=20):
+        """[{'id', 'ts', 'setup', 'result'}], newest first. `result` is None before the first day."""
+        rows = self._read('SELECT * FROM comparisons ORDER BY id DESC LIMIT ?', (limit,))
+        return [
+            {**dict(row), 'setup': json.loads(row['setup']), 'result': json.loads(row['result'] or 'null')}
+            for row in rows
+        ]
 
     # ---------------- key/value ----------------
     def get_json(self, key, default=None):
