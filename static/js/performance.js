@@ -1,6 +1,6 @@
-/* exported load, resetPaper, earlierMonth, laterMonth */
+/* exported load, resetPaper, earlierMonth, laterMonth, startSideBySide */
 // Functions above are called from data-click/data-submit/data-change in the page (static/js/actions.js).
-/* global chartBox, drawEquity, drawSeries, el, emptyChart, symbolLink */
+/* global chartBox, drawEquity, drawSeries, el, emptyChart, shareText, symbolLink */
 // Those come from static/js/charts.js and site.js.
 
 const money = (v) =>
@@ -202,7 +202,7 @@ function showClosedTrades(data) {
               .map(
                   (t) => `<tr><td>${symbolLink(t.symbol)}</td><td>${esc(duration(t.held_seconds))}</td>
             <td class="${signed(t.pnl)}">${money(t.pnl)}</td><td>${esc(easternTime(t.opened))}</td>
-            <td>${esc(easternTime(t.closed))}</td><td>${esc(t.shares)}</td></tr>`
+            <td>${esc(easternTime(t.closed))}</td><td>${shareText(t.shares)}</td></tr>`
               )
               .join('')
         : '<tr><td colspan="6" class="empty">No closed trades in this period.</td></tr>';
@@ -216,6 +216,7 @@ function setTile(id, text, cls) {
 
 let lastData = null;
 function drawCharts() {
+    drawSideBySide();
     if (!lastData) return;
     drawEquity(document.getElementById('equityChart'), lastData.equity_curve, lastData.stats.starting_value);
     drawDaily(document.getElementById('dailyChart'), lastData.stats.daily_pnl);
@@ -268,7 +269,7 @@ async function load() {
                   return `<tr><td>${symbolLink(sym)}</td><td>${r.trades}</td><td>${r.round_trips}</td>
             <td>${r.round_trips ? pct(r.wins / r.round_trips, 0) : '–'}</td>
             <td class="${signed(r.realized_pnl)}">${money(r.realized_pnl)}</td>
-            <td>${pos ? `${esc(pos.shares)} @ ${money(pos.avg_cost)}${data.opened[sym] ? `, held ${duration((Date.now() - new Date(data.opened[sym])) / 1000)}` : ''}` : '–'}</td></tr>`;
+            <td>${pos ? `${shareText(pos.shares)} @ ${money(pos.avg_cost)}${data.opened[sym] ? `, held ${duration((Date.now() - new Date(data.opened[sym])) / 1000)}` : ''}` : '–'}</td></tr>`;
               })
               .join('')
         : '<tr><td colspan="6" class="empty">No trades yet.</td></tr>';
@@ -282,7 +283,7 @@ const CHECK_RESULTS = {
 };
 
 function checkedTrade(trade) {
-    return trade ? `${trade.shares} @ ${money(trade.price)}` : '–';
+    return trade ? `${shareText(trade.shares)} @ ${money(trade.price)}` : '–';
 }
 
 /** The paper trades next to a backtest of the same days. Its prices may have to come from Robinhood. */
@@ -330,6 +331,138 @@ async function loadPaperCheck() {
     );
 }
 
+let sideBySide = null; // the newest comparison of strategies
+
+function drawSideBySide() {
+    const points = sideBySide?.result?.points ?? [];
+    document.getElementById('sideChartBox').hidden = points.length < 2;
+    if (points.length < 2) return;
+    const at = (id) => document.getElementById(id);
+    const lines = sideBySide.result.rows.map((row) => [row.key, row.label]);
+    const growth = (v) => signedPct(v - 1);
+    drawSeries(at('sideChart'), points, lines, growth, at('sideLegend'), at('sideReadout'));
+}
+
+function sideStatus(shown) {
+    if (!shown) return 'No comparison is running. Choose strategies below to start one.';
+    if (shown.outdated) {
+        return 'An update changed how results are calculated, so this comparison has stopped. Start a new one to go on.';
+    }
+    if (!shown.result?.days) {
+        return `The comparison starts at the close on ${shown.start}. The first figures appear that evening.`;
+    }
+    return shown.result.message;
+}
+
+function sidePeriod(shown) {
+    if (!shown) return '';
+    const parts = [`${money(shown.cash)} of pretend money each, in ${shown.stocks.join(', ')}.`];
+    const { days, through, waiting } = shown.result ?? {};
+    if (days)
+        parts.push(`${shown.start} to ${through}: ${days} trading day${days === 1 ? '' : 's'}. Dividends left out.`);
+    if (waiting && shown.running) {
+        parts.push(`Waiting for the closing price of ${waiting.stocks.join(', ')} on ${waiting.day}.`);
+    }
+    return parts.join(' ');
+}
+
+function sideRow(row) {
+    const line = document.createElement('tr');
+    const held = row.key === 'held';
+    const cells = [
+        row.label,
+        signedPct(row.total_return),
+        pct(row.max_drawdown),
+        row.ratio == null ? 'Too early' : row.ratio.toFixed(2),
+        row.trades,
+        held ? '–' : row.finished
+    ];
+    for (const cell of cells) line.insertCell().textContent = cell;
+    line.cells[1].className = signed(row.total_return);
+    const setup = sideBySide.setups.find((s) => s.key === row.key);
+    const about = document.createElement('small');
+    about.textContent = setup ? setup.description : 'The same money in every stock, never sold';
+    line.cells[0].append(about);
+    return line;
+}
+
+function sideOption(option) {
+    const label = document.createElement('label');
+    label.className = 'side-choice';
+    const box = document.createElement('input');
+    Object.assign(box, { type: 'checkbox', name: 'sideStrategy', value: option.id, checked: option.suggested });
+    const about = document.createElement('small');
+    about.textContent = (option.id === 'current' ? 'What the bot trades now: ' : '') + option.description;
+    const text = document.createElement('span');
+    text.append(option.label, about);
+    label.append(box, text);
+    return label;
+}
+
+function earlierText(shown) {
+    const rows = shown.result?.rows ?? [];
+    if (!rows.length) return `Started for ${shown.start}, ended before its first day.`;
+    const figures = rows.map((row) => `${row.label} ${signedPct(row.total_return)}`).join(', ');
+    return `${shown.start} to ${shown.result.through} (${shown.result.days} trading days): ${figures}.`;
+}
+
+async function loadSideBySide() {
+    const at = (id) => document.getElementById(id);
+    let data;
+    try {
+        const res = await fetch('/api/comparisons');
+        if (!res.ok) throw new Error(res.status);
+        data = await res.json();
+    } catch {
+        at('sideText').textContent = "Couldn't load the comparison.";
+        return;
+    }
+    sideBySide = data.newest;
+    at('sideText').textContent = sideStatus(sideBySide);
+    at('sidePeriod').textContent = sidePeriod(sideBySide);
+    at('sideResult').hidden = !sideBySide?.result?.days;
+    at('sideRows').replaceChildren(...(sideBySide?.result?.rows ?? []).map(sideRow));
+    at('sideOptions').replaceChildren(...data.options.map(sideOption));
+    at('sideEarlierBox').hidden = !data.earlier.length;
+    at('sideEarlier').replaceChildren(
+        ...data.earlier.map((shown) => {
+            const item = document.createElement('li');
+            item.textContent = earlierText(shown);
+            return item;
+        })
+    );
+    drawSideBySide();
+}
+
+async function startSideBySide(event) {
+    event.preventDefault();
+    const message = document.getElementById('sideMessage');
+    message.textContent = '';
+    const strategies = [...document.querySelectorAll('[name=sideStrategy]:checked')].map((box) => box.value);
+    const replace = Boolean(sideBySide?.running);
+    if (replace && !confirm('End the running comparison and start a new one? The old result stays on this page.'))
+        return;
+    const button = document.getElementById('sideStart');
+    button.disabled = true;
+    try {
+        const res = await fetch('/api/comparisons', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ strategies, replace })
+        });
+        const data = await res.json();
+        if (!data.success) {
+            message.textContent = data.message;
+            return;
+        }
+        await loadSideBySide();
+    } catch {
+        message.textContent = "Couldn't start the comparison. Try again.";
+    } finally {
+        button.disabled = false;
+    }
+}
+
 async function resetPaper() {
     const value = document.getElementById('startingCash').value;
     if (!confirm('Reset the paper portfolio? Paper trades and equity history will be deleted.')) return;
@@ -354,3 +487,4 @@ window.addEventListener('resize', () => {
 });
 load();
 loadPaperCheck();
+loadSideBySide();

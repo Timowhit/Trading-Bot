@@ -80,6 +80,7 @@ LABELS = {
     'sma_window': ('SMA window', _plain),
     'max_cash_per_stock': ('Maximum cash per stock', _percent),
     'min_shares_to_buy': ('Minimum shares to buy', _plain),
+    'fractional_shares': ('Fractional shares', _plain),
     'check_interval': ('Check interval', _seconds),
     'auto_refresh': ('Dashboard refresh', _plain),
     'refresh_interval': ('Dashboard refresh interval', _seconds),

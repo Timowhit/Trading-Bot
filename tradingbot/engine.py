@@ -5,12 +5,18 @@ The live bot loop and the backtester both call `decide()`, so a backtest
 exercises exactly the rules the bot trades with.
 """
 
+import math
 from dataclasses import dataclass
 
 from .risk import exit_levels, exit_reason, limit_price
 from .strategy import STRATEGIES
 
 CORE_STYLE = 'core_trend'  # the only strategy that sells and buys back part of a position
+
+# With `fractional_shares` on. Robinhood counts to 6 decimals and refuses orders below $1
+SHARE_DECIMALS = 6
+MIN_FRACTIONAL_DOLLARS = 1.0
+CASH_KEPT_BACK = 0.002  # 0.2% of the cash, so a buy with all of it can still pay the spread
 
 
 @dataclass
@@ -35,7 +41,7 @@ def decide(signal, price, held_shares, avg_cost, cash, settings, allow_buy=True,
         avg_cost: average buy price of the held shares (0 if none)
         cash: buying power available
         settings: dict with max_cash_per_stock, min_shares_to_buy,
-                  limit_offset_pct, stop_loss_pct, take_profit_pct
+                  limit_offset_pct, stop_loss_pct, take_profit_pct, fractional_shares
         allow_buy: False blocks new buys (same day as a stop-loss or a sale by hand of this symbol)
         room: risk.Room, the most a buy may cost; needed for every order that may be a buy
         full_shares: shares held after the last buy, before any partial sale (see core_shares)
@@ -58,16 +64,19 @@ def decide(signal, price, held_shares, avg_cost, cash, settings, allow_buy=True,
             )
         core = core_shares(full_shares or held_shares, settings)
         if signal == 'SELL' and core:
-            if held_shares <= core:
+            extra = round(held_shares - core, SHARE_DECIMALS)
+            if extra <= 0:
                 return Decision(None, reason=f'Keeping the core of {held_shares:g} shares through the decline')
             return Decision(
                 'SELL',
-                held_shares - core,
+                extra,
                 limit_price(price, 'SELL', offset),
-                f'{_strategy_label(settings)}: sell signal, {core} shares kept',
+                f'{_strategy_label(settings)}: sell signal, {core:g} shares kept',
             )
         if signal == 'BUY' and wants_more(held_shares, full_shares, settings):
-            return _buy(price, cash, settings, allow_buy, room, offset, most=int(full_shares - held_shares))
+            return _buy(
+                price, cash, settings, allow_buy, room, offset, most=round_shares(full_shares - held_shares, settings)
+            )
         if signal == 'SELL':
             return Decision(
                 'SELL', held_shares, limit_price(price, 'SELL', offset), f'{_strategy_label(settings)}: sell signal'
@@ -79,16 +88,28 @@ def decide(signal, price, held_shares, avg_cost, cash, settings, allow_buy=True,
     return Decision(None, reason='No signal')
 
 
+def round_shares(shares, settings):
+    """`shares` rounded down to what one order may hold: a whole number, or 6 decimals with fractional shares on."""
+    if settings.get('fractional_shares') is not True:
+        return int(shares)
+    step = 10**SHARE_DECIMALS
+    return math.floor(round(shares * step, 3)) / step  # round() first: 0.3 * 10**6 may be a hair below 300,000
+
+
 def core_shares(full_shares, settings):
     """How many of a position's shares are kept when the strategy says sell. 0 for every style but one."""
     if settings.get('strategy') != CORE_STYLE:
         return 0
-    return int(full_shares * settings.get('core_pct', 0.0))
+    return round_shares(full_shares * settings.get('core_pct', 0.0), settings)
 
 
 def wants_more(held_shares, full_shares, settings):
     """Whether a buy signal should buy back what the core style sold of a position it still holds."""
-    return settings.get('strategy') == CORE_STYLE and held_shares > 0 and full_shares - held_shares >= 1
+    return (
+        settings.get('strategy') == CORE_STYLE
+        and held_shares > 0
+        and round_shares(full_shares - held_shares, settings) > 0
+    )
 
 
 def _buy(price, cash, settings, allow_buy, room, offset, most=None):
@@ -97,14 +118,22 @@ def _buy(price, cash, settings, allow_buy, room, offset, most=None):
         return Decision(None, reason='Re-entry blocked until next trading day: sold by a stop-loss or sold by hand')
     budget = cash * settings.get('max_cash_per_stock', 0.15)
     limited = room is not None and room.dollars < budget
-    shares = int((room.dollars if limited else budget) / price)
+    fractional = settings.get('fractional_shares') is True
+    limit = limit_price(price, 'BUY', offset)
+    shares = (room.dollars if limited else budget) / price
+    if fractional:
+        shares = min(shares, cash * (1 - CASH_KEPT_BACK) / limit)
+    shares = round_shares(shares, settings)
     if most is not None:
         shares = min(shares, most)
-    if shares < settings.get('min_shares_to_buy', 1):
+    if fractional and shares * price < MIN_FRACTIONAL_DOLLARS:
+        left = f'{room.reason}: ${room.dollars:,.2f} left' if limited else f'Budget ${budget:,.2f}'
+        return Decision(None, reason=f'{left}, and an order needs at least ${MIN_FRACTIONAL_DOLLARS:g}')
+    if not fractional and shares < settings.get('min_shares_to_buy', 1):
         if limited:
             return Decision(None, reason=f'{room.reason}: ${room.dollars:,.2f} left, too little to buy')
         return Decision(None, reason=f'Budget ${budget:,.2f} buys fewer than the minimum shares')
-    return Decision('BUY', shares, limit_price(price, 'BUY', offset), f'{_strategy_label(settings)}: buy signal')
+    return Decision('BUY', shares, limit, f'{_strategy_label(settings)}: buy signal')
 
 
 def next_levels(price, avg_cost, trigger, settings):

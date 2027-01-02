@@ -323,6 +323,7 @@ Edit `bot_settings.json` directly:
 | `max_invested_pct` | 0.8 | Most of the portfolio in stocks at once; the rest stays cash |
 | `max_similar_pct` | 0.8 | Most of the portfolio in stocks that move together, such as QQQ, SPY and VOO |
 | `min_shares_to_buy` | 1 | Minimum shares to execute a buy |
+| `fractional_shares` | false | Buy parts of a share, from $1 per order; `min_shares_to_buy` is then not used. Paper only, and switching it starts the 20-day paper run over |
 | `check_interval` | 20 - 60 | Seconds between price checks |
 
 ## 📈 Trading Strategy
@@ -642,6 +643,7 @@ so a slow or broken channel never delays trading. The daily summary is sent only
 | `/api/performance` | GET | Stats and equity curve (`days` filter) |
 | `/api/performance/benchmark` | GET | The bot next to the same money in SPY, day by day (`days` filter) |
 | `/api/performance/paper-check` | GET | Paper trades next to a backtest of the same days, stocks and settings |
+| `/api/comparisons` | GET, POST | Strategies side by side on pretend money; POST starts a comparison |
 | `/api/paper/reset` | POST | Reset the paper portfolio (bot must be stopped) |
 | `/api/refresh` | GET | Refresh data from Robinhood |
 | `/api/setup/credentials` | POST | Save Robinhood credentials |

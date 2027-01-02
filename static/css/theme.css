@@ -703,21 +703,24 @@ body :is(input, select, textarea):focus-visible {
 }
 
 /* Strategy test chart. No blue or amber: those say which money is traded. Buy and hold is the
-   gray reference line; the other two are checked for color-blind separation on both surfaces. */
+   gray reference line; the tested and current ones are checked for color-blind separation on both surfaces. */
 :root {
     --series-tested: #8f83e0;
     --series-current: #2fa08e;
+    --series-third: #d67aa8;
     --series-held: var(--muted);
 }
 @media (prefers-color-scheme: light) {
     :root:not([data-theme='dark']) {
         --series-tested: #6b5fc0;
         --series-current: #008573;
+        --series-third: #a83a72;
     }
 }
 :root[data-theme='light'] {
     --series-tested: #6b5fc0;
     --series-current: #008573;
+    --series-third: #a83a72;
 }
 
 /* What a preset or an unsaved form would change (static/js/change_preview.js) */

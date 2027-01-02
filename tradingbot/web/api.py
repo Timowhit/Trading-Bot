@@ -20,9 +20,9 @@ from ..price_history import BENCHMARK
 from ..secret_store import SECRET_KEYS
 from ..settings import (
     PROTECTED_SETTINGS,
-    core_style_problem,
     is_swing,
     make_market_clock,
+    paper_only_problem,
     stocks_from,
     style_name,
     validate_risk_settings,
@@ -321,7 +321,7 @@ def set_trading_mode():
         return refuse(f'The amount must be between $1 and ${MAX_LIVE_CAPITAL:,}')
     if not S.settings.load().get('max_daily_loss_pct'):
         return refuse('Set a daily loss limit in Settings before trading your real account')
-    problem = core_style_problem(S.settings.load())
+    problem = paper_only_problem({**S.settings.load(), 'trading_mode': 'live'})
     if problem:
         return refuse(problem)
 

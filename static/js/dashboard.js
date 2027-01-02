@@ -1,6 +1,6 @@
 /* exported addStockIdea, ignoreStockIdea, killSwitch, refreshData, resumeBuying, resumeTrading, startBot, stopBot */
 // Functions above are called from data-click/data-submit/data-change in the page (static/js/actions.js).
-/* global drawEquity, el, symbolLink */
+/* global drawEquity, el, shareText, symbolLink */
 // Those come from static/js/charts.js and site.js.
 
 /* ============================================================
@@ -224,7 +224,7 @@ function updatePaperCard(paper) {
     }
     big.textContent = formatMoney(paper.equity);
     const held = Object.entries(paper.positions || {})
-        .map(([s, p]) => `${s} ×${p.shares}`)
+        .map(([s, p]) => `${s} ×${shareText(p.shares)}`)
         .join(', ');
     const ret = (paper.return_pct * 100).toFixed(2) + '%';
     sub.innerHTML =
@@ -420,7 +420,7 @@ function updateTradeLog(logs) {
         .map(
             (log) => `<div class="log-entry">
             <span class="${getSignalClass(log.action)}">${escapeHtml(signalWord(log.action))}</span>
-            <span><span class="symbol">${escapeHtml(log.stock)}</span> ${escapeHtml(log.shares)} at ${formatMoney(log.price)}</span>
+            <span><span class="symbol">${escapeHtml(log.stock)}</span> ${shareText(log.shares)} at ${formatMoney(log.price)}</span>
             <span class="log-time">${escapeHtml(log.time)}</span>
         </div>`
         )

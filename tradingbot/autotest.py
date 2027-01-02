@@ -41,6 +41,8 @@ def settings_hash(settings):
         'preferences': preferences_from(settings),
         **{key: settings.get(key) for key in STRATEGY_KEYS},
     }
+    if not relevant['fractional_shares']:
+        del relevant['fractional_shares']  # off is how every earlier run was made, so those stay valid
     return hashlib.sha256(json.dumps(relevant, sort_keys=True).encode()).hexdigest()[:16]
 
 
@@ -106,15 +108,17 @@ class StrategyTester:
         login_check: callable returning None when the broker is ready, else an error message
         notifier: tradingbot.notify.Notifier
         now: injectable for tests
+        also: other daily work for this thread, as callables; one that fails doesn't stop the rest
     """
 
-    def __init__(self, broker, settings, store, login_check, notifier=None, now=MarketClock.now):
+    def __init__(self, broker, settings, store, login_check, notifier=None, now=MarketClock.now, also=()):
         self.broker = broker
         self.settings = settings
         self.store = store
         self.login_check = login_check
         self.notifier = notifier or NullNotifier()
         self.now = now
+        self.also = also
 
         self.thread = None
         self._stop = threading.Event()
@@ -156,10 +160,11 @@ class StrategyTester:
     def _loop(self):
         while not self._stop.is_set():
             self._wake.clear()
-            try:
-                self.check()
-            except Exception as e:  # keep testing tomorrow whatever went wrong today
-                log.exception(f'Strategy test check failed: {e}')
+            for job in (self.check, *self.also):
+                try:
+                    job()
+                except Exception as e:  # keep testing tomorrow whatever went wrong today
+                    log.exception(f'Strategy test check failed: {e}')
             self._wake.wait(CHECK_SECONDS)
 
     # ---------------- one run ----------------

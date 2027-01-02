@@ -1,6 +1,6 @@
 # Fractional shares
 
-Evidence for CLD-040, 2027-01-02. Not a promise of future results. **Verdict: passed the pass mark for a $10,000 account, and matters far more for a smaller one. Nothing is built: that is the owner's decision (SHR-010).**
+Evidence for CLD-040, 2027-01-02. Not a promise of future results. **Verdict: passed the pass mark for a $10,000 account, and matters far more for a smaller one. Built afterwards, off by default and for paper only (SHR-010).**
 
 ## How it was tested
 
@@ -31,7 +31,7 @@ Evidence for CLD-040, 2027-01-02. Not a promise of future results. **Verdict: pa
 
 ## What is not known
 
-- **Robinhood's rules:** fractions are allowed for most listed stocks and funds from $1, and can't be moved to another broker ([Robinhood](https://robinhood.com/us/en/support/articles/fractional-shares)). Whether the agent connection takes a fractional **limit** order is not confirmed. The bot sends only limit orders, which cap the price; a market order would give that up.
+- **Robinhood's rules:** fractions are allowed for most listed stocks and funds from $1, and can't be moved to another broker ([Robinhood](https://robinhood.com/us/en/support/articles/fractional-shares)). Whether the agent connection takes a fractional **limit** order is not confirmed by Robinhood; [SnapTrade](https://support.snaptrade.com/Robinhood-Agentic-Trading-3f3feaa69a1c81f6b398db79b42fd867), which connects to it, says fractions are for market orders only. The bot sends only limit orders, which cap the price; a market order would give that up.
 - The test assumes fractional orders cost the same as whole ones.
 - Real prices of the owner's list were not reachable here, and the size of the paper account was not checked.
 

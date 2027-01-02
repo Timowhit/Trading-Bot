@@ -37,6 +37,8 @@ The order Claude proposes. Each step depends on the one before.
 
 Most recent first. The owner's words are quoted.
 
+- **2027-01-02, fractional shares (decision card, was SHR-010):** build it switched off, for paper only. The owner turns it on after the paper run (ENG-009).
+- **2027-01-02, strategies side by side (decision card, was SHR-011):** approve way A, which replays only the days after the start and never touches the bot.
 - **2026-12-31, when the paper run counts (decision card, was SHR-009):** at least 20 trading days and one buy with its sale, and every trade also appears in a backtest of the same days.
 - **2026-12-30, largest fall (decision card):** when the portfolio has fallen as far as the owner accepts, the bot keeps its holdings, tells the owner and buys nothing new until they press Resume. Before, that limit only filtered backtests. Built as CLD-030.
 - **2026-12-30, choosing strategies (decision card):** build the plan of REQ-007 on paper: the profit-to-loss goal, all styles, a 90% proof bar, a held core plus trend-following, and Add or Ignore suggestions. No approach tested reliably beat buy and hold.

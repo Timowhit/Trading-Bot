@@ -4,6 +4,70 @@
 .series-benchmark {
     --series: var(--series-held);
 }
+/* Strategies side by side: each line also has its own dash, so color is not the only cue */
+.series-first {
+    --series: var(--series-tested);
+}
+.series-second {
+    --series: var(--series-current);
+    stroke-dasharray: 8 4;
+}
+.series-third {
+    --series: var(--series-third);
+    stroke-dasharray: 2 4;
+}
+.series-held {
+    --series: var(--series-held);
+    stroke-dasharray: 12 4 2 4;
+}
+.legend .series-second::before {
+    background: repeating-linear-gradient(to right, var(--series) 0 6px, transparent 6px 10px);
+}
+.legend .series-third::before {
+    background: repeating-linear-gradient(to right, var(--series) 0 2px, transparent 2px 5px);
+}
+.legend .series-held::before {
+    background: linear-gradient(to right, var(--series) 0 9px, transparent 9px 12px, var(--series) 12px);
+}
+.side-form {
+    margin-top: 20px;
+    border: 0;
+}
+.side-form legend {
+    margin-bottom: 6px;
+}
+.side-choice {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    padding: 8px 0;
+}
+.side-choice input {
+    margin-top: 4px;
+}
+.side-choice small,
+#sideRows small {
+    display: block;
+    color: var(--muted);
+}
+#sideRows td:first-child {
+    min-width: 150px;
+    white-space: normal;
+}
+#sideLegend,
+#sideEarlierBox,
+#sideResult + p {
+    margin-top: 18px;
+}
+#sideStart {
+    margin-top: 8px;
+}
+.side-earlier {
+    padding-left: 18px;
+}
+#sidePeriod {
+    margin: 8px 0 12px;
+}
 #compareText {
     margin-bottom: 14px;
 }

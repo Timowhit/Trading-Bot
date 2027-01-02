@@ -39,6 +39,7 @@ from tradingbot.autopilot import Autopilot
 from tradingbot.autotest import StrategyTester
 from tradingbot.bot import BotRunner
 from tradingbot.broker import RobinhoodBroker
+from tradingbot.comparison_keeper import ComparisonKeeper
 from tradingbot.credentials import credentials_exist
 from tradingbot.logs import LOG_FILE_NAME, log_robin_stocks, log_to_console, log_to_file
 from tradingbot.market_clock import MarketClock  # noqa: F401  (tests use it through this module)
@@ -203,8 +204,10 @@ AUTOPILOT = Autopilot(
     login_reminder=LoginReminder(RH_SESSION, STORE, RUNNER.record_event, NOTIFIER),
 )
 MARKET_REGIME = MarketRegimeDetector(BROKER, _bot_login_check)
+PRICE_HISTORY = PriceHistory(BROKER, STORE, _bot_login_check)
+COMPARISONS = ComparisonKeeper(STORE, SETTINGS, PRICE_HISTORY)  # strategies side by side on pretend money
 # Re-tests the strategy after every trading day; the thread starts with the server
-TESTER = StrategyTester(BROKER, SETTINGS, STORE, _bot_login_check, notifier=NOTIFIER)
+TESTER = StrategyTester(BROKER, SETTINGS, STORE, _bot_login_check, notifier=NOTIFIER, also=(COMPARISONS.update,))
 FINDER = StockFinder(BROKER, _bot_login_check)  # suggests stocks to watch when the owner asks
 IDEAS = StockIdeas(STORE, FINDER)  # one of them at a time, on Home
 
@@ -222,7 +225,8 @@ SERVICES = Services(
     rh_login=RH_LOGIN,
     login_limiter=LoginRateLimiter(max_failures=5, window_seconds=15 * 60),
     env_file_path=ENV_FILE_PATH,
-    price_history=PriceHistory(BROKER, STORE, _bot_login_check),
+    price_history=PRICE_HISTORY,
+    comparisons=COMPARISONS,
     tester=TESTER,
     finder=FINDER,
     ideas=IDEAS,

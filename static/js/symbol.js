@@ -1,7 +1,7 @@
 /* exported drawPrices */
 // Functions above are called from data-click/data-submit/data-change in the page (static/js/actions.js).
-/* global drawSeries */
-// That comes from static/js/charts.js.
+/* global drawSeries, shareText */
+// Those come from static/js/charts.js and site.js.
 
 const symbol = document.getElementById('symbolPage').dataset.symbol;
 const byId = (id) => document.getElementById(id);
@@ -10,7 +10,7 @@ const money = (v) =>
         ? '–'
         : (v < 0 ? '-$' : '$') +
           Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const shareCount = (n) => `${+n.toFixed(4)} share${n === 1 ? '' : 's'}`;
+const shareCount = (n) => `${shareText(n)} share${n === 1 ? '' : 's'}`;
 const easternTime = (ts) =>
     new Date(ts).toLocaleString('en-US', {
         timeZone: 'America/New_York',
@@ -81,7 +81,7 @@ function showTrades(data) {
         const row = body.insertRow();
         cell(row, easternTime(trade.ts).replace(' ET', ''));
         cell(row, trade.side, `side-${trade.side}`);
-        cell(row, +trade.shares.toFixed(4));
+        cell(row, shareText(trade.shares));
         cell(row, money(trade.price));
         cell(row, money(trade.pnl), signed(trade.pnl));
         cell(row, trade.reason, 'reason');
