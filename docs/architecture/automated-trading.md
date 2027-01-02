@@ -66,7 +66,9 @@ The owner's five conditions (SHR-002, 2026-12-25). The bot stays on paper until 
 - The bot decides 15 minutes before the close that the backtest uses. A price that crosses a trigger in between is a real difference and is shown as one, with the price the bot saw.
 - Only styles that decide once a day are compared. A stock split during the run shows up as a mismatch, because Robinhood adjusts old closes and the journal is not adjusted.
 
-Tests: `tests/test_paper_check.py`.
+- A trade counts as the same size within 10% or one share; with `fractional_shares` on, within 10% only. Days saved before that setting existed count as off, so the upgrade doesn't restart the count; switching it does.
+
+Tests: `tests/test_paper_check.py`, `tests/test_fractional_shares.py`.
 
 ### How it connects
 

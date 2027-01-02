@@ -98,8 +98,8 @@ def suggest(history, settings, budget=None, watched=None):
     Args:
         history: {symbol: [(date, close), ...]} oldest first, on finished trading days
         settings: the bot's settings; the strategy, its stop-loss and the preferences are used
-        budget: the most dollars one purchase may cost. The bot buys whole shares, so a dearer
-            one could never be bought. None = unknown, leave nothing out for its price
+        budget: the most dollars one purchase may cost. With whole shares a dearer one could
+            never be bought. None = unknown or fractional shares, leave nothing out for its price
         watched: {symbol: closes} of the stocks already on the owner's list, to compare the picks with
 
     Returns:
@@ -119,6 +119,7 @@ def suggest(history, settings, budget=None, watched=None):
         'max_invested_pct': 1,
         'max_similar_pct': 1,
         'min_shares_to_buy': 1,
+        'fractional_shares': False,
     }
     warm_up = make_strategy(alone, []).lookback
     history = {symbol: closes for symbol, closes in history.items() if closes}

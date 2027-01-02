@@ -53,6 +53,7 @@ def default_settings():
         'sma_window': 12,  # Price points in the SMA (12 x 30s = 6 minutes)
         'max_cash_per_stock': 0.25,  # Max share of cash per single buy
         'min_shares_to_buy': 1,  # Skip a buy that can't afford at least this many shares
+        'fractional_shares': False,  # Buy parts of a share, from $1; min_shares_to_buy is then not used. Paper only
         'check_interval': 30,  # Seconds between price checks
         'auto_refresh': True,  # Dashboard auto-refresh
         'refresh_interval': 30,  # Dashboard refresh interval (seconds)
@@ -285,7 +286,12 @@ def validate_risk_settings(settings):
     settings['preferences'], error = validate_preferences(settings.get('preferences'))
     if error:
         return error
-    for key, default in (('suggest_stocks', True), ('auto_backtest', True), ('auto_apply_backtest', True)):
+    for key, default in (
+        ('fractional_shares', False),
+        ('suggest_stocks', True),
+        ('auto_backtest', True),
+        ('auto_apply_backtest', True),
+    ):
         settings[key] = settings.get(key, default)
         if not isinstance(settings[key], bool):
             return f'{key} must be true or false'
@@ -315,10 +321,12 @@ STRATEGY_NUMBERS = {
 }
 
 
-def core_style_problem(settings):
-    """Why the core style can't be used with these settings, or None. The owner approved it for paper only."""
+def paper_only_problem(settings):
+    """Why these settings can't trade a real account, or None. The owner approved these choices for paper only."""
     if settings.get('strategy') == CORE_STYLE and settings.get('trading_mode') == 'live':
         return f'"{STRATEGIES[CORE_STYLE]}" is for paper trading only. Pick another strategy for your real account.'
+    if settings.get('fractional_shares') and settings.get('trading_mode') == 'live':
+        return 'Fractional shares are for paper trading only. Turn them off in Settings before using your real account.'
     return None
 
 
@@ -329,7 +337,7 @@ def validate_strategy_settings(settings):
         return f'strategy must be one of: {", ".join(STRATEGIES)}'
     if name in DAILY_STRATEGIES and settings.get('timeframe') != 'swing':
         return f'{STRATEGIES[name]} decides once a day, so it needs the timeframe "swing"'
-    problem = core_style_problem(settings)
+    problem = paper_only_problem(settings)
     if problem:
         return problem
     defaults = default_settings()

@@ -25,9 +25,9 @@ from .paper_check import day_record
 from .preferences import drawdown_limit, preferences_from
 from .risk import SIMILAR_WINDOW_DAYS, DailyLossGuard, PDTGuard, buy_room
 from .settings import (
-    core_style_problem,
     is_swing,
     make_market_clock,
+    paper_only_problem,
     stocks_from,
     strategy_params,
     style_name,
@@ -174,7 +174,7 @@ class BotRunner:
             return 'Set how much real money the bot may use before trading your real account.'
         if not settings.get('max_daily_loss_pct'):
             return 'Set a daily loss limit in Settings before trading your real account.'
-        return core_style_problem(settings)
+        return paper_only_problem(settings)
 
     @property
     def running(self):

@@ -18,7 +18,8 @@ from .optimizer import to_bars
 NEEDED_DAYS = 20
 NEEDED_FULL_TRADES = 1
 # The bot decides 15 minutes before the close a backtest uses, so sizes differ a little. A trade more than
-# this much larger or smaller than the other (0.1 = 10%), and by more than one share, is not the same trade
+# this much larger or smaller than the other (0.1 = 10%), and by more than one share, is not the same trade.
+# With fractional shares one share can be most of a trade, so only the 10% counts
 MAX_SIZE_DIFFERENCE = 0.1
 
 REPLAY_KEYS = (*BOT_KEYS, 'timeframe', 'swing_sma_days', 'swing_buffer')
@@ -49,7 +50,8 @@ def day_record(settings, stocks, book, prices, decisions):
 
 def _setup(record):
     """Days with an equal setup can be replayed together. A held stock that left the list is part of it."""
-    return record['settings'], record['stocks'], sorted(set(record['positions']) - set(record['stocks']))
+    settings = {'fractional_shares': False, **record['settings']}  # days saved before the setting existed
+    return settings, record['stocks'], sorted(set(record['positions']) - set(record['stocks']))
 
 
 def latest_run(days):
@@ -62,18 +64,18 @@ def latest_run(days):
     return run[::-1]
 
 
-def _same_size(a, b):
-    return abs(a - b) <= max(1, MAX_SIZE_DIFFERENCE * max(a, b))
+def _same_size(a, b, fractional):
+    return abs(a - b) <= max(0 if fractional else 1, MAX_SIZE_DIFFERENCE * max(a, b))
 
 
-def _line_up(paper, replayed, records):
+def _line_up(paper, replayed, records, fractional):
     """One row per trade, matched on day, stock and side. A daily style trades a stock at most once a day."""
     rows = []
     for key in sorted(paper.keys() | replayed.keys()):
         day, symbol, side = key
         ours, theirs = paper.get(key), replayed.get(key)
         if ours and theirs:
-            result = BOTH if _same_size(ours['shares'], theirs['shares']) else SIZE
+            result = BOTH if _same_size(ours['shares'], theirs['shares'], fractional) else SIZE
         else:
             result = PAPER_ONLY if ours else BACKTEST_ONLY
         record = records.get(day, {})
@@ -202,7 +204,7 @@ def compare(days, trades, closes, clock):
         (dt.date.fromisoformat(trade['time'][:10]), trade['symbol'], trade['side']): trade
         for trade in replay['trade_list']
     }
-    rows = _line_up(paper, replayed, records)
+    rows = _line_up(paper, replayed, records, first['settings'].get('fractional_shares', False))
     matched = sum(row['result'] == BOTH for row in rows)
     counts = {
         'paper_trades': len(paper),

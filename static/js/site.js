@@ -1,4 +1,4 @@
-/* exported toggleTheme, logout, symbolLink */
+/* exported toggleTheme, logout, symbolLink, shareText */
 // Site header actions, on every page that shows the header (templates/_site_header.html).
 
 /** HTML for a stock's name that opens its page. */
@@ -8,6 +8,11 @@ function symbolLink(symbol) {
     link.href = `/symbol/${encodeURIComponent(symbol)}`;
     link.textContent = symbol;
     return link.outerHTML;
+}
+
+/** A number of shares for the page: 3, or 0.8372 with fractional shares. */
+function shareText(shares) {
+    return String(+Number(shares).toFixed(4));
 }
 
 function currentTheme() {

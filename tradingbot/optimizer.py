@@ -74,6 +74,7 @@ STRATEGY_KEYS = (
     'max_invested_pct',
     'max_similar_pct',
     'min_shares_to_buy',
+    'fractional_shares',
     'limit_offset_pct',
 )
 
@@ -378,7 +379,7 @@ def _checks(tested, held, current, folds, round_trips, prefs, chance):
     return [{'key': key, 'label': label, 'passed': bool(passed)} for key, label, passed in checks]
 
 
-def _thin(points):
+def thin(points):
     """At most ~CHART_POINTS of them, always keeping the last."""
     step = max(1, math.ceil(len(points) / CHART_POINTS))
     return points[::-1][::step][::-1]
@@ -500,7 +501,7 @@ def evaluate(history, settings, should_stop=lambda: False):
         'buy_and_hold': {'stats': held, 'outcomes': outcome_range(held_returns, prefs)},
         'checks': checks,
         'folds': folds,
-        'chart': _thin(chart),
+        'chart': thin(chart),
         'recommendation': {
             'description': describe(pick.settings),
             'changes': {k: pick.settings[k] for k in _setup_keys(pick.settings)},

@@ -14,7 +14,10 @@ bp = Blueprint('suggestions', __name__)
 
 
 def _budget(settings):
-    """The most dollars one purchase may cost now, or None when the portfolio's value isn't known."""
+    """The most dollars one purchase may cost now, or None when the portfolio's value isn't known or the
+    bot buys parts of a share, so that no price is too high."""
+    if settings.get('fractional_shares'):
+        return None
     equity = book_summary_now(S.runner.book).get('equity')
     return equity * settings['max_cash_per_stock'] if equity else None
 

@@ -74,6 +74,7 @@ function populateForm(settings) {
     document.getElementById('smaWindow').value = settings.sma_window || 12;
     document.getElementById('maxCash').value = settings.max_cash_per_stock || 0.25;
     document.getElementById('minShares').value = settings.min_shares_to_buy || 1;
+    document.getElementById('fractionalShares').checked = settings.fractional_shares === true;
     document.getElementById('checkInterval').value = settings.check_interval || 30;
     document.getElementById('marketOpenHour').value = settings.market_open_hour || 9;
     document.getElementById('marketOpenMinute').value = settings.market_open_minute || 30;
@@ -124,6 +125,7 @@ function getFormValues() {
         sma_window: parseInt(document.getElementById('smaWindow').value),
         max_cash_per_stock: parseFloat(document.getElementById('maxCash').value),
         min_shares_to_buy: parseInt(document.getElementById('minShares').value),
+        fractional_shares: document.getElementById('fractionalShares').checked,
         check_interval: parseInt(document.getElementById('checkInterval').value),
         market_open_hour: parseInt(document.getElementById('marketOpenHour').value),
         market_open_minute: parseInt(document.getElementById('marketOpenMinute').value),

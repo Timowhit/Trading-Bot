@@ -50,6 +50,7 @@ BOT_KEYS = (
     'sma_window',
     'max_cash_per_stock',
     'min_shares_to_buy',
+    'fractional_shares',
     'limit_offset_pct',
     'stop_loss_pct',
     'take_profit_pct',

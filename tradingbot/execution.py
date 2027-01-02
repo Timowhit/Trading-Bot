@@ -289,6 +289,8 @@ class LiveExecutor:
         raise OrderNotPlaced(message)
 
     def buy(self, symbol, shares, limit, reason, now):
+        if shares != int(shares):  # also when the settings file was edited by hand while the bot ran
+            raise OrderNotPlaced('Fractional shares are for paper trading only')
         self._check_certain(symbol, now)
         with self.lock:
             if self.book.buys_on(now.date()) >= MAX_LIVE_BUYS_PER_DAY:

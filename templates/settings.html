@@ -592,6 +592,18 @@
             </div>
 
             <div class="form-group">
+                <label for="fractionalShares">
+                    <input type="checkbox" id="fractionalShares" aria-describedby="fractionalSharesHelp">
+                    Buy parts of a share (paper only)
+                </label>
+                <div class="help-text" id="fractionalSharesHelp">
+                    Lets a small portfolio invest all it may, from $1 per order. The minimum number of shares is then
+                    not used. More money at work also means larger falls. Changing this starts the 20-day paper run
+                    over, so finish that first. Your real account still buys whole shares only.
+                </div>
+            </div>
+
+            <div class="form-group">
                 <label for="limitOffsetPct">Limit Order Offset</label>
                 <div class="input-with-suffix">
                     <input type="number" id="limitOffsetPct" step="0.05" min="0" max="5" value="0.1">
